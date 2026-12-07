@@ -1,0 +1,66 @@
+# Patches carried by this fork
+
+This is a **personal fork** of [`journiv/journiv-app`](https://github.com/journiv/journiv-app).
+It is not a community fork and does not accept contributions.
+
+Upstream's last commit is `c5ea6b1` (2026-09-27, `v0.1.0-beta.26`); a number of
+PRs and issues sit unanswered. This file records what we carry, so the delta is
+legible instead of being buried in branches.
+
+## Base
+
+| | |
+|---|---|
+| base tag | `v0.1.0-beta.26` |
+| base commit | `c5ea6b1` — 2026-09-27 |
+| `main` | mirrors upstream; **never commit to it** |
+
+## Carried patches
+
+| branch | what | upstream |
+|---|---|---|
+| `fix/entrypoint-honour-compose-command` | `docker-entrypoint.sh` discards the compose `command` for `celery-worker` / `celery-beat`, so the worker boots with the entrypoint's defaults | issue #693, PR #694 — open since 2026-10-04, no maintainer response |
+| `feat/ente` | Ente integration, client-side key custody — see [`docs/ente-integration.md`](docs/ente-integration.md) | none; not proposed upstream |
+
+## Updating from upstream
+
+```sh
+git remote add upstream https://github.com/journiv/journiv-app.git  # once
+git fetch upstream --tags
+
+git checkout feat/ente
+git rebase v0.1.0-beta.XX      # the new tag, not main
+```
+
+Rebase each patch branch onto the tag it was written for. Do not merge `main`
+into a patch branch: a tag is a fixed point, `main` is not.
+
+## Rules
+
+1. **Keep `LICENSE.md` intact.** PolyForm Noncommercial 1.0.0 — personal and
+   noncommercial use. Commercial use needs a licence from the copyright holder.
+2. **No code from journoid** (the Android client). That repo is GPLv3; its
+   copyleft cannot be combined with this licence, in either direction. The HTTP
+   API is the interface between them, and that is the whole interface.
+3. **No code from Ente.** Ente is AGPL-3.0; see the licence section of
+   `docs/ente-integration.md`. The format may be followed, the source may not be
+   copied.
+4. **Incoming code is read before it is merged.** If a patch is lifted from an
+   upstream PR, review it as if it were a stranger's commit to a service holding
+   the journal — because it is.
+5. Every patch branch states its own verify command in its PR description or
+   commit message. `pytest` is the floor, not the whole gate.
+
+## Deploying this fork
+
+The compose file is already fork-ready: `image: ${JOURNIV_APP_IMAGE:-...}`, so
+set `JOURNIV_APP_IMAGE` to the built image.
+
+- **Migrations run on start.** `scripts/docker-entrypoint.sh` runs
+  `alembic upgrade head` for the `app` role before Gunicorn. Take a `pg_dump`
+  before the first fork deploy and before any release that carries a migration.
+- **Build the image elsewhere.** The Dockerfile builds the frontend on
+  `node:24` and the backend with `uv` plus `ffmpeg`/`libheif` build deps; build
+  in CI and pull on the host.
+- **Roll back by pinning.** `JOURNIV_APP_IMAGE` back to the upstream digest is
+  the rollback, as long as the schema change is additive.
