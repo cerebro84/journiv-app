@@ -3,7 +3,11 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { EnteProxyClient } from "./api";
 import { loadAlbumAssets, type EnteAlbumAsset } from "./album";
 import { decryptThumbnailShared } from "./decryptService";
-import { albumKeysSnapshot, subscribeAlbumKeys } from "./sessionKey";
+import {
+  albumKeysRevision,
+  albumKeysSnapshot,
+  subscribeAlbumKeys,
+} from "./sessionKey";
 
 export type EntePreviewStatus =
   | "idle"
@@ -27,11 +31,14 @@ export function useEnteMediaPreview(fileId: string | null | undefined): {
 } {
   // Reactive: a re-link in Settings (same tab) updates this without a remount.
   const keys = useSyncExternalStore(subscribeAlbumKeys, albumKeysSnapshot);
+  const keyRevision = albumKeysRevision();
   const stored = keys[0] ?? null;
   const client = useMemo(() => new EnteProxyClient(), []);
 
   const albumQuery = useQuery({
-    queryKey: ["ente", "album", stored?.token ?? "no-key"],
+    // The revision (never key bytes) makes a same-token key correction a new
+    // query, so the album is refetched instead of serving the old error/data.
+    queryKey: ["ente", "album", stored?.token ?? "no-key", keyRevision],
     queryFn: async () => {
       if (!stored) throw new Error("no album key in this tab");
       return loadAlbumAssets(client, stored.key);

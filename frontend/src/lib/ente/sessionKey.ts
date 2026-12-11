@@ -29,12 +29,26 @@ const listeners = new Set<Listener>();
 // emitChange, so useSyncExternalStore's getSnapshot stays referentially
 // stable between changes.
 let snapshot: Array<{ token: string; key: Uint8Array }> = storedAlbumKeys();
+// Non-secret revision counter, bumped on every change. Query keys include it
+// so a re-link that keeps the same access token but stores a corrected key
+// still produces a fresh query (and refetch) — without ever putting key
+// bytes into a query key.
+let revision = 0;
 
 function emitChange(): void {
   snapshot = storedAlbumKeys();
+  revision++;
   for (const listener of [...listeners]) {
     listener();
   }
+}
+
+/**
+ * Monotonic count of key-store changes since module load. Contains no key
+ * material; pair it with albumKeysSnapshot when building query keys.
+ */
+export function albumKeysRevision(): number {
+  return revision;
 }
 
 /** Subscribe to album-key changes in this tab. Returns the unsubscribe fn. */

@@ -4,6 +4,7 @@ import { EnteProxyClient } from "../../../lib/ente/api";
 import { loadAlbumAssets, type EnteAlbumAsset } from "../../../lib/ente/album";
 import { decryptThumbnailShared } from "../../../lib/ente/decryptService";
 import {
+  albumKeysRevision,
   albumKeysSnapshot,
   subscribeAlbumKeys,
 } from "../../../lib/ente/sessionKey";
@@ -25,11 +26,14 @@ export function useEnteAssetSource(enabled: boolean): {
   hasKey: boolean;
 } {
   const keys = useSyncExternalStore(subscribeAlbumKeys, albumKeysSnapshot);
+  const keyRevision = albumKeysRevision();
   const stored = enabled ? (keys[0] ?? null) : null;
   const client = useMemo(() => new EnteProxyClient(), []);
 
   const query = useQuery({
-    queryKey: ["ente", "album", stored?.token ?? "no-key"],
+    // The revision (never key bytes) makes a same-token key correction a new
+    // query, so the album is refetched instead of serving the old error/data.
+    queryKey: ["ente", "album", stored?.token ?? "no-key", keyRevision],
     queryFn: async () => {
       if (!stored) throw new Error("no album key in this tab");
       return loadAlbumAssets(client, stored.key);
@@ -55,6 +59,10 @@ export function useEnteAssetSource(enabled: boolean): {
     let attempted = 0;
     let failed = 0;
     const decryptOne = async (asset: EnteAlbumAsset): Promise<void> => {
+      // A closed picker must not schedule new work: the decrypt queue is
+      // shared with gallery tiles, and stale FIFO entries would push theirs
+      // back.
+      if (cancelled) return;
       if (asset.thumbnailHeader.length === 0) return;
       attempted++;
       try {
@@ -75,7 +83,15 @@ export function useEnteAssetSource(enabled: boolean): {
       }
     };
     void (async () => {
-      await Promise.all(assets.map((asset) => decryptOne(asset)));
+      // Waves, not one eager Promise.all over the whole album: between waves
+      // a closed picker stops scheduling, so closing early leaves at most
+      // one wave in flight instead of the entire album queued.
+      const WAVE = 4;
+      for (let i = 0; i < assets.length && !cancelled; i += WAVE) {
+        await Promise.all(
+          assets.slice(i, i + WAVE).map((asset) => decryptOne(asset)),
+        );
+      }
       if (!cancelled && attempted > 0 && failed === attempted) {
         setThumbAllFailed(true);
       }

@@ -1,6 +1,5 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
-import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../api/client/api";
 import { resetSessionForTests, sessionStore } from "../../api/auth/session";
@@ -22,16 +21,24 @@ vi.mock("../../api/client/api", () => ({ api: { momentMedia: vi.fn() } }));
 vi.setConfig({ testTimeout: 25_000 });
 
 class FakeWorker {
-  private listeners: Array<(e: MessageEvent) => void> = [];
-  addEventListener(_t: string, fn: (e: MessageEvent) => void) {
-    this.listeners.push(fn);
+  // Keyed by event type, like a real Worker: the service listens for
+  // "message" replies but also "error"/"messageerror", which must NOT
+  // receive message replies.
+  private listeners = new Map<string, Array<(e: MessageEvent) => void>>();
+  addEventListener(t: string, fn: (e: MessageEvent) => void) {
+    const list = this.listeners.get(t) ?? [];
+    list.push(fn);
+    this.listeners.set(t, list);
   }
-  removeEventListener(_t: string, fn: (e: MessageEvent) => void) {
-    this.listeners = this.listeners.filter((l) => l !== fn);
+  removeEventListener(t: string, fn: (e: MessageEvent) => void) {
+    this.listeners.set(
+      t,
+      (this.listeners.get(t) ?? []).filter((l) => l !== fn),
+    );
   }
   postMessage(data: Record<string, unknown>) {
     const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
-    for (const l of [...this.listeners]) {
+    for (const l of [...(this.listeners.get("message") ?? [])]) {
       l({ data: { id: data.id, ok: true, bytes } } as MessageEvent);
     }
   }
@@ -68,17 +75,25 @@ const enteImage = (fileId: string) =>
     origin: { source: "ente", external_id: fileId },
   }) as MomentMediaResponse;
 
-function Harness({ node }: { node: MomentResponse }) {
+function Harness({
+  node,
+  onOpenItem,
+}: {
+  node: MomentResponse;
+  onOpenItem?: (id: string) => void;
+}) {
   const media = useMomentMedia(node.id, (node.media_count ?? 0) > 0);
-  return <MomentMediaGallery moment={node} media={media} />;
+  return (
+    <MomentMediaGallery moment={node} media={media} onOpenItem={onOpenItem} />
+  );
 }
 
-function renderMedia(node: MomentResponse) {
+function renderMedia(node: MomentResponse, onOpenItem?: (id: string) => void) {
   const client = createAppQueryClient();
   client.setDefaultOptions({ queries: { retry: false } });
   return render(
     <QueryClientProvider client={client}>
-      <Harness node={node} />
+      <Harness node={node} onOpenItem={onOpenItem} />
     </QueryClientProvider>,
   );
 }
@@ -170,5 +185,39 @@ describe("MomentMediaGallery · Ente rows", () => {
     expect(
       await screen.findByText(/link the album in this browser tab/i),
     ).toBeTruthy();
+  });
+
+  it("never offers the full-screen open control for a ready Ente row", async () => {
+    const onOpenItem = vi.fn();
+    const signedImage = {
+      id: "media-1",
+      created_at: "2026-08-17T18:05:00Z",
+      media_type: "image",
+      mime_type: "image/jpeg",
+      upload_status: "completed",
+      signed_url: "https://sig/plain.jpg",
+      signed_thumbnail_url: "https://sig/plain-thumb.jpg",
+      moment_id: "moment-1",
+      alt_text: "Plain",
+      origin: { source: "internal" },
+    } as MomentMediaResponse;
+    vi.mocked(api.momentMedia).mockResolvedValue([enteImage("42"), signedImage]);
+    renderMedia(moment(2), onOpenItem);
+
+    const enteImg = await screen.findByAltText("Ente sunset");
+    await waitFor(() =>
+      expect(enteImg.getAttribute("src")).toBe("blob:ente-thumb"),
+    );
+    // The Ente tile renders a bare <img> — no open button, ever.
+    expect(enteImg.closest("button")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /View photo: Ente sunset/ }),
+    ).toBeNull();
+    // Control: the signed row beside it DOES get the open button, proving the
+    // spy was wired and the absence on the Ente row is deliberate.
+    expect(
+      await screen.findByRole("button", { name: /View photo: Plain/ }),
+    ).toBeTruthy();
+    expect(onOpenItem).not.toHaveBeenCalled();
   });
 });

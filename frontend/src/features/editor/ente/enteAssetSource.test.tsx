@@ -15,21 +15,29 @@ const workerMessages: Array<Record<string, unknown>> = [];
 let workerCount = 0;
 
 class FakeWorker {
-  private listeners: Array<(e: MessageEvent) => void> = [];
+  // Keyed by event type, like a real Worker: the service listens for
+  // "message" replies but also "error"/"messageerror", which must NOT
+  // receive message replies.
+  private listeners = new Map<string, Array<(e: MessageEvent) => void>>();
   constructor() {
     workerCount++;
   }
-  addEventListener(_type: string, fn: (e: MessageEvent) => void) {
-    this.listeners.push(fn);
+  addEventListener(type: string, fn: (e: MessageEvent) => void) {
+    const list = this.listeners.get(type) ?? [];
+    list.push(fn);
+    this.listeners.set(type, list);
   }
-  removeEventListener(_type: string, fn: (e: MessageEvent) => void) {
-    this.listeners = this.listeners.filter((l) => l !== fn);
+  removeEventListener(type: string, fn: (e: MessageEvent) => void) {
+    this.listeners.set(
+      type,
+      (this.listeners.get(type) ?? []).filter((l) => l !== fn),
+    );
   }
   postMessage(data: Record<string, unknown>) {
     workerMessages.push(data);
     // Reply with a fixed plaintext, as the real worker would after decrypting.
     const bytes = new Uint8Array([1, 2, 3]);
-    for (const l of [...this.listeners]) {
+    for (const l of [...(this.listeners.get("message") ?? [])]) {
       l({ data: { id: data.id, ok: true, bytes } } as MessageEvent);
     }
   }
@@ -93,7 +101,9 @@ function stubProxy(album: Awaited<ReturnType<typeof makeSyntheticAlbum>>) {
         );
       }
       if (url.pathname.includes("/preview/")) {
-        const file = album.files[0];
+        // Serve the ciphertext of the REQUESTED file, not always files[0].
+        const id = Number(url.pathname.split("/preview/")[1]);
+        const file = album.files.find((f) => f.id === id) ?? album.files[0];
         return new Response(
           file.thumbnailCiphertext.slice().buffer as ArrayBuffer,
         );
@@ -161,11 +171,131 @@ describe("useEnteAssetSource", () => {
 
     expect(workerMessages.length).toBe(8);
     expect(workerCount).toBe(1);
+
+    // Each message carries THAT file's per-file key — never the collection key.
+    const byId = new Map(album.files.map((f) => [f.id, f]));
+    for (const msg of workerMessages) {
+      const file = byId.get(Number(msg.id));
+      expect(
+        file,
+        `worker message for unknown id ${String(msg.id)}`,
+      ).toBeTruthy();
+      expect(msg.keyB64).toBe(bytesToBase64(file?.fileKey ?? new Uint8Array()));
+      expect(msg.keyB64).not.toBe(bytesToBase64(album.collectionKey));
+    }
+  });
+
+  it("refetches the album when the key is corrected for the SAME token (re-link, no remount)", async () => {
+    const album = await makeSyntheticAlbum([
+      {
+        id: 42,
+        title: "one.jpg",
+        fileType: 0,
+        creationTimeMicros: 1_700_000_000_000_000,
+        thumbnailPlaintext: new Uint8Array([1, 2, 3]),
+        updationTime: 10,
+      },
+    ]);
+    stubProxy(album);
+    const parsed = parseAlbumLink(LINK(album.collectionKey));
+
+    // First link stores a WRONG key under the album's token.
+    saveAlbumKey(parsed.accessToken, new Uint8Array(32).fill(1));
+    const { result } = renderHook(() => useEnteAssetSource(true), { wrapper });
+    await waitFor(
+      () => expect(result.current.source.useItems().isError).toBe(true),
+      { timeout: 10_000 },
+    );
+
+    // Re-link the correct key for the same token: the key-store revision must
+    // turn this into a NEW query, not serve the retained error.
+    saveAlbumKey(parsed.accessToken, parsed.collectionKey);
+    await waitFor(
+      () => {
+        const items = result.current.source.useItems().items;
+        expect(items.length).toBe(1);
+        expect(items[0].thumbUrl).toBe("blob:fake");
+      },
+      { timeout: 10_000 },
+    );
   });
 
   it("reports locked when the tab holds no album key", async () => {
     const { result } = renderHook(() => useEnteAssetSource(true), { wrapper });
     expect(result.current.hasKey).toBe(false);
     expect(result.current.source.useItems().isError).toBe(false);
+  });
+
+  it("stops scheduling thumbnail work once the picker is closed", async () => {
+    const specs = Array.from({ length: 8 }, (_, i) => ({
+      id: 200 + i,
+      title: `q${i}.jpg`,
+      fileType: 0,
+      creationTimeMicros: 1_700_000_000_000_000 + i,
+      thumbnailPlaintext: new Uint8Array([i]),
+      updationTime: 20 + i,
+    }));
+    const album = await makeSyntheticAlbum(specs);
+
+    // Hold every preview response on a gate so the first wave stays in
+    // flight while we close the picker.
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    let previewFetches = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const raw = input instanceof Request ? input.url : String(input);
+        const url = new URL(raw, "https://journiv.example");
+        if (url.pathname.endsWith("/api/v1/integrations/ente/diff")) {
+          return new Response(
+            JSON.stringify({
+              diff: album.files.map((f) => ({
+                id: f.id,
+                encryptedKey: f.encryptedKey,
+                keyDecryptionNonce: f.keyDecryptionNonce,
+                metadata: f.metadata,
+                thumbnail: f.thumbnail,
+                info: { fileSize: 4096 },
+                updationTime: f.updationTime,
+                isDeleted: f.isDeleted,
+              })),
+              hasMore: false,
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url.pathname.includes("/preview/")) {
+          previewFetches++;
+          await gate;
+          const id = Number(url.pathname.split("/preview/")[1]);
+          const file = album.files.find((f) => f.id === id) ?? album.files[0];
+          return new Response(
+            file.thumbnailCiphertext.slice().buffer as ArrayBuffer,
+          );
+        }
+        return new Response("nf", { status: 404 });
+      }),
+    );
+
+    const parsed = parseAlbumLink(LINK(album.collectionKey));
+    saveAlbumKey(parsed.accessToken, parsed.collectionKey);
+    const { result, unmount } = renderHook(() => useEnteAssetSource(true), {
+      wrapper,
+    });
+    await waitFor(
+      () => expect(result.current.source.useItems().items.length).toBe(8),
+      { timeout: 10_000 },
+    );
+
+    // Close the picker while the first wave is still held on the gate, then
+    // let everything run: only one wave may ever have been scheduled.
+    unmount();
+    release();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(previewFetches).toBeLessThanOrEqual(4);
+    expect(previewFetches).toBeLessThan(8);
   });
 });

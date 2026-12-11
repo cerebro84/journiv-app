@@ -109,6 +109,38 @@ def test_attach_signed_urls_link_only_immich_generates_urls():
     assert signed.origin.source == IntegrationProvider.IMMICH.value
 
 
+def test_attach_signed_urls_ente_row_gets_origin_but_never_signed_urls():
+    """Ente rows are ciphertext references: the browser decrypts them via the
+    /integrations/ente/* proxy, so no journiv-signed URL may ever be minted
+    for one — not even with an external_base_url passed (which would only be
+    meaningful for Immich)."""
+    media_id = uuid.uuid4()
+    moment_id = uuid.uuid4()
+    response = MomentMediaResponse(
+        id=media_id,
+        moment_id=moment_id,
+        media_type=MediaType.IMAGE,
+        mime_type="image/jpeg",
+        upload_status=UploadStatus.COMPLETED,
+        file_path=None,
+        external_provider=IntegrationProvider.ENTE.value,
+        external_asset_id="123456789",
+        created_at=datetime.now(timezone.utc),
+    )
+
+    signed = attach_signed_urls(
+        response,
+        user_id=str(uuid.uuid4()),
+        external_base_url="https://ente.example.com",
+    )
+
+    assert signed.signed_url is None
+    assert signed.signed_thumbnail_url is None
+    assert signed.origin is not None
+    assert signed.origin.source == IntegrationProvider.ENTE.value
+    assert signed.origin.external_id == "123456789"
+
+
 def test_attach_signed_urls_pending_media_skips_urls():
     media_id = uuid.uuid4()
     moment_id = uuid.uuid4()
