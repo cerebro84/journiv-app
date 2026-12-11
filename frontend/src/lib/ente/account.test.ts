@@ -228,19 +228,21 @@ function stubFetch() {
         ).entries(),
       ),
     });
-    if (url.pathname.endsWith("/account/srp-attributes")) {
+    if (url.pathname === "/api/v1/integrations/ente/account/srp-attributes") {
       return new Response(JSON.stringify({ attributes: ATTRS }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       });
     }
     if (
-      url.pathname.endsWith("/account/create-session") ||
-      url.pathname.endsWith("/account/verify-session")
+      url.pathname === "/api/v1/integrations/ente/account/create-session" ||
+      url.pathname === "/api/v1/integrations/ente/account/verify-session"
     ) {
       return fakeMuseum(JSON.parse(body ?? "{}"));
     }
-    if (url.pathname.endsWith("/account/two-factor-verify")) {
+    if (
+      url.pathname === "/api/v1/integrations/ente/account/two-factor-verify"
+    ) {
       const { sodium, kek } = await museumKeys();
       const masterKey = new Uint8Array(32).map((_, i) => (i * 11 + 3) % 256);
       const keypair = sodium.crypto_box_keypair();
@@ -397,12 +399,18 @@ describe("account login chain", () => {
         const raw = input instanceof Request ? input.url : String(input);
         if (raw.includes("/account/verify-session") && response.ok) {
           const body = (await response.json()) as Record<string, unknown>;
-          const m2 = String(body.srpM2 ?? "");
-          const tampered = m2.slice(0, -2) + (m2.endsWith("A") ? "B" : "A"); // flip the tail
-          return new Response(JSON.stringify({ ...body, srpM2: tampered }), {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-          });
+          // Same-length forgery: decode, flip ONE bit, re-encode — exactly
+          // the case the constant-time compare exists for (not a truncation,
+          // which the length guard would reject anyway).
+          const bytes = base64ToBytes(String(body.srpM2 ?? ""));
+          bytes[0] = (bytes[0] ?? 0) ^ 0x01;
+          return new Response(
+            JSON.stringify({ ...body, srpM2: bytesToBase64(bytes) }),
+            {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            },
+          );
         }
         return response;
       }),

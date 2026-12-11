@@ -182,7 +182,7 @@ export class EnteProxyClient {
     // Museum wraps the attributes object ({attributes: {…}}) — unwrap here,
     // with a strict envelope so a drifted response throws, not half-reads.
     return this.accountJson(
-      `/account/srp-attributes?email=${encodeURIComponent(email)}`,
+      `/srp-attributes?email=${encodeURIComponent(email)}`,
       null,
     ).then((body) => {
       const attributes = (body as Record<string, unknown>)?.attributes;
@@ -201,7 +201,7 @@ export class EnteProxyClient {
     srpUserID: string;
     srpA: string;
   }): Promise<{ sessionID: string; srpB: string }> {
-    return this.accountJson("/account/create-session", null, {
+    return this.accountJson("/create-session", null, {
       method: "POST",
       body,
     }).then((body) => {
@@ -218,7 +218,7 @@ export class EnteProxyClient {
     srpUserID: string;
     srpM1: string;
   }): Promise<SrpVerifyResponse> {
-    return this.accountJson("/account/verify-session", null, {
+    return this.accountJson("/verify-session", null, {
       method: "POST",
       body,
     }).then((raw) => {
@@ -246,7 +246,7 @@ export class EnteProxyClient {
     keyAttributes: EnteKeyAttributes;
     encryptedToken: string;
   }> {
-    return this.accountJson("/account/two-factor-verify", null, {
+    return this.accountJson("/two-factor-verify", null, {
       method: "POST",
       body,
     }).then((raw) => {
@@ -280,7 +280,7 @@ export class EnteProxyClient {
     sinceTime = 0,
   ): Promise<Array<Record<string, unknown>>> {
     return this.accountJson(
-      `/account/collections?sinceTime=${sinceTime}`,
+      `/collections?sinceTime=${sinceTime}`,
       museumToken,
     ).then((body) => {
       const collections = (body as Record<string, unknown>)?.collections;
@@ -300,7 +300,7 @@ export class EnteProxyClient {
     // Same `{diff: [...], hasMore}` envelope as the share-link diff — run it
     // through the same strict parser and row normalization.
     return this.accountJson(
-      `/account/collection-diff?collectionID=${encodeURIComponent(collectionId)}&sinceTime=${sinceTime}`,
+      `/collection-diff?collectionID=${encodeURIComponent(collectionId)}&sinceTime=${sinceTime}`,
       museumToken,
     ).then(parseDiffEnvelope);
   }
