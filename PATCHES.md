@@ -85,4 +85,11 @@ set `JOURNIV_APP_IMAGE` to the built image.
   reference rows — the request carries only museum file ids + browser-
   decrypted metadata, never the key. `MediaOrigin.source` gains `"ente"`;
   ente rows get no signed URLs (`attach_signed_urls` nulls them).
+- Rendering: the moment gallery and the workspace Media grid both render
+  ente rows via `useEnteMediaPreview` (decrypted thumbnail from proxy
+  ciphertext on the shared worker; locked tile when the album is not
+  linked in that tab). `MediaLibraryItem.origin` carries the marker so
+  the grid does not mistake an ente row for a broken signed URL. No
+  full-screen lightbox for ente rows — the viewer is keyed on signed
+  URLs and ente rows have none.
 - Backend changes are verified in CI only; the host has no `uv`/`pip`.
