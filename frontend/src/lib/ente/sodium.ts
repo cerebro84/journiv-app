@@ -29,7 +29,9 @@ let sodiumArray: (new (length?: number) => Uint8Array) | undefined;
 export async function sodiumBytes(bytes: Uint8Array): Promise<Uint8Array> {
   const sodium = await loadSodium();
   sodiumArray ??= (sodium.crypto_secretbox_keygen() as Uint8Array)
-    .constructor as new (length?: number) => Uint8Array;
+    .constructor as new (
+    length?: number,
+  ) => Uint8Array;
   if (bytes.constructor === sodiumArray) {
     return bytes;
   }

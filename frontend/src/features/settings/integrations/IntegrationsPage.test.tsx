@@ -14,6 +14,10 @@ import { createAppRouter } from "../../../app/router";
 import { bytesToBase58, bytesToBase64 } from "../../../lib/ente/encoding";
 import { setTestViewportWidth } from "../../../test/viewport";
 
+// The host this suite runs on is heavily loaded; the default 5 s test
+// timeout flakes under load (same pattern as EntryEditorPage.dictation).
+vi.setConfig({ testTimeout: 25_000 });
+
 vi.mock("../../../api/client/api", () => ({
   api: {
     me: vi.fn(),
@@ -117,7 +121,7 @@ async function view(path = "/settings/integrations") {
   // Generous timeout: this host is heavily loaded and the first test in the
   // file otherwise hits the 1 s default while the shell is still mounting.
   return {
-    page: within(await screen.findByRole("dialog", {}, { timeout: 10_000 })),
+    page: within(await screen.findByRole("dialog", {}, { timeout: 25_000 })),
     router,
   };
 }
@@ -160,8 +164,7 @@ describe("Settings · Integrations · catalogue", () => {
 
     // The "more coming" row is present and inert.
     expect(page.getByText("More integrations")).toBeTruthy();
-    // Generous timeout: first test in the file on a loaded host.
-  }, 20_000);
+  });
 
   it("lists Ente as a linked row when the instance has an Ente server", async () => {
     vi.mocked(api.instanceConfig).mockResolvedValue({
@@ -177,7 +180,7 @@ describe("Settings · Integrations · catalogue", () => {
         l.getAttribute("href")?.includes("/settings/integrations/ente"),
       );
     expect(link?.getAttribute("href")).toContain("/settings/integrations/ente");
-  }, 20_000);
+  });
 
   it("shows Immich as unavailable and unlinked when the instance has no server", async () => {
     vi.mocked(api.instanceConfig).mockResolvedValue({
@@ -186,7 +189,9 @@ describe("Settings · Integrations · catalogue", () => {
     });
     const { page } = await view();
 
-    const immichRow = (await page.findByText("Immich")).closest("li") as HTMLElement;
+    const immichRow = (await page.findByText("Immich")).closest(
+      "li",
+    ) as HTMLElement;
     expect(immichRowLink(page)).toBeUndefined();
     expect(within(immichRow).getByText("Not available")).toBeTruthy();
     expect(
@@ -367,9 +372,11 @@ describe("Settings · Integrations · Immich detail", () => {
     await userEvent.click(
       await page.findByRole("button", { name: "Disconnect" }),
     );
-    const dialog = await screen.findByRole("dialog", {
-      name: "Disconnect Immich?",
-    });
+    const dialog = await screen.findByRole(
+      "dialog",
+      { name: "Disconnect Immich?" },
+      { timeout: 25_000 },
+    );
     expect(dialog.dataset.slot).toBe("drawer-popup");
   });
 

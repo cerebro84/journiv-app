@@ -5,6 +5,7 @@ import {
   useBlocker,
   useMatchRoute,
   useNavigate,
+  useParams,
   useRouter,
 } from "@tanstack/react-router";
 import { ChevronLeft, X } from "lucide-react";
@@ -27,6 +28,7 @@ import { SecurityPage } from "./security/SecurityPage";
 import { AppearancePage } from "./appearance/AppearancePage";
 import { AppSettingsPage } from "./app/AppSettingsPage";
 import { IntegrationsPage } from "./integrations/IntegrationsPage";
+import { INTEGRATION_PROVIDERS } from "./integrations/providers";
 import { ImportPage } from "./backup/ImportPage";
 import { ExportPage } from "./backup/ExportPage";
 import { HelpPage } from "./support/HelpPage";
@@ -129,9 +131,10 @@ export function SettingsModal({ section }: { section: SettingsSection }) {
   const router = useRouter();
   const navigate = useNavigate();
   const matchRoute = useMatchRoute();
-  const onIntegrationsDetail = Boolean(
-    matchRoute({ to: "/settings/integrations/$provider" }),
-  );
+  const integrationsDetailMatch = matchRoute({
+    to: "/settings/integrations/$provider",
+  });
+  const onIntegrationsDetail = Boolean(integrationsDetailMatch);
   const dirtyRef = useRef(false);
   const saveRef = useRef<(() => void) | null>(null);
   const [saveState, setSaveState] = useState<SettingsSaveState | null>(null);
@@ -193,11 +196,18 @@ export function SettingsModal({ section }: { section: SettingsSection }) {
     }
   }, [currentUser.data, isAdmin, navigate, section]);
 
+  // useParams (not the matchRoute result): the match object from
+  // useMatchRoute carries no params at runtime.
+  const routeParams = useParams({ strict: false }) as { provider?: string };
+  const detailProvider = onIntegrationsDetail
+    ? (routeParams.provider ?? null)
+    : null;
   const sectionLabel =
     section === "index"
       ? "Settings"
       : onIntegrationsDetail
-        ? "Immich"
+        ? (INTEGRATION_PROVIDERS.find((p) => p.id === detailProvider)?.name ??
+          "Integrations")
         : settingsItem(section).label;
 
   // The action bar only makes sense against a real section form, never the

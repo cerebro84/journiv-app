@@ -33,7 +33,11 @@ async function encryptBlob(
   s: Sodium,
   plaintext: Uint8Array,
   key: Uint8Array,
-): Promise<{ encryptedData: string; decryptionHeader: string; ciphertext: Uint8Array }> {
+): Promise<{
+  encryptedData: string;
+  decryptionHeader: string;
+  ciphertext: Uint8Array;
+}> {
   const { state, header } = s.crypto_secretstream_xchacha20poly1305_init_push(
     await sodiumBytes(key),
   );

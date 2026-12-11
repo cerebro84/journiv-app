@@ -1,4 +1,8 @@
-import { Image as ImageIcon, Images as ImagesIcon, type LucideIcon } from "lucide-react";
+import {
+  Image as ImageIcon,
+  Images as ImagesIcon,
+  type LucideIcon,
+} from "lucide-react";
 
 /**
  * The integration catalogue as data — one entry per provider Journiv can talk

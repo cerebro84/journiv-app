@@ -56,7 +56,11 @@ export function parseAlbumLink(input: string): ParsedAlbumLink {
   }
   url.hash = "";
   const shareLink = url.toString();
-  return defineSecret({ shareLink, accessToken }, "collectionKey", collectionKey);
+  return defineSecret(
+    { shareLink, accessToken },
+    "collectionKey",
+    collectionKey,
+  );
 }
 
 /**

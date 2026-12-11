@@ -104,13 +104,25 @@ def attach_signed_urls(
     if not user_id or not str(user_id).strip():
         raise ValueError("user_id cannot be empty")
 
-    # Set origin metadata for Immich media
+    # Set origin metadata for external media
     if response.external_provider == IntegrationProvider.IMMICH.value and response.external_asset_id:
         response.origin = MediaOrigin(
             source=IntegrationProvider.IMMICH.value,
             external_id=response.external_asset_id,
             external_url=_build_external_url(external_base_url, response.external_asset_id),
         )
+    elif response.external_provider == IntegrationProvider.ENTE.value and response.external_asset_id:
+        # Ente rows carry no signed URLs: the bytes behind them are ciphertext
+        # that only the browser (holding the album key) can open, fetched via
+        # /integrations/ente/preview|download. Setting origin here lets the
+        # frontend route the tile to that decrypting renderer.
+        response.origin = MediaOrigin(
+            source=IntegrationProvider.ENTE.value,
+            external_id=response.external_asset_id,
+        )
+        response.signed_url = None
+        response.signed_thumbnail_url = None
+        return response
     elif response.external_provider is None and response.file_path:
         response.origin = MediaOrigin(source="internal")
 

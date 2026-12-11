@@ -26,6 +26,7 @@ import type {
 import { queryKeys } from "../../api/query/keys";
 import {
   currentUserQuery,
+  enteStatusQuery,
   entryQuery,
   instanceConfigQuery,
   integrationStatusQuery,
@@ -82,6 +83,9 @@ import { useDictation } from "./useDictation";
 import { useMediaAttachments } from "./useMediaAttachments";
 import { ImmichPickerDialog } from "./immich/ImmichPickerDialog";
 import { useImmichAttachments } from "./immich/useImmichAttachments";
+import { EntePickerDialog } from "./ente/EntePickerDialog";
+import { useEnteAttachments } from "./ente/useEnteAttachments";
+import type { EnteAlbumAsset } from "../../lib/ente/album";
 import { EditorToolbar } from "./EditorToolbar";
 import {
   type EditorState,
@@ -771,11 +775,27 @@ function EntryEditorForm({
     else void dictation.start();
   }, [dictation]);
 
+  // Ente source: a public album linked in Settings → Providers → Ente. The
+  // album key lives in this tab only, so the picker needs it to decrypt.
+  const enteEnabled = Boolean(instanceConfig.data?.ente_base_url);
+  const enteStatus = useQuery({
+    ...enteStatusQuery(),
+    enabled: enteEnabled,
+  });
+  const enteConnected =
+    enteEnabled &&
+    enteStatus.data?.status === "connected" &&
+    !enteStatus.data?.last_error;
+  const [entePickerOpen, setEntePickerOpen] = useState(false);
+
   const openMediaPicker = useCallback(() => {
     setError("");
     if (immichEnabled) setImmichPickerOpen(true);
+    else if (enteConnected) setEntePickerOpen(true);
     else fileInputRef.current?.click();
-  }, [immichEnabled]);
+    // enteConnected is captured for the no-Immich path; the Immich dialog
+    // gets the Ente tab via the prop below.
+  }, [immichEnabled, enteConnected]);
 
   // Metadata editing needs a server Moment id. Reuse the lazy-draft path so a
   // new entry only creates a row once the user actually sets something.
@@ -793,6 +813,24 @@ function EntryEditorForm({
       return null;
     }
   }, [moment, draft, journalId]);
+
+  // Ente attach: reference rows only (external_provider="ente") — the bytes
+  // stay encrypted and are decrypted client-side when the gallery renders.
+  const enteAttachments = useEnteAttachments();
+  const attachFromEnte = useCallback(
+    async (assets: EnteAlbumAsset[]) => {
+      const momentId = await ensureMomentId();
+      if (!momentId) return;
+      try {
+        await enteAttachments.attach({ momentId, assets });
+      } catch {
+        setError(
+          "Couldn’t add from Ente. Retry, or link the album again in Settings.",
+        );
+      }
+    },
+    [ensureMomentId, enteAttachments],
+  );
 
   const onDetailsSaved = useCallback(
     (savedMomentId: string) => {
@@ -1438,6 +1476,16 @@ function EntryEditorForm({
             importMode={immichStatus.data?.import_mode ?? "link_only"}
             onPickDevice={() => fileInputRef.current?.click()}
             onPickImmich={(assets) => void attachFromImmich(assets)}
+            ente={
+              enteConnected
+                ? { onPick: (assets) => void attachFromEnte(assets) }
+                : undefined
+            }
+          />
+          <EntePickerDialog
+            open={entePickerOpen}
+            onOpenChange={setEntePickerOpen}
+            onPick={(assets) => void attachFromEnte(assets)}
           />
           {/* Media attached to an existing Moment, shown as a distinct tray
               above the prose — not as entry content. "Add to entry" drops an

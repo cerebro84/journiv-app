@@ -2969,7 +2969,7 @@ export type MediaOrigin = {
     /**
      * Source
      */
-    source: 'internal' | 'immich';
+    source: 'internal' | 'immich' | 'ente';
     /**
      * External Id
      */
@@ -5452,6 +5452,62 @@ export type WritingStreakAnalytics = {
      * Streak Start Date
      */
     streak_start_date?: string | null;
+};
+
+/**
+ * EnteAttachAsset
+ *
+ * One Ente public-album asset to attach, as decrypted in the browser.
+ *
+ * `asset_id` is the museum's numeric file id; `file_type` is Ente's FileType (0 image, 1 video, 2 live photo). No key material is ever part of this schema — the collection key must not be sent.
+ */
+export type EnteAttachAsset = {
+    /**
+     * Asset Id
+     */
+    asset_id: string;
+    /**
+     * Title
+     */
+    title?: string | null;
+    /**
+     * File Type
+     */
+    file_type?: number;
+    /**
+     * File Size
+     */
+    file_size?: number | null;
+    /**
+     * Created At
+     */
+    created_at?: string | null;
+};
+
+/**
+ * EnteAttachRequest
+ *
+ * Attach Ente album assets to a moment as external references.
+ */
+export type EnteAttachRequest = {
+    /**
+     * Moment Id
+     */
+    moment_id: string;
+    /**
+     * Assets
+     */
+    assets: Array<EnteAttachAsset>;
+};
+
+/**
+ * EnteAttachResponse
+ */
+export type EnteAttachResponse = {
+    /**
+     * Media
+     */
+    media: Array<MomentMediaResponse>;
 };
 
 /**
@@ -10987,6 +11043,47 @@ export type ProcessMomentMediaApiV1MediaProcessMomentMomentIdPostResponses = {
     200: unknown;
 };
 
+export type AttachEnteApiV1MediaAttachEntePostData = {
+    body: EnteAttachRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/media/attach-ente';
+};
+
+export type AttachEnteApiV1MediaAttachEntePostErrors = {
+    /**
+     * Ente not connected or invalid request
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Moment not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type AttachEnteApiV1MediaAttachEntePostError = AttachEnteApiV1MediaAttachEntePostErrors[keyof AttachEnteApiV1MediaAttachEntePostErrors];
+
+export type AttachEnteApiV1MediaAttachEntePostResponses = {
+    /**
+     * Successful Response
+     */
+    201: EnteAttachResponse;
+};
+
+export type AttachEnteApiV1MediaAttachEntePostResponse = AttachEnteApiV1MediaAttachEntePostResponses[keyof AttachEnteApiV1MediaAttachEntePostResponses];
+
 export type ListExportsApiV1ExportGetData = {
     body?: never;
     path?: never;
@@ -12928,6 +13025,152 @@ export type ProxyOriginalApiV1IntegrationsProviderProxyAssetIdOriginalGetRespons
      */
     200: unknown;
 };
+
+export type EnteDiffApiV1IntegrationsEnteDiffGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Sinetime
+         */
+        sinceTime?: number;
+    };
+    url: '/api/v1/integrations/ente/diff';
+};
+
+export type EnteDiffApiV1IntegrationsEnteDiffGetErrors = {
+    /**
+     * Ente integration not connected or invalid request
+     */
+    400: unknown;
+    /**
+     * Not authenticated or Ente token rejected
+     */
+    401: unknown;
+    /**
+     * Album not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Ente server error
+     */
+    502: unknown;
+};
+
+export type EnteDiffApiV1IntegrationsEnteDiffGetError = EnteDiffApiV1IntegrationsEnteDiffGetErrors[keyof EnteDiffApiV1IntegrationsEnteDiffGetErrors];
+
+export type EnteDiffApiV1IntegrationsEnteDiffGetResponses = {
+    /**
+     * Response
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type EnteDiffApiV1IntegrationsEnteDiffGetResponse = EnteDiffApiV1IntegrationsEnteDiffGetResponses[keyof EnteDiffApiV1IntegrationsEnteDiffGetResponses];
+
+export type EntePreviewApiV1IntegrationsEntePreviewFileIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * File Id
+         */
+        file_id: number;
+    };
+    query?: never;
+    url: '/api/v1/integrations/ente/preview/{file_id}';
+};
+
+export type EntePreviewApiV1IntegrationsEntePreviewFileIdGetErrors = {
+    /**
+     * Ente integration not connected or invalid request
+     */
+    400: unknown;
+    /**
+     * Not authenticated or Ente token rejected
+     */
+    401: unknown;
+    /**
+     * Asset not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Ente server error
+     */
+    502: unknown;
+};
+
+export type EntePreviewApiV1IntegrationsEntePreviewFileIdGetError = EntePreviewApiV1IntegrationsEntePreviewFileIdGetErrors[keyof EntePreviewApiV1IntegrationsEntePreviewFileIdGetErrors];
+
+export type EntePreviewApiV1IntegrationsEntePreviewFileIdGetResponses = {
+    /**
+     * Response
+     *
+     * Successful Response
+     */
+    200: Blob | File;
+};
+
+export type EntePreviewApiV1IntegrationsEntePreviewFileIdGetResponse = EntePreviewApiV1IntegrationsEntePreviewFileIdGetResponses[keyof EntePreviewApiV1IntegrationsEntePreviewFileIdGetResponses];
+
+export type EnteDownloadApiV1IntegrationsEnteDownloadFileIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * File Id
+         */
+        file_id: number;
+    };
+    query?: never;
+    url: '/api/v1/integrations/ente/download/{file_id}';
+};
+
+export type EnteDownloadApiV1IntegrationsEnteDownloadFileIdGetErrors = {
+    /**
+     * Ente integration not connected or invalid request
+     */
+    400: unknown;
+    /**
+     * Not authenticated or Ente token rejected
+     */
+    401: unknown;
+    /**
+     * Asset not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Ente server error
+     */
+    502: unknown;
+};
+
+export type EnteDownloadApiV1IntegrationsEnteDownloadFileIdGetError = EnteDownloadApiV1IntegrationsEnteDownloadFileIdGetErrors[keyof EnteDownloadApiV1IntegrationsEnteDownloadFileIdGetErrors];
+
+export type EnteDownloadApiV1IntegrationsEnteDownloadFileIdGetResponses = {
+    /**
+     * Response
+     *
+     * Successful Response
+     */
+    200: Blob | File;
+};
+
+export type EnteDownloadApiV1IntegrationsEnteDownloadFileIdGetResponse = EnteDownloadApiV1IntegrationsEnteDownloadFileIdGetResponses[keyof EnteDownloadApiV1IntegrationsEnteDownloadFileIdGetResponses];
 
 export type GetActivitiesApiV1ActivitiesGetData = {
     body?: never;

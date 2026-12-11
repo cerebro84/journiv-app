@@ -229,7 +229,7 @@ class MomentMediaCreateRequest(MomentMediaBase):
 
 class MediaOrigin(BaseModel):
     """Optional origin metadata for external media."""
-    source: Literal["internal", "immich"]
+    source: Literal["internal", "immich", "ente"]
     external_id: Optional[str] = None
     external_url: Optional[str] = None
 

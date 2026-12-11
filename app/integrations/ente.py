@@ -93,9 +93,13 @@ def extract_album_token(share_link: str) -> str:
         )
     if parsed.scheme not in ("http", "https"):
         raise ValueError("share link must be an http(s) URL")
+    # `?t=` is the current form; some links put the token in the path instead
+    # (same fallback as the browser parser in frontend/src/lib/ente/link.ts).
     token = parse_qs(parsed.query).get("t", [""])[0]
     if not token:
-        raise ValueError("share link has no ?t= album token")
+        token = next((s for s in parsed.path.split("/") if s), "")
+    if not token:
+        raise ValueError("share link has no album token (?t=…)")
     return token
 
 

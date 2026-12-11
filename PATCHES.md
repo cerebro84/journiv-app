@@ -79,4 +79,10 @@ set `JOURNIV_APP_IMAGE` to the built image.
   headers so the album token never follows a preview 307 to the CDN.
 - **No schema migration** — the album token is stored encrypted in the
   existing `Integration.access_token_encrypted`.
+- Picker + attach (phase 1 complete): the editor's media picker gains an
+  "Ente" tab (thumbnails decrypted in a Web Worker from proxy ciphertext),
+  and `POST /api/v1/media/attach-ente` stores `external_provider="ente"`
+  reference rows — the request carries only museum file ids + browser-
+  decrypted metadata, never the key. `MediaOrigin.source` gains `"ente"`;
+  ente rows get no signed URLs (`attach_signed_urls` nulls them).
 - Backend changes are verified in CI only; the host has no `uv`/`pip`.

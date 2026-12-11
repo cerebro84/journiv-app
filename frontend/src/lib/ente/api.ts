@@ -101,10 +101,18 @@ export class EnteProxyClient {
   ): Promise<{ files: EnteRemoteFile[]; hasMore: boolean }> {
     const response = await this.request(`/diff?sinceTime=${sinceTime}`);
     const body = (await response.json()) as Record<string, unknown>;
-    const rawFiles = Array.isArray(body.diff) ? body.diff : [];
+    // Strict envelope: a drifted or malformed response must throw, not be
+    // read as a final empty page — that would silently return a partial
+    // album while pagination believes it is done.
+    if (!Array.isArray(body.diff)) {
+      throw new Error("ente diff response has no diff array");
+    }
+    if (typeof body.hasMore !== "boolean") {
+      throw new Error("ente diff response has no hasMore boolean");
+    }
     return {
-      files: rawFiles.map(asRemoteFile),
-      hasMore: body.hasMore === true,
+      files: body.diff.map(asRemoteFile),
+      hasMore: body.hasMore,
     };
   }
 

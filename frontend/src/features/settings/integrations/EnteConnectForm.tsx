@@ -54,7 +54,8 @@ export function EnteConnectForm({
     } catch (error) {
       return {
         link: null,
-        error: error instanceof Error ? error.message : "not a valid album link",
+        error:
+          error instanceof Error ? error.message : "not a valid album link",
       };
     }
   }, [trimmed]);
@@ -94,7 +95,9 @@ export function EnteConnectForm({
     },
   });
 
-  const showLinkField = !connected || hasError;
+  // The link field stays visible while connected: pasting a (different) album
+  // link is the re-link path, so the "Re-link album" button is never dead.
+  const showLinkField = true;
 
   return (
     <div className="jv-settings__body">
@@ -151,7 +154,9 @@ export function EnteConnectForm({
             description={
               hasError
                 ? "Re-paste the album link to restore the connection."
-                : "Create a public album in Ente and copy its share link. The #key part stays in this browser."
+                : connected
+                  ? "Paste another album's share link to re-link. The #key part stays in this browser."
+                  : "Create a public album in Ente and copy its share link. The #key part stays in this browser."
             }
           >
             <Input
@@ -166,7 +171,10 @@ export function EnteConnectForm({
               onChange={(event) => setLink(event.target.value)}
             />
             {parsed.error && (
-              <p className="jv-caption jv-immich-mode__album-error" role="alert">
+              <p
+                className="jv-caption jv-immich-mode__album-error"
+                role="alert"
+              >
                 {parsed.error}
               </p>
             )}

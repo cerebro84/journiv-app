@@ -102,3 +102,28 @@ class ImmichImportRequest(BaseModel):
     asset_ids: list[str] = Field(..., min_length=1, max_length=100)
     moment_id: uuid.UUID
     assets: Optional[list[ImmichImportAsset]] = None
+
+
+class EnteAttachAsset(BaseModel):
+    """
+    One Ente public-album asset to attach, as decrypted in the browser.
+
+    `asset_id` is the museum's numeric file id; `file_type` is Ente's
+    FileType (0 image, 1 video, 2 live photo). No key material is ever part
+    of this schema — the collection key must not be sent.
+    """
+    asset_id: str = Field(..., pattern=r"^\d+$", max_length=20)
+    title: Optional[str] = Field(default=None, max_length=255)
+    file_type: int = Field(default=0, ge=0, le=2)
+    file_size: Optional[int] = Field(default=None, gt=0)
+    created_at: Optional[datetime] = None
+
+
+class EnteAttachRequest(BaseModel):
+    """Attach Ente album assets to a moment as external references."""
+    moment_id: uuid.UUID
+    assets: list[EnteAttachAsset] = Field(..., min_length=1, max_length=100)
+
+
+class EnteAttachResponse(BaseModel):
+    media: list[MomentMediaResponse]

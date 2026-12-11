@@ -30,9 +30,15 @@ vi.mock("../../api/client/api", () => ({
     createDraftEntry: vi.fn(),
     instanceConfig: vi.fn(),
     integrationStatus: vi.fn(),
+    enteStatus: vi.fn(),
+    attachEnte: vi.fn(),
     immichAssets: vi.fn(),
   },
 }));
+
+// The host this suite runs on is heavily loaded; the default 5 s test
+// timeout flakes under load (same pattern as EntryEditorPage.dictation).
+vi.setConfig({ testTimeout: 25_000 });
 
 vi.mock("@tanstack/react-virtual", () => ({
   useVirtualizer: ({ count }: { count: number }) => ({

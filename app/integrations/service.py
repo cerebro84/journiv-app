@@ -261,13 +261,19 @@ async def connect_integration(
 
     # Encrypt credentials for storage
     # Most providers use api_key, but support other auth types (future OAuth)
-    access_token = credentials.get("api_key") or credentials.get("access_token")
-    if not access_token and provider == IntegrationProvider.ENTE:
-        # Ente phase 1 connects with a share link alone; the album token is
-        # its ?t= (extract_album_token also rejects a fragment-bearing link).
-        share_link = credentials.get("share_link")
-        if share_link:
-            access_token = ente.extract_album_token(share_link)
+    if provider == IntegrationProvider.ENTE:
+        # Ente never takes api_key: the only valid credential is the album
+        # access token — sent as access_token, or as a share link whose token
+        # is extracted here (extract_album_token also rejects a fragment-
+        # bearing link, the custody guard). A stray api_key must not be
+        # persisted in place of the token connect() validated.
+        access_token = credentials.get("access_token")
+        if not access_token:
+            share_link = credentials.get("share_link")
+            if share_link:
+                access_token = ente.extract_album_token(share_link)
+    else:
+        access_token = credentials.get("api_key") or credentials.get("access_token")
     if not access_token:
         raise ValueError("Missing required credential: api_key or access_token")
 

@@ -1,6 +1,7 @@
 import {
   archiveJournalApiV1JournalsJournalIdArchivePost,
   archivePersonApiV1PeoplePersonIdDelete,
+  attachEnteApiV1MediaAttachEntePost,
   bulkAddTagsToMomentApiV1MomentsMomentIdTagsPost,
   cancelExportJobApiV1ExportJobIdCancelPost,
   cancelImportJobApiV1ImportJobIdCancelPost,
@@ -134,6 +135,7 @@ import type {
   AdminUserCreate,
   AdminUserListResponse,
   AdminUserUpdate,
+  EnteAttachRequest,
   EntryDraftCreate,
   ExportJobCreateRequest,
   GetSystemPromptsApiV1PromptsGetData,
@@ -832,6 +834,18 @@ export const api = {
       disconnectApiV1IntegrationsProviderDisconnectDelete({
         ...options(),
         path: { provider: "ente" },
+      }),
+    ),
+  /**
+   * Attach Ente album assets to a moment as external references. The body
+   * carries only museum file ids plus metadata the browser decrypted — never
+   * the album key.
+   */
+  attachEnte: (body: EnteAttachRequest) =>
+    data(
+      attachEnteApiV1MediaAttachEntePost({
+        ...options(),
+        body,
       }),
     ),
   /**

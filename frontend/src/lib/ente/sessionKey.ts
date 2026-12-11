@@ -21,11 +21,24 @@ function storage(): Storage | null {
 }
 
 export function saveAlbumKey(accessToken: string, key: Uint8Array): void {
-  storage()?.setItem(PREFIX + accessToken, bytesToBase64(key));
+  // In a storage-restricted browser (private mode quota, disabled storage)
+  // setItem can throw. The key is then simply not persisted: the connect
+  // already succeeded server-side, and the picker will ask for a re-link —
+  // that is the safe degradation, never a crash.
+  try {
+    storage()?.setItem(PREFIX + accessToken, bytesToBase64(key));
+  } catch {
+    // Key not persisted for this tab; the album can be re-linked.
+  }
 }
 
 export function loadAlbumKey(accessToken: string): Uint8Array | null {
-  const raw = storage()?.getItem(PREFIX + accessToken);
+  let raw: string | null = null;
+  try {
+    raw = storage()?.getItem(PREFIX + accessToken) ?? null;
+  } catch {
+    return null;
+  }
   if (!raw) {
     return null;
   }
@@ -37,7 +50,46 @@ export function loadAlbumKey(accessToken: string): Uint8Array | null {
 }
 
 export function clearAlbumKey(accessToken: string): void {
-  storage()?.removeItem(PREFIX + accessToken);
+  try {
+    storage()?.removeItem(PREFIX + accessToken);
+  } catch {
+    // Storage unavailable; nothing was persisted anyway.
+  }
+}
+
+/** Every stored album key, oldest first. Empty when no album is linked this tab. */
+export function storedAlbumKeys(): Array<{ token: string; key: Uint8Array }> {
+  const store = (() => {
+    try {
+      return storage();
+    } catch {
+      return null;
+    }
+  })();
+  if (!store) {
+    return [];
+  }
+  const out: Array<{ token: string; key: Uint8Array }> = [];
+  try {
+    for (let i = 0; i < store.length; i++) {
+      const key = store.key(i);
+      if (!key?.startsWith(PREFIX)) {
+        continue;
+      }
+      const raw = store.getItem(key);
+      if (!raw) {
+        continue;
+      }
+      try {
+        out.push({ token: key.slice(PREFIX.length), key: base64ToBytes(raw) });
+      } catch {
+        // Undecodable entry: ignore it.
+      }
+    }
+  } catch {
+    return out;
+  }
+  return out;
 }
 
 /** Drop every stored album key (used on disconnect). */
@@ -46,14 +98,23 @@ export function clearAllAlbumKeys(): void {
   if (!store) {
     return;
   }
+  // Collect first: removing while iterating store.length/key(i) skips entries.
   const doomed: string[] = [];
-  for (let i = 0; i < store.length; i++) {
-    const key = store.key(i);
-    if (key?.startsWith(PREFIX)) {
-      doomed.push(key);
+  try {
+    for (let i = 0; i < store.length; i++) {
+      const key = store.key(i);
+      if (key?.startsWith(PREFIX)) {
+        doomed.push(key);
+      }
     }
+  } catch {
+    return;
   }
   for (const key of doomed) {
-    store.removeItem(key);
+    try {
+      store.removeItem(key);
+    } catch {
+      // One stubborn entry must not block clearing the rest.
+    }
   }
 }

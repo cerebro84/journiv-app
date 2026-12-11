@@ -3,6 +3,7 @@ import type {
   ImportMode,
   IntegrationAssetResponse,
 } from "../../../api/generated/types.gen";
+import type { EnteAlbumAsset } from "../../../lib/ente/album";
 import { AppAdaptiveDialog } from "../../../components/journiv/AppAdaptiveDialog";
 import { Button } from "../../../components/ui/button";
 import { StatusView } from "../../../components/journiv/StatusView";
@@ -11,6 +12,7 @@ import {
   AssetGridPicker,
   AssetGridPickerFooter,
 } from "../../media/AssetGridPicker";
+import { useEnteAssetSource } from "../ente/enteAssetSource";
 import { useImmichAssetSource } from "./immichAssetSource";
 import "./immichPicker.css";
 
@@ -20,7 +22,7 @@ export type ImmichConnectionState =
   | "error"
   | "loading";
 
-type Tab = "device" | "immich";
+type Tab = "device" | "immich" | "ente";
 
 export function ImmichPickerDialog({
   open,
@@ -29,6 +31,7 @@ export function ImmichPickerDialog({
   importMode,
   onPickDevice,
   onPickImmich,
+  ente,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -36,15 +39,21 @@ export function ImmichPickerDialog({
   importMode: ImportMode;
   onPickDevice: () => void;
   onPickImmich: (assets: IntegrationAssetResponse[]) => void;
+  /** Present only when an Ente album is linked; adds an "Ente" tab. */
+  ente?: { onPick: (assets: EnteAlbumAsset[]) => void };
 }) {
   const usable = connection === "connected";
   const loading = connection === "loading";
+  const enteAvailable = Boolean(ente);
   const [tab, setTab] = useState<Tab>(usable || loading ? "immich" : "device");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const bodyRef = useRef<HTMLDivElement>(null);
   // Only reach for the library once it can actually be shown.
   const { source, resolve } = useImmichAssetSource(
     open && usable && tab === "immich",
+  );
+  const enteSource = useEnteAssetSource(
+    open && enteAvailable && tab === "ente",
   );
 
   // Re-seed the tab each time the dialog opens; drop any stale selection.
@@ -73,12 +82,21 @@ export function ImmichPickerDialog({
     if (assets.length) onPickImmich(assets);
   };
 
+  const confirmEnte = () => {
+    const assets = enteSource.resolve(selectedIds);
+    onOpenChange(false);
+    setSelectedIds([]);
+    if (assets.length) ente?.onPick(assets);
+  };
+
   const description =
     tab === "immich"
       ? importMode === "copy"
         ? "Files you add are copied into Journiv."
         : "Files stay in Immich; Journiv links to them."
-      : "Choose photos, videos or audio from this device.";
+      : tab === "ente"
+        ? "Files stay end-to-end encrypted in Ente; Journiv links to them and decrypts thumbnails in your browser only."
+        : "Choose photos, videos or audio from this device.";
 
   const tabs = (
     <div
@@ -104,6 +122,17 @@ export function ImmichPickerDialog({
       >
         Immich
       </button>
+      {enteAvailable && (
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "ente"}
+          className="jv-immich-picker__tab"
+          onClick={() => setTab("ente")}
+        >
+          Ente
+        </button>
+      )}
     </div>
   );
 
@@ -112,6 +141,13 @@ export function ImmichPickerDialog({
       <Button variant="default" onClick={chooseDevice}>
         Choose files
       </Button>
+    ) : tab === "ente" ? (
+      <AssetGridPickerFooter
+        selectedCount={selectedIds.length}
+        confirmLabel={confirmLabel}
+        onClear={() => setSelectedIds([])}
+        onConfirm={confirmEnte}
+      />
     ) : usable ? (
       <AssetGridPickerFooter
         selectedCount={selectedIds.length}
@@ -136,6 +172,30 @@ export function ImmichPickerDialog({
         <p className="jv-body">
           Photos, videos and audio on this device attach directly.
         </p>
+      ) : tab === "ente" ? (
+        !enteSource.hasKey ? (
+          <StatusView
+            title="No Ente album linked in this tab"
+            description="Link the album in Settings → Providers → Ente, then reopen this picker. The album key never leaves your browser."
+          />
+        ) : (
+          <AssetGridPicker
+            source={enteSource.source}
+            selectedIds={selectedIds}
+            onToggle={(id) =>
+              setSelectedIds((current) =>
+                current.includes(id)
+                  ? current.filter((existing) => existing !== id)
+                  : [...current, id],
+              )
+            }
+            onClear={() => setSelectedIds([])}
+            onConfirm={confirmEnte}
+            confirmLabel={confirmLabel}
+            scrollRef={bodyRef}
+            hideFooter
+          />
+        )
       ) : usable ? (
         <AssetGridPicker
           source={source}

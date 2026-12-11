@@ -47,6 +47,8 @@ from app.models.enums import MediaType
 from app.models.user import User
 from app.schemas.entry import MomentMediaResponse
 from app.schemas.media import (
+    EnteAttachRequest,
+    EnteAttachResponse,
     ImmichImportJobResponse,
     ImmichImportRequest,
     ImmichImportStartResponse,
@@ -1228,3 +1230,100 @@ async def process_moment_media(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="An error occurred while processing media"
         ) from None
+
+
+@router.post(
+    "/attach-ente",
+    response_model=EnteAttachResponse,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        400: {"description": "Ente not connected or invalid request"},
+        401: {"description": "Not authenticated"},
+        403: {"description": "Account inactive"},
+        404: {"description": "Moment not found"},
+    },
+)
+async def attach_ente(
+    request: EnteAttachRequest,
+    current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(_get_db_session)],
+):
+    """
+    Attach Ente public-album assets to a moment as external references.
+
+    Custody boundary (docs/ente-integration.md): the browser sends only the
+    museum file id plus metadata it decrypted locally (title, type, size,
+    capture time). The album's collection key never crosses this endpoint.
+    The server stores a reference row (external_provider="ente"); the bytes
+    stay ciphertext and are served to the browser through
+    /integrations/ente/preview|download for client-side decryption.
+    """
+    from app.integrations.service import get_integration_credentials
+    from app.models.enums import UploadStatus
+    from app.models.integration import Integration, IntegrationProvider
+    from app.models.moment import Moment, MomentMedia
+
+    # 1. The Ente integration must be connected and active.
+    try:
+        await get_integration_credentials(current_user.id, IntegrationProvider.ENTE)
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Ente is not connected: {e}",
+        ) from None
+
+    # 2. The moment must belong to this user.
+    moment = session.exec(
+        select(Moment).where(
+            Moment.id == request.moment_id, Moment.user_id == current_user.id
+        )
+    ).first()
+    if not moment:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Moment not found"
+        )
+
+    integration = session.exec(
+        select(Integration).where(
+            Integration.user_id == current_user.id,
+            Integration.provider == IntegrationProvider.ENTE,
+        )
+    ).first()
+
+    # 3. One reference row per asset. upload_status=COMPLETED: an external
+    # link needs no processing, and the CheckConstraint only requires
+    # external_provider to be set for such rows.
+    created: list[MomentMedia] = []
+    for asset in request.assets:
+        is_video = asset.file_type == 1  # Ente FileType: 0 image, 1 video, 2 live photo
+        row = MomentMedia(
+            moment_id=request.moment_id,
+            media_type=MediaType.VIDEO if is_video else MediaType.IMAGE,
+            # Display hint only; the real bytes are decrypted client-side and
+            # the browser sniffs the actual type from them.
+            mime_type="video/mp4" if is_video else "image/jpeg",
+            original_filename=asset.title,
+            file_size=asset.file_size,
+            upload_status=UploadStatus.COMPLETED,
+            external_provider=IntegrationProvider.ENTE.value,
+            external_asset_id=asset.asset_id,
+            external_created_at=asset.created_at,
+            external_metadata=(
+                {"collection_id": integration.external_user_id}
+                if integration and integration.external_user_id
+                else None
+            ),
+        )
+        session.add(row)
+        created.append(row)
+    session.commit()
+    for row in created:
+        session.refresh(row)
+
+    responses = [
+        attach_signed_urls(
+            MomentMediaResponse.model_validate(row), str(current_user.id)
+        )
+        for row in created
+    ]
+    return EnteAttachResponse(media=responses)

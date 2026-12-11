@@ -60,7 +60,10 @@ export async function loadAlbumAssets(
   // replaces the earlier one, exactly like Ente's own client.
   const byId = new Map<number, EnteAlbumAsset>();
   let skipped = 0;
-  let sawAnyRow = false;
+  // Only live (non-deleted) rows count for the wrong-key guard: an album
+  // whose every photo was removed is a normal state, and its diff is all
+  // deletion tombstones — that must NOT look like a key mismatch.
+  let sawLiveRow = false;
   let sinceTime = 0;
 
   // Museum pages the diff (~2500 rows per page). The cursor advances by the
@@ -74,14 +77,17 @@ export async function loadAlbumAssets(
       if (!Number.isFinite(file.id)) {
         continue;
       }
-      sawAnyRow = true;
-      if (file.updationTime !== undefined && file.updationTime > maxUpdationTime) {
+      if (
+        file.updationTime !== undefined &&
+        file.updationTime > maxUpdationTime
+      ) {
         maxUpdationTime = file.updationTime;
       }
       if (file.isDeleted) {
         byId.delete(file.id);
         continue;
       }
+      sawLiveRow = true;
       try {
         if (!file.encryptedKey || !file.keyDecryptionNonce) {
           throw new Error("row has no wrapped key");
@@ -174,7 +180,7 @@ export async function loadAlbumAssets(
   }
 
   const assets = [...byId.values()];
-  if (sawAnyRow && assets.length === 0) {
+  if (sawLiveRow && assets.length === 0) {
     throw new Error(
       "no asset in this album could be decrypted — the key in the link fragment is probably wrong",
     );

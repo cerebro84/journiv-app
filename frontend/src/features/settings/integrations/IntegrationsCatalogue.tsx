@@ -27,7 +27,11 @@ import "./integrations.css";
  */
 export function IntegrationsCatalogue() {
   const [config, immichStatus, enteStatus] = useQueries({
-    queries: [instanceConfigQuery(), integrationStatusQuery(), enteStatusQuery()],
+    queries: [
+      instanceConfigQuery(),
+      integrationStatusQuery(),
+      enteStatusQuery(),
+    ],
   });
 
   if (config.isLoading) return <Skeleton className="jv-settings__skeleton" />;
@@ -51,8 +55,7 @@ export function IntegrationsCatalogue() {
       : id === "ente"
         ? Boolean(config.data?.ente_base_url)
         : false;
-  const statusFor = (id: string) =>
-    id === "ente" ? enteStatus : immichStatus;
+  const statusFor = (id: string) => (id === "ente" ? enteStatus : immichStatus);
 
   return (
     <div className="jv-settings__body">
