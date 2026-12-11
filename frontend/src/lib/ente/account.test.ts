@@ -396,8 +396,13 @@ describe("account login chain", () => {
       "fetch",
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const response = await original(input, init);
-        const raw = input instanceof Request ? input.url : String(input);
-        if (raw.includes("/account/verify-session") && response.ok) {
+        const isVerify =
+          new URL(
+            input instanceof Request ? input.url : String(input),
+            "https://journiv.example",
+          ).pathname ===
+          "/api/v1/integrations/ente/account/verify-session";
+        if (isVerify && response.ok) {
           const body = (await response.json()) as Record<string, unknown>;
           // Same-length forgery: decode, flip ONE bit, re-encode — exactly
           // the case the constant-time compare exists for (not a truncation,
@@ -451,6 +456,29 @@ describe("account login chain", () => {
     }
     clearAccountSession();
     expect(accountSnapshot()).toBeNull();
+  });
+
+  it("account data requests hit the exact /account subpaths (no doubling)", async () => {
+    const seen: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const raw = input instanceof Request ? input.url : String(input);
+        const path = new URL(raw, "https://journiv.example").pathname;
+        seen.push(path);
+        if (path.endsWith("/collections")) {
+          return new Response(JSON.stringify({ collections: [] }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return new Response("not found", { status: 404 });
+      }),
+    );
+    const client = new EnteProxyClient();
+    await client.accountCollections("museum-token");
+    // Exact pathname: a doubled /account/account/… would fail here.
+    expect(seen).toEqual(["/api/v1/integrations/ente/account/collections"]);
   });
 
   it("the account store round-trips in sessionStorage only", () => {

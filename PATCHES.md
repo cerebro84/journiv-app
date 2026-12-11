@@ -92,4 +92,14 @@ set `JOURNIV_APP_IMAGE` to the built image.
   the grid does not mistake an ente row for a broken signed URL. No
   full-screen lightbox for ente rows — the viewer is keyed on signed
   URLs and ente rows have none.
+- Account login (phase 2a) landed: SRP-6a over BigInt (4096-bit group,
+  the three Ente wire quirks encoded and pinned by an independent
+  fake-museum test), KEK via Argon2id on a worker with the server's own
+  params, master key + owned-collection keys unwrapped client-side,
+  TOTP second factor via the sealed-token path. The browser holds the
+  museum token and sends it as `X-Auth-Token` per request; the proxy
+  forwards and stores nothing (`/integrations/ente/account/*`), and the
+  header joins the SSRF guard's cross-host stripped set. srpM2 is
+  verified client-side (mutual auth). Phase 2b (full-file decrypt +
+  viewer) and 2c (persistence) remain open.
 - Backend changes are verified in CI only; the host has no `uv`/`pip`.

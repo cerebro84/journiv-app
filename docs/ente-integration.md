@@ -251,10 +251,12 @@ it, do not re-derive it.
 
 ### Milestones
 
-- **2a — login + browse**: email/password login, album list with
-  decrypted names, picker across all owned albums, attach. Phase-1
-  gallery code unchanged (rows carry `origin.external_id`; the preview
-  path is identical).
+- **2a — login + browse (LANDED, reviewed SOUND):** email/password login,
+  album list with decrypted names, picker across all owned albums,
+  attach. Phase-1 gallery code unchanged (rows carry
+  `origin.external_id`; the preview path is identical). The wire chain
+  above is implemented in `srp.ts` + `account.ts`; the proxy surface is
+  `/integrations/ente/account/*`.
 - **2b — full-file decrypt**: `download/{id}` + a full-screen viewer for
   ente rows (images; video if the format cooperates), removing the
   phase-1 rendering limits documented above.
