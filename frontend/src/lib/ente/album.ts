@@ -1,4 +1,4 @@
-import type { EnteProxyClient } from "./api";
+import type { EnteProxyClient, EnteRemoteFile } from "./api";
 import {
   type EncryptedBlob,
   openEncryptedStream,
@@ -55,6 +55,11 @@ interface FileMetadataJson {
 export async function loadAlbumAssets(
   client: EnteProxyClient,
   collectionKey: Uint8Array,
+  /** Defaults to the share-link diff; account mode passes its own page fetcher. */
+  fetchPage: (
+    sinceTime: number,
+  ) => Promise<{ files: EnteRemoteFile[]; hasMore: boolean }> = (since) =>
+    client.diff(since),
 ): Promise<LoadAlbumResult> {
   // Assets are keyed by file id so a later diff row (including a deletion)
   // replaces the earlier one, exactly like Ente's own client.
@@ -71,7 +76,7 @@ export async function loadAlbumAssets(
   // reports deletions through the diff with their own timestamps — before
   // any deletion filtering, or a deleted-only page would stall pagination.
   for (;;) {
-    const page = await client.diff(sinceTime);
+    const page = await fetchPage(sinceTime);
     let maxUpdationTime = sinceTime;
     for (const file of page.files) {
       if (!Number.isFinite(file.id)) {

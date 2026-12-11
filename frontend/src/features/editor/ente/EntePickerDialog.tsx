@@ -24,7 +24,8 @@ export function EntePickerDialog({
 }) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const { source, resolve, hasKey } = useEnteAssetSource(open);
+  const { source, resolve, hasKey, albums, selectedAlbumId, onAlbumChange } =
+    useEnteAssetSource(open);
 
   useEffect(() => {
     if (open) setSelectedIds([]);
@@ -64,26 +65,50 @@ export function EntePickerDialog({
     >
       {!hasKey ? (
         <StatusView
-          title="No Ente album linked in this tab"
-          description="Link the album in Settings → Providers → Ente, then reopen this picker. The album key never leaves your browser."
+          title="No Ente account in this tab"
+          description="Sign in with your Ente account (Settings → Providers → Ente), or link an album share link. Keys never leave your browser."
         />
       ) : (
-        <AssetGridPicker
-          source={source}
-          selectedIds={selectedIds}
-          onToggle={(id) =>
-            setSelectedIds((current) =>
-              current.includes(id)
-                ? current.filter((existing) => existing !== id)
-                : [...current, id],
-            )
-          }
-          onClear={() => setSelectedIds([])}
-          onConfirm={confirm}
-          confirmLabel={confirmLabel}
-          scrollRef={bodyRef}
-          hideFooter
-        />
+        <>
+          {albums.length > 0 && (
+            <div className="jv-picker__album-row">
+              <label className="jv-caption" htmlFor="ente-album-select">
+                Album
+              </label>
+              <select
+                id="ente-album-select"
+                className="jv-picker__album-select"
+                value={selectedAlbumId ?? ""}
+                onChange={(event) => {
+                  setSelectedIds([]);
+                  onAlbumChange(event.target.value);
+                }}
+              >
+                {albums.map((album) => (
+                  <option key={album.id} value={album.id}>
+                    {album.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <AssetGridPicker
+            source={source}
+            selectedIds={selectedIds}
+            onToggle={(id) =>
+              setSelectedIds((current) =>
+                current.includes(id)
+                  ? current.filter((existing) => existing !== id)
+                  : [...current, id],
+              )
+            }
+            onClear={() => setSelectedIds([])}
+            onConfirm={confirm}
+            confirmLabel={confirmLabel}
+            scrollRef={bodyRef}
+            hideFooter
+          />
+        </>
       )}
     </AppAdaptiveDialog>
   );

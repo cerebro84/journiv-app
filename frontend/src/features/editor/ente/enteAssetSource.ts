@@ -1,6 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { EnteProxyClient } from "../../../lib/ente/api";
+import {
+  accountSnapshot,
+  loadAccountAlbums,
+  subscribeAccount,
+  type AccountAlbum,
+  type AccountSession,
+} from "../../../lib/ente/account";
 import { loadAlbumAssets, type EnteAlbumAsset } from "../../../lib/ente/album";
 import { decryptThumbnailShared } from "../../../lib/ente/decryptService";
 import {
@@ -13,24 +20,52 @@ import type { AssetGridSource } from "../../media/assetGrid.types";
 /**
  * The Ente album data source for the editor picker.
  *
- * The album list comes from journiv's ciphertext proxy and is decrypted
- * locally with the key held in this tab (sessionStorage, reactive via
- * subscribeAlbumKeys so a re-link is observed without remount); thumbnails
- * are fetched as ciphertext and decrypted on the SHARED worker
+ * Two modes, one grid:
+ * - Account mode (phase 2a): the browser holds a signed-in Ente account;
+ *   the picker lists every OWNED album (keys unwrapped client-side under
+ *   the master key) and diffs the selected one through the account proxy.
+ * - Share-link mode (phase 1): one linked album, key from sessionStorage.
+ *
+ * Thumbnails are fetched as ciphertext and decrypted on the SHARED worker
  * (decryptService), exposed as `blob:` URLs that are revoked when the
- * picker closes.
+ * picker closes. Keys never leave this tab (docs/ente-integration.md).
  */
 export function useEnteAssetSource(enabled: boolean): {
   source: AssetGridSource;
   resolve: (ids: string[]) => EnteAlbumAsset[];
   hasKey: boolean;
+  /** Account mode's album selector; empty in share-link mode. */
+  albums: Array<{ id: string; name: string }>;
+  selectedAlbumId: string | null;
+  onAlbumChange: (id: string) => void;
 } {
   const keys = useSyncExternalStore(subscribeAlbumKeys, albumKeysSnapshot);
   const keyRevision = albumKeysRevision();
-  const stored = enabled ? (keys[0] ?? null) : null;
+  const account = useSyncExternalStore(subscribeAccount, accountSnapshot);
+  const stored = !account && enabled ? (keys[0] ?? null) : null;
   const client = useMemo(() => new EnteProxyClient(), []);
 
-  const query = useQuery({
+  // --- Account mode: album list, then the selected album's diff ----------
+  const [selectedAlbumId, setSelectedAlbumId] = useState<string | null>(null);
+
+  const albumsQuery = useQuery({
+    queryKey: ["ente", "account-albums", account?.token ?? "no-account"],
+    queryFn: () => loadAccountAlbums(client, account as AccountSession),
+    enabled: Boolean(account),
+    staleTime: 30_000,
+    retry: false,
+  });
+  const albums: AccountAlbum[] = useMemo(
+    () => albumsQuery.data ?? [],
+    [albumsQuery.data],
+  );
+  const activeAlbum = useMemo(
+    () =>
+      albums.find((album) => album.id === selectedAlbumId) ?? albums[0] ?? null,
+    [albums, selectedAlbumId],
+  );
+
+  const shareLinkQuery = useQuery({
     // The revision (never key bytes) makes a same-token key correction a new
     // query, so the album is refetched instead of serving the old error/data.
     queryKey: ["ente", "album", stored?.token ?? "no-key", keyRevision],
@@ -38,11 +73,32 @@ export function useEnteAssetSource(enabled: boolean): {
       if (!stored) throw new Error("no album key in this tab");
       return loadAlbumAssets(client, stored.key);
     },
-    enabled: enabled && stored !== null,
+    enabled: !account && enabled && stored !== null,
     staleTime: 30_000,
     retry: false,
   });
 
+  const accountDiffQuery = useQuery({
+    queryKey: [
+      "ente",
+      "account-diff",
+      account?.token ?? "no-account",
+      activeAlbum?.id ?? "no-album",
+    ],
+    queryFn: async () => {
+      if (!account || !activeAlbum) {
+        throw new Error("no signed-in account or album");
+      }
+      return loadAlbumAssets(client, activeAlbum.key, (sinceTime) =>
+        client.accountCollectionDiff(account.token, activeAlbum.id, sinceTime),
+      );
+    },
+    enabled: Boolean(account) && enabled && activeAlbum !== null,
+    staleTime: 30_000,
+    retry: false,
+  });
+
+  const query = account ? accountDiffQuery : shareLinkQuery;
   const assets = useMemo(() => query.data?.assets ?? [], [query.data]);
 
   // Thumbnails: shared worker, one blob URL per asset id. Each asset's
@@ -51,7 +107,8 @@ export function useEnteAssetSource(enabled: boolean): {
   const [thumbUrls, setThumbUrls] = useState<Record<string, string>>({});
   const [thumbAllFailed, setThumbAllFailed] = useState(false);
   useEffect(() => {
-    if (!enabled || !stored || assets.length === 0) {
+    const hasSource = account ? activeAlbum !== null : stored !== null;
+    if (!enabled || !hasSource || assets.length === 0) {
       return;
     }
     let cancelled = false;
@@ -102,7 +159,7 @@ export function useEnteAssetSource(enabled: boolean): {
       setThumbUrls({});
       setThumbAllFailed(false);
     };
-  }, [enabled, stored, assets, client]);
+  }, [enabled, stored, account, activeAlbum, assets, client]);
 
   const items = useMemo(
     () =>
@@ -138,7 +195,7 @@ export function useEnteAssetSource(enabled: boolean): {
           ? "Couldn’t decrypt the thumbnails"
           : "Couldn’t load the Ente album",
         description:
-          stored === null
+          account === null && stored === null
             ? "Link the album in Settings → Providers → Ente first — the key lives in this browser tab."
             : thumbAllFailed
               ? "Every thumbnail failed to decrypt — the key in this tab probably belongs to a different album. Re-link in Settings → Providers → Ente."
@@ -146,7 +203,15 @@ export function useEnteAssetSource(enabled: boolean): {
         retryLabel: "Retry",
       },
     }),
-    [items, query.isLoading, query.isError, query, stored, thumbAllFailed],
+    [
+      items,
+      query.isLoading,
+      query.isError,
+      query,
+      account,
+      stored,
+      thumbAllFailed,
+    ],
   );
 
   const resolve = useMemo(
@@ -157,5 +222,13 @@ export function useEnteAssetSource(enabled: boolean): {
     [assets],
   );
 
-  return { source, resolve, hasKey: stored !== null };
+  const hasKey = account !== null || stored !== null;
+  return {
+    source,
+    resolve,
+    hasKey,
+    albums: account ? albums.map(({ id, name }) => ({ id, name })) : [],
+    selectedAlbumId: activeAlbum?.id ?? null,
+    onAlbumChange: setSelectedAlbumId,
+  };
 }

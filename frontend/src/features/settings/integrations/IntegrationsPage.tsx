@@ -9,6 +9,7 @@ import {
 import { Button } from "../../../components/ui/button";
 import { Skeleton } from "../../../components/ui/skeleton";
 import { StatusView } from "../../../components/journiv/StatusView";
+import { EnteAccountForm } from "./EnteAccountForm";
 import { EnteConnectForm } from "./EnteConnectForm";
 import { ImmichConnectForm } from "./ImmichConnectForm";
 import { IntegrationsCatalogue } from "./IntegrationsCatalogue";
@@ -182,6 +183,7 @@ function EnteIntegrationDetail() {
   return (
     <>
       {back}
+      <EnteAccountForm museumUrl={config.data.ente_base_url} />
       <EnteConnectForm
         museumUrl={config.data.ente_base_url}
         status={status.data}

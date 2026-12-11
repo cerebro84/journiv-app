@@ -1,4 +1,5 @@
 import { base64ToBytes, bytesToBase64, bytesToBase64UrlSafe } from "./encoding";
+import { defineSecret } from "./secrets";
 import { loadSodium } from "./sodium";
 import { createSrpSession } from "./srp";
 
@@ -46,9 +47,16 @@ export interface AccountSession {
   keyAttributes: EnteKeyAttributes;
 }
 
-/** Raised when museum answers the SRP login with a second-factor challenge. */
+/**
+ * Raised when museum answers the SRP login with a second-factor challenge.
+ * Carries the KEK (this tab's memory only — the UI holds it in a ref until
+ * the TOTP step swaps it for the sealed token) and the pending session id.
+ */
 export class TwoFactorRequiredError extends Error {
-  constructor(readonly twoFactorSessionId: string) {
+  constructor(
+    readonly twoFactorSessionId: string,
+    readonly kek: Uint8Array,
+  ) {
     super("two-factor required");
     this.name = "TwoFactorRequiredError";
   }
@@ -214,9 +222,9 @@ export async function loginWithPassword(
 
   if (verified.twoFactorSessionID) {
     // The KEK is still needed to open the sealed token after the second
-    // factor; the caller passes it back to completeTwoFactor. It has NOT
-    // left this module and is not stored anywhere durable here.
-    throw new TwoFactorRequiredError(verified.twoFactorSessionID);
+    // factor; it travels only on this error, into the caller's memory —
+    // never into storage.
+    throw new TwoFactorRequiredError(verified.twoFactorSessionID, kek);
   }
 
   const keyAttributes = verified.keyAttributes;
@@ -343,4 +351,76 @@ export function clearAccountSession(): void {
     // Nothing persisted anyway.
   }
   emitAccountChange();
+}
+
+// --- Owned collections (the picker's album list) ---------------------------
+
+/** One owned album, decrypted in this tab. `key` never leaves the tab. */
+export interface AccountAlbum {
+  id: string;
+  name: string;
+  /** Non-enumerable secret (defineSecret) — like the picker's asset keys. */
+  key: Uint8Array;
+}
+
+/**
+ * List the account's OWNED albums: unwrap each collection key with the
+ * master key (secretbox), decrypt names where they are encrypted, and skip
+ * anything that fails or is not owned (shared-in collections use crypto_box
+ * sealed keys — out of scope, phase 2a attaches to the user's own albums).
+ */
+export async function loadAccountAlbums(
+  client: {
+    accountCollections(
+      museumToken: string,
+      sinceTime?: number,
+    ): Promise<Array<Record<string, unknown>>>;
+  },
+  session: AccountSession,
+): Promise<AccountAlbum[]> {
+  const sodium = await loadSodium();
+  const masterKey = base64ToBytes(session.masterKeyB64);
+  const rows = await client.accountCollections(session.token, 0);
+  const albums: AccountAlbum[] = [];
+  for (const raw of rows) {
+    try {
+      if (raw.isDeleted === true) continue;
+      const id = String(raw.id ?? "");
+      if (!id) continue;
+      if (
+        typeof raw.encryptedKey !== "string" ||
+        typeof raw.keyDecryptionNonce !== "string"
+      ) {
+        continue; // not ours (sealed to another user's key) or malformed
+      }
+      const key = sodium.crypto_secretbox_open_easy(
+        base64ToBytes(raw.encryptedKey),
+        base64ToBytes(raw.keyDecryptionNonce),
+        masterKey,
+      );
+      // Name: plaintext on newer accounts, secretbox under the collection
+      // key on older ones; museum sets `name` to "" to mean "encrypted".
+      let name = typeof raw.name === "string" ? raw.name : "";
+      if (
+        !name &&
+        typeof raw.encryptedName === "string" &&
+        typeof raw.nameDecryptionNonce === "string"
+      ) {
+        name = new TextDecoder().decode(
+          sodium.crypto_secretbox_open_easy(
+            base64ToBytes(raw.encryptedName),
+            base64ToBytes(raw.nameDecryptionNonce),
+            key,
+          ),
+        );
+      }
+      albums.push(
+        // Non-enumerable key: never serialized, never logged, never sent.
+        defineSecret({ id, name: name || `Album ${id}` }, "key", key),
+      );
+    } catch {
+      // One unreadable collection must not hide the others.
+    }
+  }
+  return albums;
 }
