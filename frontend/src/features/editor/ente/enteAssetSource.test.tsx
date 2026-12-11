@@ -289,13 +289,15 @@ describe("useEnteAssetSource", () => {
       () => expect(result.current.source.useItems().items.length).toBe(8),
       { timeout: 10_000 },
     );
+    // Prove a wave is actually in flight before closing — without this the
+    // assertion below could pass vacuously (0 fetches).
+    await waitFor(() => expect(previewFetches).toBe(4), { timeout: 10_000 });
 
     // Close the picker while the first wave is still held on the gate, then
     // let everything run: only one wave may ever have been scheduled.
     unmount();
     release();
     await new Promise((r) => setTimeout(r, 50));
-    expect(previewFetches).toBeLessThanOrEqual(4);
-    expect(previewFetches).toBeLessThan(8);
+    expect(previewFetches).toBe(4);
   });
 });

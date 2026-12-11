@@ -18,13 +18,17 @@ import { bytesToBase64 } from "./encoding";
 
 const MAX_CONCURRENT = 4;
 
-type Task = () => Promise<void>;
+type QueueEntry = {
+  run: () => Promise<void>;
+  /** Rejects the caller's outer promise; used when a reset drops the entry. */
+  reject: (error: unknown) => void;
+};
 
 let worker: Worker | null = null;
-// Bumped by resetDecryptServiceForTests, so a finalizer of a task from before
-// the reset can never decrement the fresh service's `active`.
+// Bumped by resetDecryptServiceForTests, so a stale task (its body or its
+// finalizer) can never mutate the fresh service's state.
 let epoch = 0;
-const queue: Task[] = [];
+const queue: QueueEntry[] = [];
 let active = 0;
 const resultCache = new Map<number, Promise<Uint8Array>>();
 // In-flight worker requests, so a fatal worker error can reject them all.
@@ -62,10 +66,14 @@ function getWorker(): Worker {
       type: "module",
     });
     w.addEventListener("error", (event) => {
+      // A late event from an already-replaced worker must not kill the
+      // healthy replacement.
+      if (worker !== w) return;
       event.preventDefault();
       fatalWorkerError(new Error("Ente decrypt worker crashed"));
     });
     w.addEventListener("messageerror", (event) => {
+      if (worker !== w) return;
       event.preventDefault();
       fatalWorkerError(
         new Error("Ente decrypt worker sent an unreadable reply"),
@@ -78,11 +86,11 @@ function getWorker(): Worker {
 
 function pump(): void {
   while (active < MAX_CONCURRENT && queue.length > 0) {
-    const task = queue.shift();
-    if (!task) return;
+    const entry = queue.shift();
+    if (!entry) return;
     active++;
     const taskEpoch = epoch;
-    void task().finally(() => {
+    void entry.run().finally(() => {
       if (taskEpoch !== epoch) return; // a reset happened; fresh state owns the counters
       active--;
       pump();
@@ -90,8 +98,8 @@ function pump(): void {
   }
 }
 
-function enqueue(task: Task): void {
-  queue.push(task);
+function enqueue(entry: QueueEntry): void {
+  queue.push(entry);
   pump();
 }
 
@@ -106,34 +114,49 @@ export function decryptThumbnailShared(
   const cached = resultCache.get(asset.id);
   if (cached) return cached;
   const promise = new Promise<Uint8Array>((resolve, reject) => {
-    enqueue(async () => {
-      try {
-        const ciphertext = await client.previewBytes(asset.id);
-        const w = getWorker();
-        const plaintext = await new Promise<Uint8Array>((res, rej) => {
-          const onMessage = (event: MessageEvent) => {
-            if (event.data?.id !== asset.id) return;
-            pending.delete(asset.id);
-            w.removeEventListener("message", onMessage);
-            if (event.data.ok) res(event.data.bytes as Uint8Array);
-            else rej(new Error(event.data.message));
-          };
-          pending.set(asset.id, { worker: w, listener: onMessage, reject: rej });
-          w.addEventListener("message", onMessage);
-          w.postMessage({
-            id: asset.id,
-            // Per-FILE key — never the collection key.
-            keyB64: bytesToBase64(asset.key),
-            headerB64: bytesToBase64(asset.thumbnailHeader),
-            ciphertextB64: bytesToBase64(ciphertext),
+    const taskEpoch = epoch;
+    enqueue({
+      reject,
+      run: async () => {
+        try {
+          const ciphertext = await client.previewBytes(asset.id);
+          // A reset while we were fetching must not resurrect a dead worker
+          // or post stale work onto the fresh service.
+          if (taskEpoch !== epoch) throw new Error("decrypt service reset");
+          const w = getWorker();
+          const plaintext = await new Promise<Uint8Array>((res, rej) => {
+            const onMessage = (event: MessageEvent) => {
+              if (event.data?.id !== asset.id) return;
+              pending.delete(asset.id);
+              w.removeEventListener("message", onMessage);
+              if (event.data.ok) res(event.data.bytes as Uint8Array);
+              else rej(new Error(event.data.message));
+            };
+            pending.set(asset.id, {
+              worker: w,
+              listener: onMessage,
+              reject: rej,
+            });
+            w.addEventListener("message", onMessage);
+            w.postMessage({
+              id: asset.id,
+              // Per-FILE key — never the collection key.
+              keyB64: bytesToBase64(asset.key),
+              headerB64: bytesToBase64(asset.thumbnailHeader),
+              ciphertextB64: bytesToBase64(ciphertext),
+            });
           });
-        });
-        resolve(plaintext);
-      } catch (error) {
-        pending.delete(asset.id);
-        resultCache.delete(asset.id);
-        reject(error);
-      }
+          resolve(plaintext);
+        } catch (error) {
+          // A stale task must not delete the FRESH service's cache entry for
+          // the same id (a new call may have enqueued one after the reset).
+          if (taskEpoch === epoch) {
+            pending.delete(asset.id);
+            resultCache.delete(asset.id);
+          }
+          reject(error);
+        }
+      },
     });
   });
   resultCache.set(asset.id, promise);
@@ -141,19 +164,24 @@ export function decryptThumbnailShared(
 }
 
 /**
- * Test hook: drop cached results and settle/reject any outstanding work
- * between tests. The epoch bump makes stale finalizers no-ops, so a reset
- * mid-flight cannot starve later tests of queue capacity.
+ * Test hook: drop cached results and settle/reject ALL outstanding work
+ * between tests — in-flight requests, tasks awaiting their fetch, and
+ * queued-but-not-started entries. The epoch bump makes stale bodies and
+ * finalizers no-ops, so a reset mid-flight cannot starve later tests of
+ * queue capacity or resurrect a dead worker.
  */
 export function resetDecryptServiceForTests(): void {
   epoch++;
   resultCache.clear();
-  queue.length = 0;
   const entries = [...pending.entries()];
   pending.clear();
   for (const [, p] of entries) {
     p.worker.removeEventListener("message", p.listener);
     p.reject(new Error("decrypt service reset"));
+  }
+  const queued = queue.splice(0, queue.length);
+  for (const entry of queued) {
+    entry.reject(new Error("decrypt service reset"));
   }
   if (worker) {
     worker.terminate();

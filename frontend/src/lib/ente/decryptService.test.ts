@@ -141,4 +141,48 @@ describe("decryptService", () => {
     expect(all.every((bytes) => [...bytes].join(",") === "1,2,3")).toBe(true);
     expect(workerCount).toBe(2);
   });
+
+  it("reset rejects queued-but-not-started callers too", async () => {
+    silent = true; // hold all four capacity slots open
+    const calls = [1, 2, 3, 4, 5, 6].map((i) =>
+      decryptThumbnailShared(client, asset(i)),
+    );
+    await vi.waitFor(() => expect(postCount).toBe(4)); // capacity full, 2 queued
+
+    resetDecryptServiceForTests();
+    const results = await Promise.allSettled(calls);
+    expect(results.every((r) => r.status === "rejected")).toBe(true);
+
+    // The service is fully usable afterwards.
+    silent = false;
+    const after = await decryptThumbnailShared(client, asset(1));
+    expect([...after]).toEqual([1, 2, 3]);
+  });
+
+  it("reset during previewBytes does not resurrect a worker or post stale work", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const gatedClient = {
+      previewBytes: vi.fn(async (_id: number) => {
+        await gate;
+        return new Uint8Array([9]);
+      }),
+    } as unknown as EnteProxyClient;
+
+    const stuck = decryptThumbnailShared(gatedClient, asset(1));
+    await vi.waitFor(() =>
+      expect(vi.mocked(gatedClient.previewBytes)).toHaveBeenCalled(),
+    );
+    // Reset while the task is still awaiting its fetch: it is in NEITHER the
+    // pending map (no post yet) nor the queue, so only the epoch guard can
+    // stop it — it must throw instead of posting onto a fresh worker.
+    resetDecryptServiceForTests();
+    release();
+    await expect(stuck).rejects.toThrow(/reset/);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(postCount).toBe(0);
+    expect(workerCount).toBe(0);
+  });
 });
