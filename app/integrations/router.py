@@ -830,7 +830,6 @@ async def proxy_original(
     )
 
 
-
 def _ente_error_response(e: EnteUpstreamError) -> HTTPException:
     """Map a museum error to a client response; 401/403 mean reconnect."""
     if e.status_code in (401, 403):

@@ -1,3 +1,7 @@
+import { sessionStore } from "../../api/auth/session";
+import { apiBaseUrl } from "../../api/client/baseUrl";
+import { authenticatedFetch } from "../../api/client/config";
+
 /**
  * Client for journiv's Ente proxy endpoints.
  *
@@ -7,6 +11,11 @@
  * rejected there. These same-origin endpoints forward to the museum with the
  * album token stored (encrypted) on the integration row — a credential for
  * ciphertext only — while the collection key stays in the browser.
+ *
+ * Requests go through the app's `authenticatedFetch` (bearer token from the
+ * session, 401 → refresh → retry) against `apiBaseUrl()`, exactly like the
+ * generated API client — these endpoints are authenticated like any other
+ * `/api/v1` route. No Ente credential header is ever set here.
  */
 
 /** Tolerant view of one entry of `/public-collection/diff`. */
@@ -72,7 +81,15 @@ export class EnteProxyClient {
   constructor(private readonly basePath = "/api/v1/integrations/ente") {}
 
   private async request(path: string): Promise<Response> {
-    const response = await fetch(`${this.basePath}${path}`);
+    const headers = new Headers();
+    const token = sessionStore.getAccessToken();
+    if (token) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
+    const response = await authenticatedFetch(
+      `${apiBaseUrl()}${this.basePath}${path}`,
+      { headers, credentials: "include" },
+    );
     if (!response.ok) {
       throw new Error(`ente proxy ${path} answered ${response.status}`);
     }

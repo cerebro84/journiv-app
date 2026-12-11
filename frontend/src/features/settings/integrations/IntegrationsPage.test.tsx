@@ -11,6 +11,7 @@ import type {
 } from "../../../api/generated/types.gen";
 import { createAppQueryClient } from "../../../app/queryClient";
 import { createAppRouter } from "../../../app/router";
+import { bytesToBase58, bytesToBase64 } from "../../../lib/ente/encoding";
 import { setTestViewportWidth } from "../../../test/viewport";
 
 vi.mock("../../../api/client/api", () => ({
@@ -18,10 +19,13 @@ vi.mock("../../../api/client/api", () => ({
     me: vi.fn(),
     instanceConfig: vi.fn(),
     integrationStatus: vi.fn(),
+    enteStatus: vi.fn(),
     connectImmich: vi.fn(),
     updateImmich: vi.fn(),
     disconnectImmich: vi.fn(),
     syncImmich: vi.fn(),
+    connectEnte: vi.fn(),
+    disconnectEnte: vi.fn(),
     journals: vi.fn(),
     moments: vi.fn(),
   },
@@ -45,6 +49,12 @@ const configWithImmich: InstanceConfigResponse = {
 
 const disconnected: IntegrationStatusResponse = {
   provider: "immich",
+  status: "disconnected",
+  import_mode: "link_only",
+};
+
+const enteDisconnected: IntegrationStatusResponse = {
+  provider: "ente",
   status: "disconnected",
   import_mode: "link_only",
 };
@@ -75,6 +85,7 @@ beforeEach(() => {
   });
   vi.mocked(api.instanceConfig).mockResolvedValue(configWithImmich);
   vi.mocked(api.integrationStatus).mockResolvedValue(disconnected);
+  vi.mocked(api.enteStatus).mockResolvedValue(enteDisconnected);
   vi.mocked(api.connectImmich).mockResolvedValue({
     status: "connected",
     provider: "immich",
@@ -103,7 +114,12 @@ async function view(path = "/settings/integrations") {
     </QueryClientProvider>,
   );
   await router.load();
-  return { page: within(await screen.findByRole("dialog")), router };
+  // Generous timeout: this host is heavily loaded and the first test in the
+  // file otherwise hits the 1 s default while the shell is still mounting.
+  return {
+    page: within(await screen.findByRole("dialog", {}, { timeout: 10_000 })),
+    router,
+  };
 }
 
 /** Straight to the Immich detail — the form that used to live at
@@ -144,7 +160,24 @@ describe("Settings · Integrations · catalogue", () => {
 
     // The "more coming" row is present and inert.
     expect(page.getByText("More integrations")).toBeTruthy();
-  });
+    // Generous timeout: first test in the file on a loaded host.
+  }, 20_000);
+
+  it("lists Ente as a linked row when the instance has an Ente server", async () => {
+    vi.mocked(api.instanceConfig).mockResolvedValue({
+      ...configWithImmich,
+      ente_base_url: "https://ente.example.com",
+    });
+    const { page } = await view();
+    await page.findByText("Ente");
+
+    const link = page
+      .queryAllByRole("link")
+      .find((l: HTMLElement) =>
+        l.getAttribute("href")?.includes("/settings/integrations/ente"),
+      );
+    expect(link?.getAttribute("href")).toContain("/settings/integrations/ente");
+  }, 20_000);
 
   it("shows Immich as unavailable and unlinked when the instance has no server", async () => {
     vi.mocked(api.instanceConfig).mockResolvedValue({
@@ -153,10 +186,12 @@ describe("Settings · Integrations · catalogue", () => {
     });
     const { page } = await view();
 
-    expect(await page.findByText("Immich")).toBeTruthy();
+    const immichRow = (await page.findByText("Immich")).closest("li") as HTMLElement;
     expect(immichRowLink(page)).toBeUndefined();
-    expect(page.getByText("Not available")).toBeTruthy();
-    expect(page.getByText("Not enabled on this instance.")).toBeTruthy();
+    expect(within(immichRow).getByText("Not available")).toBeTruthy();
+    expect(
+      within(immichRow).getByText("Not enabled on this instance."),
+    ).toBeTruthy();
   });
 
   it("reflects a live connection in the pill", async () => {
@@ -385,5 +420,59 @@ describe("Settings · Integrations · Immich detail", () => {
       "/settings/integrations/immich",
     );
     confirm.mockRestore();
+  });
+});
+
+describe("Settings · Integrations · Ente detail", () => {
+  const enteConfig: InstanceConfigResponse = {
+    ...configWithImmich,
+    ente_base_url: "https://ente.example.com",
+  };
+  // A syntactically valid share link: base58 of a fixed 32-byte key.
+  const KEY = new Uint8Array(32).map((_, i) => (i * 7 + 1) % 256);
+  const FRAGMENT = bytesToBase58(KEY);
+  const LINK = `https://albums.ente.io/?t=tok123#${FRAGMENT}`;
+
+  it("links an album sending only the fragment-free link and token", async () => {
+    vi.mocked(api.instanceConfig).mockResolvedValue(enteConfig);
+    vi.mocked(api.enteStatus).mockResolvedValue(enteDisconnected);
+    vi.mocked(api.connectEnte).mockResolvedValue({
+      status: "connected",
+      provider: "ente",
+      external_user_id: "42",
+      connected_at: now,
+    } as never);
+    const { page } = await view("/settings/integrations/ente");
+
+    await userEvent.type(await page.findByLabelText("Album link"), LINK);
+    await userEvent.click(page.getByRole("button", { name: "Link album" }));
+
+    await waitFor(() => expect(api.connectEnte).toHaveBeenCalledTimes(1));
+    const credentials = vi.mocked(api.connectEnte).mock.calls[0][0];
+    // The wire payload: token + fragment-free link. No key, no fragment.
+    expect(credentials).toEqual({
+      access_token: "tok123",
+      share_link: "https://albums.ente.io/?t=tok123",
+    });
+    expect(JSON.stringify(credentials)).not.toContain(FRAGMENT);
+    expect(JSON.stringify(credentials)).not.toContain("#");
+    // The key is persisted browser-side only, for this tab.
+    const stored = sessionStorage.getItem("ente:albumKey:tok123");
+    expect(stored).toBe(bytesToBase64(KEY));
+  });
+
+  it("rejects a link without a fragment and never calls connect", async () => {
+    vi.mocked(api.instanceConfig).mockResolvedValue(enteConfig);
+    vi.mocked(api.enteStatus).mockResolvedValue(enteDisconnected);
+    const { page } = await view("/settings/integrations/ente");
+
+    await userEvent.type(
+      await page.findByLabelText("Album link"),
+      "https://albums.ente.io/?t=tok123",
+    );
+    expect(await page.findByRole("alert")).toBeTruthy();
+    const linkButton = page.getByRole("button", { name: "Link album" });
+    expect((linkButton as HTMLButtonElement).disabled).toBe(true);
+    expect(api.connectEnte).not.toHaveBeenCalled();
   });
 });

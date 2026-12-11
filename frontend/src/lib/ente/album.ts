@@ -56,23 +56,31 @@ export async function loadAlbumAssets(
   client: EnteProxyClient,
   collectionKey: Uint8Array,
 ): Promise<LoadAlbumResult> {
-  const assets: EnteAlbumAsset[] = [];
+  // Assets are keyed by file id so a later diff row (including a deletion)
+  // replaces the earlier one, exactly like Ente's own client.
+  const byId = new Map<number, EnteAlbumAsset>();
   let skipped = 0;
   let sawAnyRow = false;
   let sinceTime = 0;
 
-  // Museum pages the diff (~2500 rows per page); advance by the greatest
-  // updationTime seen, exactly like Ente's own clients.
+  // Museum pages the diff (~2500 rows per page). The cursor advances by the
+  // greatest updationTime of EVERY row — deleted rows included, since museum
+  // reports deletions through the diff with their own timestamps — before
+  // any deletion filtering, or a deleted-only page would stall pagination.
   for (;;) {
     const page = await client.diff(sinceTime);
     let maxUpdationTime = sinceTime;
     for (const file of page.files) {
-      if (!Number.isFinite(file.id) || file.isDeleted) {
+      if (!Number.isFinite(file.id)) {
         continue;
       }
       sawAnyRow = true;
       if (file.updationTime !== undefined && file.updationTime > maxUpdationTime) {
         maxUpdationTime = file.updationTime;
+      }
+      if (file.isDeleted) {
+        byId.delete(file.id);
+        continue;
       }
       try {
         if (!file.encryptedKey || !file.keyDecryptionNonce) {
@@ -126,7 +134,8 @@ export async function loadAlbumAssets(
           }
         }
 
-        assets.push(
+        byId.set(
+          file.id,
           defineSecret(
             {
               id: file.id,
@@ -156,12 +165,15 @@ export async function loadAlbumAssets(
       break;
     }
     if (maxUpdationTime <= sinceTime) {
-      // A page that makes no progress would loop forever.
-      break;
+      // hasMore but no cursor progress means the upstream is misbehaving;
+      // looping would never terminate and silently returning a partial album
+      // would look like success.
+      throw new Error("ente diff pagination made no progress");
     }
     sinceTime = maxUpdationTime;
   }
 
+  const assets = [...byId.values()];
   if (sawAnyRow && assets.length === 0) {
     throw new Error(
       "no asset in this album could be decrypted — the key in the link fragment is probably wrong",

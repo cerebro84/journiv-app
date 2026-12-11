@@ -20,6 +20,7 @@ export interface SyntheticAlbumFile {
   metadataPlaintext: string;
   thumbnailPlaintext: Uint8Array;
   updationTime: number;
+  isDeleted: boolean;
 }
 
 export interface SyntheticAlbum {
@@ -57,6 +58,7 @@ export async function makeSyntheticAlbum(
     creationTimeMicros: number;
     thumbnailPlaintext: Uint8Array;
     updationTime?: number;
+    isDeleted?: boolean;
   }>,
   collectionKey?: Uint8Array,
 ): Promise<SyntheticAlbum> {
@@ -99,6 +101,7 @@ export async function makeSyntheticAlbum(
       metadataPlaintext,
       thumbnailPlaintext: spec.thumbnailPlaintext,
       updationTime: spec.updationTime ?? spec.id,
+      isDeleted: spec.isDeleted ?? false,
     });
   }
   return { collectionKey: key, files };

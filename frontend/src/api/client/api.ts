@@ -807,6 +807,33 @@ export const api = {
         path: { provider: "immich" },
       }),
     ),
+  /** Ente public-album link status for the settings form. */
+  enteStatus: () =>
+    data(
+      getStatusApiV1IntegrationsProviderStatusGet({
+        ...options(),
+        path: { provider: "ente" },
+      }),
+    ),
+  /**
+   * Connect a public Ente album. Credentials carry ONLY the fragment-free
+   * share link and its `?t=` token — never the `#key` fragment, which stays
+   * in the browser (see src/lib/ente/link.ts).
+   */
+  connectEnte: (credentials: Record<string, unknown>) =>
+    data(
+      connectApiV1IntegrationsConnectPost({
+        ...options(),
+        body: { provider: "ente", credentials },
+      }),
+    ),
+  disconnectEnte: () =>
+    data(
+      disconnectApiV1IntegrationsProviderDisconnectDelete({
+        ...options(),
+        path: { provider: "ente" },
+      }),
+    ),
   /**
    * One page of the connected Immich library, newest first. Pagination is
    * `page`/`limit` only — the backend exposes no search / type / date / album

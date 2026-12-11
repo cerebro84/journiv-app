@@ -2,6 +2,7 @@ import { useQueries } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Info } from "lucide-react";
 import {
+  enteStatusQuery,
   instanceConfigQuery,
   integrationStatusQuery,
 } from "../../../api/query/options";
@@ -21,11 +22,12 @@ import "./integrations.css";
  * sets the expectation that more providers are coming.
  *
  * There is no list-providers endpoint; the set is the frontend registry in
- * `providers.ts`. Only Immich is real, so the one status query is enough.
+ * `providers.ts`. Each row answers `configured` from its own
+ * `*_base_url` instance-config key and its own status query.
  */
 export function IntegrationsCatalogue() {
-  const [config, status] = useQueries({
-    queries: [instanceConfigQuery(), integrationStatusQuery()],
+  const [config, immichStatus, enteStatus] = useQueries({
+    queries: [instanceConfigQuery(), integrationStatusQuery(), enteStatusQuery()],
   });
 
   if (config.isLoading) return <Skeleton className="jv-settings__skeleton" />;
@@ -43,7 +45,14 @@ export function IntegrationsCatalogue() {
       />
     );
 
-  const immichConfigured = Boolean(config.data?.immich_base_url);
+  const configuredFor = (id: string) =>
+    id === "immich"
+      ? Boolean(config.data?.immich_base_url)
+      : id === "ente"
+        ? Boolean(config.data?.ente_base_url)
+        : false;
+  const statusFor = (id: string) =>
+    id === "ente" ? enteStatus : immichStatus;
 
   return (
     <div className="jv-settings__body">
@@ -53,8 +62,8 @@ export function IntegrationsCatalogue() {
       >
         <ul className="jv-integrations-list">
           {INTEGRATION_PROVIDERS.map((provider) => {
-            const configured =
-              provider.id === "immich" ? immichConfigured : false;
+            const configured = configuredFor(provider.id);
+            const status = statusFor(provider.id);
             return (
               <LibraryRow
                 key={provider.id}

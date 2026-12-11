@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetSessionForTests, sessionStore } from "../../api/auth/session";
 import { decryptAssetThumbnail, FILE_TYPE, loadAlbumAssets } from "./album";
 import { EnteProxyClient } from "./api";
 import { bytesToBase58, bytesToBase64 } from "./encoding";
@@ -7,6 +8,7 @@ import { makeSyntheticAlbum, type SyntheticAlbum } from "./testFixtures";
 
 interface RecordedCall {
   url: string;
+  headers: Record<string, string>;
   body: string | undefined;
 }
 
@@ -16,8 +18,10 @@ interface RecordedCall {
  */
 function mockProxy(pages: Array<SyntheticAlbum>, calls: RecordedCall[]) {
   return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    // apiBaseUrl() may be relative in tests; resolve against a dummy origin.
     const url = new URL(String(input), "https://journiv.example");
-    calls.push({ url: url.href, body: init?.body?.toString() });
+    const headers = Object.fromEntries(new Headers(init?.headers).entries());
+    calls.push({ url: url.href, headers, body: init?.body?.toString() });
     if (url.pathname === "/api/v1/integrations/ente/diff") {
       const since = Number(url.searchParams.get("sinceTime") ?? "0");
       // Serve the first page whose oldest row is newer than `since`.
@@ -38,6 +42,7 @@ function mockProxy(pages: Array<SyntheticAlbum>, calls: RecordedCall[]) {
               thumbnail: f.thumbnail,
               info: { fileSize: 4096 },
               updationTime: f.updationTime,
+              isDeleted: f.isDeleted,
             })),
           hasMore: index < pages.length - 1,
         }),
@@ -60,7 +65,14 @@ function mockProxy(pages: Array<SyntheticAlbum>, calls: RecordedCall[]) {
   });
 }
 
-afterEach(() => vi.unstubAllGlobals());
+beforeEach(() => {
+  sessionStore.adopt({ accessToken: "journiv-jwt-1", userId: "user-1" });
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  resetSessionForTests();
+});
 
 const LINK = (key: Uint8Array) =>
   `https://albums.ente.example/?t=tok123#${bytesToBase58(key)}`;
@@ -106,17 +118,22 @@ describe("ente album loading", () => {
     const thumbnail = await decryptAssetThumbnail(client, assets[0]);
     expect(Array.from(thumbnail)).toEqual(Array.from(png));
 
-    // The key never appears in any request URL or body. Requests are
-    // same-origin proxy calls; only the album token lives server-side.
+    // The key never appears in any request URL, header or body. Requests are
+    // authenticated same-origin proxy calls; only the album token lives
+    // server-side, and no Ente credential header is ever set client-side.
     const fragment = bytesToBase58(album.collectionKey);
     const keyBase64 = bytesToBase64(album.collectionKey);
     for (const call of calls) {
-      expect(call.url.startsWith("https://journiv.example/api/v1/integrations/ente/")).toBe(
-        true,
-      );
+      const url = new URL(call.url);
+      expect(url.pathname.startsWith("/api/v1/integrations/ente/")).toBe(true);
+      expect(call.headers["authorization"]).toBe("Bearer journiv-jwt-1");
+      expect(
+        Object.keys(call.headers).some((h) => h.startsWith("x-auth")),
+      ).toBe(false);
       expect(call.url).not.toContain("#");
       expect(call.url).not.toContain(fragment);
       expect(call.body ?? "").not.toContain(fragment);
+      expect(JSON.stringify(call.headers)).not.toContain(fragment);
       expect(call.url + (call.body ?? "")).not.toContain(keyBase64);
     }
   });
@@ -198,6 +215,88 @@ describe("ente album loading", () => {
       "0",
       "20",
     ]);
+  });
+
+  it("advances the cursor past a deleted-only page and applies the deletion", async () => {
+    // Page 1 contains only a deletion (updationTime 20) with hasMore=true;
+    // page 2 has the live asset. The cursor must still move to 20.
+    const page1 = await makeSyntheticAlbum([
+      {
+        id: 2,
+        title: "deleted.jpg",
+        fileType: 0,
+        creationTimeMicros: 2,
+        thumbnailPlaintext: new Uint8Array([2]),
+        updationTime: 20,
+        isDeleted: true,
+      },
+    ]);
+    const page2 = await makeSyntheticAlbum(
+      [
+        {
+          id: 1,
+          title: "live.jpg",
+          fileType: 0,
+          creationTimeMicros: 1,
+          thumbnailPlaintext: new Uint8Array([1]),
+          updationTime: 30,
+        },
+      ],
+      page1.collectionKey,
+    );
+    const calls: RecordedCall[] = [];
+    vi.stubGlobal("fetch", mockProxy([page1, page2], calls));
+    const parsed = parseAlbumLink(LINK(page1.collectionKey));
+    const { assets } = await loadAlbumAssets(
+      new EnteProxyClient(),
+      parsed.collectionKey,
+    );
+    expect(assets.map((a) => a.title)).toEqual(["live.jpg"]);
+    const diffCalls = calls.filter((c) => c.url.includes("/diff"));
+    expect(diffCalls.map((c) => new URL(c.url).searchParams.get("sinceTime"))).toEqual([
+      "0",
+      "20",
+    ]);
+  });
+
+  it("throws when hasMore is true but the page makes no cursor progress", async () => {
+    const album = await makeSyntheticAlbum([
+      {
+        id: 1,
+        title: "stuck.jpg",
+        fileType: 0,
+        creationTimeMicros: 1,
+        thumbnailPlaintext: new Uint8Array([1]),
+        // updationTime 0: never greater than sinceTime 0.
+        updationTime: 0,
+      },
+    ]);
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      // apiBaseUrl() may be relative in tests; resolve against a dummy origin.
+    const url = new URL(String(input), "https://journiv.example");
+      if (url.pathname.endsWith("/diff")) {
+        return new Response(
+          JSON.stringify({
+            diff: album.files.map((f) => ({
+              id: f.id,
+              encryptedKey: f.encryptedKey,
+              keyDecryptionNonce: f.keyDecryptionNonce,
+              updationTime: f.updationTime,
+            })),
+            hasMore: true,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const parsed = parseAlbumLink(LINK(album.collectionKey));
+    await expect(
+      loadAlbumAssets(new EnteProxyClient(), parsed.collectionKey),
+    ).rejects.toThrow(/no progress/);
+    // Exactly two pages: the first, then it must throw instead of looping.
+    expect(fetchMock.mock.calls.length).toBeLessThanOrEqual(2);
   });
 
   it("skips a row whose wrapped key is corrupt but keeps the others", async () => {

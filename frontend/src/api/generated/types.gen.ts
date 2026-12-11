@@ -1988,6 +1988,10 @@ export type InstanceConfigResponse = {
      */
     immich_base_url?: string | null;
     /**
+     * Ente Base Url
+     */
+    ente_base_url?: string | null;
+    /**
      * Oidc Enabled
      */
     oidc_enabled: boolean;
@@ -2218,7 +2222,7 @@ export type IntegrationConnectResponse = {
  * Add new providers here as they are implemented.
  * Each provider must have a corresponding client module in app/integrations/{provider}.py
  */
-export type IntegrationProvider = 'immich';
+export type IntegrationProvider = 'immich' | 'ente';
 
 /**
  * IntegrationSettingsUpdateRequest

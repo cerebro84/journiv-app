@@ -115,7 +115,7 @@ describe("ente crypto", () => {
     ).rejects.toThrow(/truncated/);
   });
 
-  it("rejects a stream with trailing bytes after TAG_FINAL", async () => {
+  it("rejects a short FINAL chunk with trailing bytes (authentication failure)", async () => {
     const s = await loadSodium();
     const key = s.crypto_secretstream_xchacha20poly1305_keygen();
     const { state, header } = s.crypto_secretstream_xchacha20poly1305_init_push(key);
@@ -127,8 +127,48 @@ describe("ente crypto", () => {
     );
     const withTrailing = new Uint8Array(ciphertext.length + 4);
     withTrailing.set(ciphertext);
+    // The trailing bytes land inside the same pull, so libsodium's own
+    // authentication fails before the custom guard runs.
     await expect(
       openEncryptedStream(header, withTrailing, key),
+    ).rejects.toThrow();
+  });
+
+  it("rejects trailing bytes after an exactly-full FINAL chunk", async () => {
+    const s = await loadSodium();
+    const key = s.crypto_secretstream_xchacha20poly1305_keygen();
+    // Exactly one 4 MiB plaintext chunk, so the ciphertext is exactly
+    // 4 MiB + ABYTES: the FINAL tag is consumed in the first pull and the
+    // trailing bytes reach the custom `read !== ciphertext.length` guard.
+    const plaintext = new Uint8Array(4 * 1024 * 1024);
+    const { state, header } = s.crypto_secretstream_xchacha20poly1305_init_push(key);
+    const ciphertext = s.crypto_secretstream_xchacha20poly1305_push(
+      state,
+      await sodiumBytes(plaintext),
+      null,
+      s.crypto_secretstream_xchacha20poly1305_TAG_FINAL,
+    );
+    const withTrailing = new Uint8Array(ciphertext.length + 4);
+    withTrailing.set(ciphertext);
+    await expect(
+      openEncryptedStream(header, withTrailing, key),
+    ).rejects.toThrow(/truncated/);
+  });
+
+  it("rejects truncation at a full MESSAGE-only chunk boundary", async () => {
+    const s = await loadSodium();
+    const key = s.crypto_secretstream_xchacha20poly1305_keygen();
+    const plaintext = new Uint8Array(4 * 1024 * 1024);
+    const { state, header } = s.crypto_secretstream_xchacha20poly1305_init_push(key);
+    const ciphertext = s.crypto_secretstream_xchacha20poly1305_push(
+      state,
+      await sodiumBytes(plaintext),
+      null,
+      s.crypto_secretstream_xchacha20poly1305_TAG_MESSAGE,
+    );
+    // A real Ente stream would continue with a FINAL chunk; this one stops.
+    await expect(
+      openEncryptedStream(header, ciphertext, key),
     ).rejects.toThrow(/truncated/);
   });
 

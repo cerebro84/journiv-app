@@ -140,9 +140,15 @@ async def connect(
         raise ValueError("Base URL must start with http:// or https://")
 
     share_link = credentials.get("share_link")
-    token = credentials.get("access_token") or (
-        extract_album_token(share_link) if share_link else None
-    )
+    token = credentials.get("access_token")
+    if share_link:
+        # Always parse the share link, even when a token was also supplied:
+        # this is the custody guard that rejects a fragment-bearing link, and
+        # it lets a share-link-only request work without a separate token.
+        link_token = extract_album_token(share_link)
+        if token and token != link_token:
+            raise ValueError("access_token does not match the share link's ?t= token")
+        token = token or link_token
     if not token:
         raise ValueError("Missing required credential: share_link or access_token")
 
@@ -166,7 +172,9 @@ async def connect(
     finally:
         await response.aclose()
 
-    collection_id = info.get("id")
+    # Museum answers {"collection": {"id": …, …}, "referralCode": …}.
+    collection = info.get("collection")
+    collection_id = collection.get("id") if isinstance(collection, dict) else None
     return str(collection_id) if collection_id is not None else "public-album"
 
 

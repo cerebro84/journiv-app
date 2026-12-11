@@ -1,15 +1,15 @@
-import { Image as ImageIcon, type LucideIcon } from "lucide-react";
+import { Image as ImageIcon, Images as ImagesIcon, type LucideIcon } from "lucide-react";
 
 /**
  * The integration catalogue as data — one entry per provider Journiv can talk
  * to. There is no list-providers endpoint (see docs/features/settings.md), so the frontend
- * owns this registry; `immich` is the only real provider today. Adding one is:
+ * owns this registry. Adding one is:
  * a detail route under `/settings/integrations/`, an entry here, a page.
  *
  * `configured` is answered at render time from `GET /instance/config`
- * (`immich_base_url`), not stored here.
+ * (`immich_base_url` / `ente_base_url`), not stored here.
  */
-export type IntegrationProviderId = "immich";
+export type IntegrationProviderId = "immich" | "ente";
 
 export type IntegrationProviderMeta = {
   id: IntegrationProviderId;
@@ -32,5 +32,13 @@ export const INTEGRATION_PROVIDERS: IntegrationProviderMeta[] = [
     blurb: "Attach photos and videos from your Immich library while writing.",
     docsUrl: "https://www.journiv.com/docs/guides/immich-integration",
     Icon: ImageIcon,
+  },
+  {
+    id: "ente",
+    name: "Ente",
+    blurb:
+      "Attach photos from a public Ente album. End-to-end encrypted: the album key stays in your browser.",
+    docsUrl: "https://ente.io/help/",
+    Icon: ImagesIcon,
   },
 ];

@@ -140,6 +140,12 @@ export const integrationStatusQuery = () =>
     queryFn: () => api.integrationStatus(),
     retry: false,
   });
+export const enteStatusQuery = () =>
+  queryOptions({
+    queryKey: queryKeys.integrationStatus("ente"),
+    queryFn: () => api.enteStatus(),
+    retry: false,
+  });
 /**
  * The connected Immich library, one page at a time for the editor picker.
  * `retry: false` because a 400 (not connected) or 401 (stale key) is an answer
