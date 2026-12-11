@@ -31,6 +31,7 @@ from app.core.database import get_session_context
 from app.core.logging_config import log_error, log_info, log_warning
 from app.core.media_signing import is_signature_expired
 from app.core.signing import verify_media_signature
+from app.integrations.ente import EnteUpstreamError
 from app.integrations.immich import ImmichAssetNotFoundError
 from app.integrations.schemas import (
     ImmichAssetFacesResponse,
@@ -48,6 +49,8 @@ from app.integrations.schemas import (
 from app.integrations.service import (
     connect_integration,
     disconnect_integration,
+    fetch_ente_diff,
+    fetch_ente_file,
     fetch_proxy_asset,
     get_integration_status,
     list_integration_assets,
@@ -826,6 +829,108 @@ async def proxy_original(
         background=BackgroundTask(_close_httpx_stream, response)
     )
 
+
+
+def _ente_error_response(e: EnteUpstreamError) -> HTTPException:
+    """Map a museum error to a client response; 401/403 mean reconnect."""
+    if e.status_code in (401, 403):
+        return HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Ente rejected the album token. Re-paste the album link to reconnect.",
+        )
+    if e.status_code == 404:
+        return HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Asset not found in the Ente album"
+        )
+    return HTTPException(
+        status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Ente server error ({e.status_code})"
+    )
+
+
+@router.get(
+    "/ente/diff",
+    status_code=status.HTTP_200_OK,
+    responses={
+        400: {"description": "Ente integration not connected or invalid request"},
+        401: {"description": "Not authenticated or Ente token rejected"},
+        404: {"description": "Album not found"},
+        502: {"description": "Ente server error"},
+    },
+)
+async def ente_diff(
+    current_user: Annotated[User, Depends(get_current_user_detached)],
+    sinceTime: Annotated[int, Query(ge=0)] = 0,
+):
+    """
+    Proxy one page of the linked public Ente album's diff.
+
+    Returns museum's `{diff: [...], hasMore}` verbatim. Every row is
+    ciphertext: file keys stay wrapped with the collection key, which only
+    the browser holds — the server cannot open anything it returns here.
+    """
+    try:
+        return await fetch_ente_diff(current_user.id, sinceTime)
+    except EnteUpstreamError as e:
+        raise _ente_error_response(e) from None
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)
+        ) from None
+
+
+async def _ente_file_stream(kind: str, file_id: int, current_user: User):
+    from fastapi.responses import StreamingResponse
+
+    try:
+        response = await fetch_ente_file(current_user.id, kind, file_id)
+    except EnteUpstreamError as e:
+        raise _ente_error_response(e) from None
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)
+        ) from None
+    return StreamingResponse(
+        response.aiter_bytes(),
+        media_type=response.headers.get("content-type", "application/octet-stream"),
+        headers={"Cache-Control": "private, no-store", "X-Provider": "ente"},
+        background=BackgroundTask(_close_httpx_stream, response),
+    )
+
+
+@router.get(
+    "/ente/preview/{file_id}",
+    status_code=status.HTTP_200_OK,
+    responses={
+        400: {"description": "Ente integration not connected or invalid file id"},
+        401: {"description": "Not authenticated or Ente token rejected"},
+        404: {"description": "Asset not found"},
+        502: {"description": "Ente server error"},
+    },
+)
+async def ente_preview(
+    current_user: Annotated[User, Depends(get_current_user_detached)],
+    file_id: int,
+):
+    """Stream an asset's encrypted thumbnail. Ciphertext only — decrypt in the browser."""
+    return await _ente_file_stream("preview", file_id, current_user)
+
+
+@router.get(
+    "/ente/download/{file_id}",
+    status_code=status.HTTP_200_OK,
+    responses={
+        400: {"description": "Ente integration not connected or invalid file id"},
+        401: {"description": "Not authenticated or Ente token rejected"},
+        404: {"description": "Asset not found"},
+        502: {"description": "Ente server error"},
+    },
+)
+async def ente_download(
+    current_user: Annotated[User, Depends(get_current_user_detached)],
+    file_id: int,
+):
+    """Stream an asset's encrypted original. Ciphertext only — decrypt in the browser."""
+    return await _ente_file_stream("download", file_id, current_user)
 
 
 # TODO Future: Add admin endpoint to trigger batch sync

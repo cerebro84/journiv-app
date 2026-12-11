@@ -40,7 +40,7 @@ from app.core.ssrf_guard import (
     SSRFProtectedTransport,
 )
 from app.core.time_utils import utc_now
-from app.integrations import immich
+from app.integrations import ente, immich
 from app.integrations.schemas import (
     IntegrationAssetResponse,
     IntegrationConnectResponse,
@@ -174,6 +174,7 @@ async def _rollback(session: Session | AsyncSession) -> None:
 # Each module must implement: connect(), list_assets(), sync()
 PROVIDER_REGISTRY = {
     IntegrationProvider.IMMICH: immich,
+    IntegrationProvider.ENTE: ente,
 }
 
 
@@ -197,6 +198,7 @@ def get_default_base_url(provider: IntegrationProvider) -> Optional[str]:
     # Only map providers that are actually defined in the IntegrationProvider enum
     env_var_map = {
         IntegrationProvider.IMMICH: settings.immich_base_url,
+        IntegrationProvider.ENTE: settings.ente_base_url,
     }
     return env_var_map.get(provider)
 
@@ -850,6 +852,41 @@ async def fetch_proxy_asset(
     except Exception as e:
         log_error(f"Proxy request failed: {e}", user_id=user_id)
         raise
+
+async def fetch_ente_diff(user_id: uuid.UUID, since_time: int) -> dict:
+    """
+    One page of the linked Ente public album's diff, as museum returned it.
+
+    Ciphertext only — the collection key never leaves the browser, so this
+    proxy can list encrypted rows but cannot open them.
+    """
+    base_url, access_token_encrypted = await get_integration_credentials(
+        user_id, IntegrationProvider.ENTE
+    )
+    try:
+        token = decrypt_token(access_token_encrypted)
+    except Exception as e:
+        raise ValueError("Failed to decrypt integration credentials") from e
+    return await ente.fetch_diff(base_url, token, since_time)
+
+
+async def fetch_ente_file(
+    user_id: uuid.UUID, kind: str, file_id: int
+) -> httpx.Response:
+    """
+    Stream an encrypted Ente file payload (kind: "preview" | "download").
+
+    The caller MUST close the returned response. The bytes are ciphertext.
+    """
+    base_url, access_token_encrypted = await get_integration_credentials(
+        user_id, IntegrationProvider.ENTE
+    )
+    try:
+        token = decrypt_token(access_token_encrypted)
+    except Exception as e:
+        raise ValueError("Failed to decrypt integration credentials") from e
+    return await ente.fetch_file_bytes(base_url, token, kind, file_id)
+
 
 async def add_assets_to_integration_album(
     session: Session | AsyncSession,

@@ -201,3 +201,46 @@ own. Two rules when it happens:
    Default to re-paste; the feature can be added once the flow is proven.
 4. Thumbnail caching: memory only in phase 1; if it moves to IndexedDB, that is
    plaintext on disk and needs a decision.
+
+## Addendum 2026-12-11 — review corrected two claims; architecture changed to a ciphertext proxy
+
+A read-only review of the first implementation (model
+`nvidia/moonshotai/kimi-k3.1-pro`, checked against the ente-io/ente source)
+corrected two claims in the Phase 1 section above and forced one design
+change. This addendum records them; the older text is kept as history.
+
+1. **The browser cannot call museum directly.** Museum's
+   `CollectionLinkMiddleware.validateOrigin` admits only Ente's own app
+   origins, loopback, or the album owner's configured custom domain —
+   reflected `Access-Control-Allow-Origin` is not authorization. A journiv
+   origin is rejected, so the "CORS is not an obstacle" paragraph above is
+   wrong for any ordinary deployment. **Change:** the browser calls
+   journiv's same-origin proxy (`GET /api/v1/integrations/ente/{diff,
+   preview/{id}, download/{id}}`), which forwards to museum with the stored
+   album token. This is still custody-safe: the proxy moves ciphertext and
+   the token only; the collection key never leaves the browser, so the
+   "keys never leave the browser" decision stands. The "server never fetches
+   Ente media" line is amended to "server never fetches *decryptable* Ente
+   media".
+2. **The link's origin is not the museum API origin.** Share links point at
+   the public-albums web app; museum is a separate host (ente.photos runs
+   albums and api apart; self-hosted quickstart uses :3002 vs :8080). The
+   museum origin is therefore instance config (`ENTE_BASE_URL`, admin-only
+   override as for Immich), never derived from the pasted link.
+3. **Endpoint paths corrected** (verified against museum's router): the
+   public-collection routes are mounted at the **root**, not `/api/v1`:
+   `GET /public-collection/info`, `GET /public-collection/diff?sinceTime=`,
+   `GET /public-collection/files/preview/:id` (307 to a CDN),
+   `GET /public-collection/files/download/:id`. The device-token request
+   header is `X-Auth-Link-Device-Token`; the SSRF guard strips
+   `X-Auth-Access-Token` on cross-host redirects so the album token never
+   follows the preview 307 to the CDN.
+4. **The fragment is base58 of the raw 32-byte key** (legacy: 64-char hex),
+   not base64url as the Phase 1 crypto list said. Diff pages cap at ~2500
+   rows (`hasMore`), so the client loops with `sinceTime` = greatest
+   `updationTime` seen.
+
+Enforcement added in code: `extract_album_token()` refuses a share link that
+still carries its `#fragment` (a client bug must fail loudly, not store the
+key), and the collection key and every file key are non-enumerable
+properties, so `JSON.stringify` cannot leak them.

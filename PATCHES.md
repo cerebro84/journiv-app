@@ -20,7 +20,7 @@ legible instead of being buried in branches.
 | branch | what | upstream |
 |---|---|---|
 | `fix/entrypoint-honour-compose-command` | `docker-entrypoint.sh` discards the compose `command` for `celery-worker` / `celery-beat`, so the worker boots with the entrypoint's defaults | issue #693, PR #694 — open since 2026-10-04, no maintainer response |
-| `feat/ente` | Ente integration, client-side key custody — see [`docs/ente-integration.md`](docs/ente-integration.md) | none; not proposed upstream |
+| `feat/ente` | Ente integration, client-side key custody — see [`docs/ente-integration.md`](docs/ente-integration.md). Phase 1: public-album links; browser holds the key, server proxies ciphertext only (`/api/v1/integrations/ente/*`) | none; not proposed upstream |
 
 ## Updating from upstream
 
@@ -64,3 +64,19 @@ set `JOURNIV_APP_IMAGE` to the built image.
   in CI and pull on the host.
 - **Roll back by pinning.** `JOURNIV_APP_IMAGE` back to the upstream digest is
   the rollback, as long as the schema change is additive.
+
+### `feat/ente` specifics
+
+- Frontend: `frontend/src/lib/ente/` (link parsing, libsodium crypto, proxy
+  client, album loading). Deps `bs58`, `libsodium-wrappers-sumo` pinned
+  `0.7.15` (0.7.16's ESM entry imports a missing wasm module). 31 vitest
+  tests; `tsc`, biome and the design-system check clean.
+- Backend: `ENTE = "ente"` in `IntegrationProvider` (the column is free-form
+  `String(50)`, no migration), `ENTE_BASE_URL` in settings (museum origin;
+  admin-only override as for Immich), `app/integrations/ente.py` plus
+  `/ente/{diff,preview/{id},download/{id}}` in the integrations router.
+  `X-Auth-Access-Token` added to the SSRF guard's cross-host stripped
+  headers so the album token never follows a preview 307 to the CDN.
+- **No schema migration** — the album token is stored encrypted in the
+  existing `Integration.access_token_encrypted`.
+- Backend changes are verified in CI only; the host has no `uv`/`pip`.

@@ -44,6 +44,7 @@ class IntegrationProvider(str, Enum):
     Each provider must have a corresponding client module in app/integrations/{provider}.py
     """
     IMMICH = "immich"
+    ENTE = "ente"
     # TODO: Add other providers
     # JELLYFIN = "jellyfin"
     # AUDIOBOOKSHELF = "audiobookshelf"

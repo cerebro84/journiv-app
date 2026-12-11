@@ -38,7 +38,7 @@ _EXTRA_BLOCKED_NETWORKS = (
 # Provider-credential headers that must never follow a redirect to a host
 # other than the one the integration was configured with, or a downgrade
 # from https to plaintext http on that same host.
-_CROSS_HOST_STRIPPED_HEADERS = ("x-api-key",)
+_CROSS_HOST_STRIPPED_HEADERS = ("x-api-key", "x-auth-access-token")
 
 
 class SSRFError(ValueError):

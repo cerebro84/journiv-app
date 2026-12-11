@@ -125,6 +125,7 @@ class Settings(BaseSettings):
     # Integrations Configuration
     # Base URLs for family-shared self-hosted services (optional defaults)
     immich_base_url: Optional[str] = None  # e.g., "https://photos.family.lan"
+    ente_base_url: Optional[str] = None  # e.g., "https://ente.example.com" (museum API origin)
     jellyfin_base_url: Optional[str] = None  # e.g., "https://media.family.lan"
     audiobookshelf_base_url: Optional[str] = None  # e.g., "https://books.family.lan"
 
