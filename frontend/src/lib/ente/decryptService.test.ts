@@ -136,7 +136,9 @@ describe("decryptService", () => {
     // After the reset the service is fully usable again, on a new worker.
     silent = false;
     const all = await Promise.all(
-      Array.from({ length: 6 }, (_, i) => decryptThumbnailShared(client, asset(10 + i))),
+      Array.from({ length: 6 }, (_, i) =>
+        decryptThumbnailShared(client, asset(10 + i)),
+      ),
     );
     expect(all.every((bytes) => [...bytes].join(",") === "1,2,3")).toBe(true);
     expect(workerCount).toBe(2);

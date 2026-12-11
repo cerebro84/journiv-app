@@ -51,7 +51,9 @@ export function useEnteAssetSource(enabled: boolean): {
   const albumsQuery = useQuery({
     queryKey: ["ente", "account-albums", account?.token ?? "no-account"],
     queryFn: () => loadAccountAlbums(client, account as AccountSession),
-    enabled: Boolean(account),
+    // Gated on the picker being open, like every other fetch here — a
+    // signed-in account must not poll the proxy from a closed picker.
+    enabled: Boolean(account) && enabled,
     staleTime: 30_000,
     retry: false,
   });
@@ -181,8 +183,9 @@ export function useEnteAssetSource(enabled: boolean): {
         isFetchingNextPage: false,
         hasNextPage: false,
         fetchNextPage: () => {},
-        isError: query.isError || thumbAllFailed,
+        isError: query.isError || thumbAllFailed || albumsQuery.isError,
         refetch: () => {
+          void albumsQuery.refetch();
           void query.refetch();
         },
       }),
@@ -202,6 +205,18 @@ export function useEnteAssetSource(enabled: boolean): {
               : "The album couldn’t be read. Re-link it in Settings → Providers → Ente.",
         retryLabel: "Retry",
       },
+      // An albums-list failure must not fall through to a silently empty
+      // grid: surface it through the same error state.
+      ...(albumsQuery.isError && !thumbAllFailed
+        ? {
+            error: {
+              title: "Couldn’t load your Ente albums",
+              description:
+                "The album list couldn’t be read through the proxy. Check the connection, then retry.",
+              retryLabel: "Retry",
+            },
+          }
+        : {}),
     }),
     [
       items,
@@ -211,6 +226,8 @@ export function useEnteAssetSource(enabled: boolean): {
       account,
       stored,
       thumbAllFailed,
+      albumsQuery.isError,
+      albumsQuery,
     ],
   );
 

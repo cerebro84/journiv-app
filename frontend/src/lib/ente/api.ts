@@ -3,6 +3,17 @@ import { apiBaseUrl } from "../../api/client/baseUrl";
 import { authenticatedFetch } from "../../api/client/config";
 import type { EnteKeyAttributes, SrpAttributes } from "./account";
 
+/** Museum's answer to a successful SRP login (before 2FA resolution). */
+export type SrpVerifyResponse = {
+  id: number;
+  token?: string;
+  encryptedToken?: string;
+  twoFactorSessionID?: string;
+  keyAttributes?: EnteKeyAttributes;
+  /** The server's proof — MUST be verified client-side (mutual auth). */
+  srpM2?: string;
+};
+
 /**
  * Client for journiv's Ente proxy endpoints.
  *
@@ -193,30 +204,41 @@ export class EnteProxyClient {
     return this.accountJson("/account/create-session", null, {
       method: "POST",
       body,
-    }) as Promise<{ sessionID: string; srpB: string }>;
+    }).then((body) => {
+      const r = body as { sessionID?: unknown; srpB?: unknown };
+      if (typeof r.sessionID !== "string" || typeof r.srpB !== "string") {
+        throw new Error("ente create-session response is missing fields");
+      }
+      return { sessionID: r.sessionID, srpB: r.srpB };
+    });
   }
 
   verifySrpSession(body: {
     sessionID: string;
     srpUserID: string;
     srpM1: string;
-  }): Promise<{
-    id: number;
-    token?: string;
-    encryptedToken?: string;
-    twoFactorSessionID?: string;
-    keyAttributes?: EnteKeyAttributes;
-  }> {
+  }): Promise<SrpVerifyResponse> {
     return this.accountJson("/account/verify-session", null, {
       method: "POST",
       body,
-    }) as Promise<{
-      id: number;
-      token?: string;
-      encryptedToken?: string;
-      twoFactorSessionID?: string;
-      keyAttributes?: EnteKeyAttributes;
-    }>;
+    }).then((raw) => {
+      const r = raw as SrpVerifyResponse;
+      if (typeof r.id !== "number") {
+        throw new Error("ente verify-session response has no account id");
+      }
+      const hasToken = typeof r.token === "string";
+      const hasTwoFactor = typeof r.twoFactorSessionID === "string";
+      const hasEncryptedToken = typeof r.encryptedToken === "string";
+      if (!hasTwoFactor && !hasToken && !hasEncryptedToken) {
+        throw new Error(
+          "ente verify-session response carried neither token nor challenge",
+        );
+      }
+      if (!hasTwoFactor && !r.keyAttributes) {
+        throw new Error("ente verify-session response has no keyAttributes");
+      }
+      return r;
+    });
   }
 
   verifyTwoFactor(body: { code: string; sessionID: string }): Promise<{
@@ -227,14 +249,32 @@ export class EnteProxyClient {
     return this.accountJson("/account/two-factor-verify", null, {
       method: "POST",
       body,
-    }) as Promise<{
-      id: number;
-      keyAttributes: EnteKeyAttributes;
-      encryptedToken: string;
-    }>;
+    }).then((raw) => {
+      const r = raw as {
+        id?: unknown;
+        keyAttributes?: unknown;
+        encryptedToken?: unknown;
+      };
+      if (
+        typeof r.id !== "number" ||
+        !r.keyAttributes ||
+        typeof r.encryptedToken !== "string"
+      ) {
+        throw new Error("ente two-factor response is missing required fields");
+      }
+      return r as {
+        id: number;
+        keyAttributes: EnteKeyAttributes;
+        encryptedToken: string;
+      };
+    });
   }
 
-  /** Owned collections, encrypted (account mode). */
+  /**
+   * Owned collections, encrypted (account mode). Museum wraps the rows in
+   * `{collections: [...]}` (ente-src web/packages/new/photos/services/
+   * collection.ts) — unwrap with a strict envelope.
+   */
   accountCollections(
     museumToken: string,
     sinceTime = 0,
@@ -242,7 +282,13 @@ export class EnteProxyClient {
     return this.accountJson(
       `/account/collections?sinceTime=${sinceTime}`,
       museumToken,
-    ) as Promise<Array<Record<string, unknown>>>;
+    ).then((body) => {
+      const collections = (body as Record<string, unknown>)?.collections;
+      if (!Array.isArray(collections)) {
+        throw new Error("ente collections response has no collections array");
+      }
+      return collections as Array<Record<string, unknown>>;
+    });
   }
 
   /** One owned collection's encrypted file rows (account mode). */
@@ -251,10 +297,12 @@ export class EnteProxyClient {
     collectionId: string,
     sinceTime = 0,
   ): Promise<{ files: EnteRemoteFile[]; hasMore: boolean }> {
+    // Same `{diff: [...], hasMore}` envelope as the share-link diff — run it
+    // through the same strict parser and row normalization.
     return this.accountJson(
       `/account/collection-diff?collectionID=${encodeURIComponent(collectionId)}&sinceTime=${sinceTime}`,
       museumToken,
-    ) as Promise<{ files: EnteRemoteFile[]; hasMore: boolean }>;
+    ).then(parseDiffEnvelope);
   }
 
   /** Encrypted thumbnail bytes for an account-mode file. */

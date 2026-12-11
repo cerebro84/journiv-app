@@ -93,19 +93,37 @@ export function deriveKekInWorker(
   return new Promise<Uint8Array>((resolve, reject) => {
     const onMessage = (event: MessageEvent) => {
       if (event.data?.id !== id) return;
-      worker.removeEventListener("message", onMessage);
+      cleanup();
       if (event.data.ok) resolve(event.data.bytes as Uint8Array);
       else reject(new Error(event.data.message));
     };
+    // A worker runtime error (load failure, crash) must reject the caller —
+    // a never-settling promise here would leave the login spinner spinning
+    // forever.
+    const onError = (event: ErrorEvent) => {
+      cleanup();
+      event.preventDefault();
+      reject(new Error("account key derivation worker failed"));
+    };
+    const cleanup = () => {
+      worker.removeEventListener("message", onMessage);
+      worker.removeEventListener("error", onError);
+    };
     worker.addEventListener("message", onMessage);
-    worker.postMessage({
-      id,
-      kind: "pwhash",
-      password,
-      saltB64,
-      opsLimit,
-      memLimit,
-    });
+    worker.addEventListener("error", onError);
+    try {
+      worker.postMessage({
+        id,
+        kind: "pwhash",
+        password,
+        saltB64,
+        opsLimit,
+        memLimit,
+      });
+    } catch (error) {
+      cleanup();
+      reject(error);
+    }
   });
 }
 
@@ -139,6 +157,7 @@ export interface AccountProxy {
     encryptedToken?: string;
     twoFactorSessionID?: string;
     keyAttributes?: EnteKeyAttributes;
+    srpM2?: string;
   }>;
   verifyTwoFactor(body: { code: string; sessionID: string }): Promise<{
     id: number;
@@ -220,6 +239,14 @@ export async function loginWithPassword(
     srpM1: bytesToBase64(m1),
   });
 
+  // Mutual authentication: museum must prove it derived the same session
+  // key (M2 = H(A | M1 | K)). Skipping this would trust a response an
+  // active attacker could have forged.
+  if (typeof verified.srpM2 !== "string") {
+    throw new Error("ente login response carried no server proof (srpM2)");
+  }
+  session.verifyM2(base64ToBytes(verified.srpM2));
+
   if (verified.twoFactorSessionID) {
     // The KEK is still needed to open the sealed token after the second
     // factor; it travels only on this error, into the caller's memory —
@@ -240,6 +267,10 @@ export async function loginWithPassword(
   if (!token) {
     throw new Error("login response carried neither token nor encryptedToken");
   }
+  // Best-effort scrub: the KEK and master key live on as base64 in the
+  // returned session (sessionStorage policy), but the raw KEK byte array is
+  // no longer needed on the no-2FA path.
+  kek.fill(0);
   return {
     email,
     userId: verified.id,
@@ -291,6 +322,11 @@ const listeners = new Set<Listener>();
 // Initialized once at module load; replaced only on emit, so
 // useSyncExternalStore's getSnapshot stays referentially stable.
 let snapshot: AccountSession | null = storedAccount();
+// When sessionStorage rejects a write (private mode, quota), the session
+// still WORKS for this page load: the in-memory snapshot is the source of
+// truth and storage is best-effort persistence. Without this, a blocked
+// store would silently sign the user out one tick after signing in.
+let memoryOnlySession: AccountSession | null = null;
 
 function storedAccount(): AccountSession | null {
   let raw: string | null = null;
@@ -318,7 +354,7 @@ function storedAccount(): AccountSession | null {
 }
 
 function emitAccountChange(): void {
-  snapshot = storedAccount();
+  snapshot = storedAccount() ?? memoryOnlySession;
   for (const listener of [...listeners]) listener();
 }
 
@@ -337,8 +373,11 @@ export function accountSnapshot(): AccountSession | null {
 export function saveAccountSession(session: AccountSession): void {
   try {
     sessionStorage.setItem(ACCOUNT_STORE_KEY, JSON.stringify(session));
+    memoryOnlySession = null;
   } catch {
-    // Storage unavailable: the account works for this page load only.
+    // Storage unavailable: hold the session in memory so the sign-in still
+    // works for this page load — it just does not survive a reload.
+    memoryOnlySession = session;
   }
   emitAccountChange();
 }
@@ -350,6 +389,7 @@ export function clearAccountSession(): void {
   } catch {
     // Nothing persisted anyway.
   }
+  memoryOnlySession = null;
   emitAccountChange();
 }
 

@@ -125,11 +125,13 @@ describe("srp", () => {
     // K = H(S): derivable from the server's S only as its hash.
     expect(k.length).toBe(32);
 
-    client.verifyM2(server.srpM2); // must not throw
-
+    // Verify the tampered proof FIRST: a successful verifyM2 scrubs the
+    // held proof material.
     const tampered = server.srpM2.slice();
     tampered[0] = (tampered[0] ?? 0) ^ 0x01;
     expect(() => client.verifyM2(tampered)).toThrow(/server proof/);
+
+    client.verifyM2(server.srpM2); // must not throw
   });
 
   it("a wrong login key produces a different proof (the server would reject)", async () => {
@@ -164,15 +166,31 @@ describe("srp", () => {
     await expect(client.computeM1(new Uint8Array(N_BYTES))).rejects.toThrow(
       /out of range/,
     );
+    // The B-range rejection consumed nothing: the session stays usable.
+    const client2 = createSrpSession(SALT, IDENTITY, LOGIN_KEY.slice());
     await expect(
-      client.computeM1(toBytes(N)), // B = N itself
+      client2.computeM1(toBytes(N)), // B = N itself
     ).rejects.toThrow(/out of range/);
+    await expect(client2.computeM1(toBytes(N - 1n))).resolves.toBeTruthy();
+  });
+
+  it("refuses a second computeM1 on the same session", async () => {
+    const client = createSrpSession(SALT, IDENTITY, LOGIN_KEY.slice());
+    const server = await fakeMuseum(
+      SALT,
+      IDENTITY,
+      LOGIN_KEY,
+      client.publicA(),
+      B_PRIVATE,
+    );
+    await client.computeM1(server.srpB);
+    await expect(client.computeM1(server.srpB)).rejects.toThrow(/already used/);
   });
 
   it("requires a 16-byte login key", () => {
-    expect(() =>
-      createSrpSession(SALT, IDENTITY, new Uint8Array(15)),
-    ).toThrow(/16 bytes/);
+    expect(() => createSrpSession(SALT, IDENTITY, new Uint8Array(15))).toThrow(
+      /16 bytes/,
+    );
   });
 
   it("verifyM2 refuses to run before computeM1", () => {

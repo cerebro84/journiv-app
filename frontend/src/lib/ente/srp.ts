@@ -163,15 +163,23 @@ export function createSrpSession(
   let m1: Uint8Array | null = null;
   let k: Uint8Array | null = null;
   let expectedM2: Uint8Array | null = null;
+  let computed = false;
 
   return {
     publicA: () => aPublic.slice(),
 
     async computeM1(serverB: Uint8Array) {
+      if (computed) {
+        // A second run would use the zeroized salt/login key below and
+        // silently produce a wrong proof — fail loudly instead.
+        throw new Error("SRP session already used");
+      }
       const b = bytesToBigInt(serverB);
       if (b <= 0n || b >= N) {
+        // Rejected before any secret was touched: the session stays usable.
         throw new Error("server B is out of range");
       }
+      computed = true;
       const bPadded = padToN(serverB);
 
       const x = await computeX(salt, identity, loginKeyOwned);
@@ -190,7 +198,7 @@ export function createSrpSession(
       // exponent stays unreduced, like every reference implementation —
       // reducing it is wrong when the base shares a factor with N.
       const gx = modPow(G, x, N);
-      const base = (b - (kMulti * gx) % N + N) % N;
+      const base = (b - ((kMulti * gx) % N) + N) % N;
       const s = padToN(bigIntToBytes(modPow(base, a + u * x, N), N_BYTES));
       if (bytesToBigInt(s) === 0n) {
         throw new Error("SRP premaster secret is zero; aborting");
@@ -201,11 +209,13 @@ export function createSrpSession(
       k = await sha256(s);
       expectedM2 = await sha256(aPublic, m1, k); // M2 = H(A | M1 | K)
 
-      // Best-effort scrub of the byte arrays we own. The BigInt intermediates
-      // cannot be reliably zeroized in JS — a documented limitation.
+      // Best-effort scrub of the byte arrays we own — including S, the
+      // most sensitive array here. The BigInt intermediates cannot be
+      // reliably zeroized in JS: a documented limitation, not a claim.
       aPrivate.fill(0);
       salt.fill(0);
       loginKeyOwned.fill(0);
+      s.fill(0);
 
       return { m1: m1.slice(), k: k.slice() };
     },
@@ -217,6 +227,10 @@ export function createSrpSession(
       if (!constantTimeEqual(expectedM2, serverM2)) {
         throw new Error("server proof verification failed");
       }
+      // The proof material has served its purpose; scrub what we hold.
+      m1?.fill(0);
+      k?.fill(0);
+      expectedM2.fill(0);
     },
   };
 }

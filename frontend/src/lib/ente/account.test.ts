@@ -174,17 +174,27 @@ async function fakeMuseum(body: unknown): Promise<Response> {
     const u = toBig(await sha(aPadded, B));
     const s = pad(toBytes(modPow(A * modPow(v, u, N), b, N)));
     const expectedM1 = await sha(aPadded, B, s);
+    const srpM2 = await sha(aPadded, expectedM1, await sha(s)); // H(A|M1|K)
     if (record.srpM1 !== bytesToBase64(expectedM1)) {
       return new Response("unauthorized", { status: 401 });
     }
     if (TWO_FACTOR) {
       return new Response(
-        JSON.stringify({ id: USER_ID, twoFactorSessionID: "tf-1" }),
+        JSON.stringify({
+          id: USER_ID,
+          twoFactorSessionID: "tf-1",
+          srpM2: bytesToBase64(srpM2),
+        }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
     }
     return new Response(
-      JSON.stringify({ id: USER_ID, token: TOKEN, keyAttributes }),
+      JSON.stringify({
+        id: USER_ID,
+        token: TOKEN,
+        keyAttributes,
+        srpM2: bytesToBase64(srpM2),
+      }),
       { status: 200, headers: { "Content-Type": "application/json" } },
     );
   }
@@ -376,6 +386,63 @@ describe("account login chain", () => {
     expect(session.token).toBe(TOKEN);
     const masterKey = new Uint8Array(32).map((_, i) => (i * 11 + 3) % 256);
     expect(session.masterKeyB64).toBe(bytesToBase64(masterKey));
+  });
+
+  it("rejects the login when the server proof (srpM2) is tampered", async () => {
+    const original = stubFetch();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const response = await original(input, init);
+        const raw = input instanceof Request ? input.url : String(input);
+        if (raw.includes("/account/verify-session") && response.ok) {
+          const body = (await response.json()) as Record<string, unknown>;
+          const m2 = String(body.srpM2 ?? "");
+          const tampered = m2.slice(0, -2) + (m2.endsWith("A") ? "B" : "A"); // flip the tail
+          return new Response(JSON.stringify({ ...body, srpM2: tampered }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return response;
+      }),
+    );
+    await expect(
+      loginWithPassword(new EnteProxyClient(), EMAIL, PASSWORD),
+    ).rejects.toThrow(/server proof/);
+  });
+
+  it("keeps the session in memory when sessionStorage rejects writes", () => {
+    const session: AccountSession = {
+      email: EMAIL,
+      userId: USER_ID,
+      token: TOKEN,
+      masterKeyB64: "aaaa",
+      keyAttributes: {
+        kekSalt: "s",
+        encryptedKey: "e",
+        keyDecryptionNonce: "n",
+        publicKey: "p",
+        encryptedSecretKey: "esk",
+        secretKeyDecryptionNonce: "skn",
+        memLimit: 8192,
+        opsLimit: 1,
+      },
+    };
+    const throwing = vi.fn(() => {
+      throw new Error("quota");
+    });
+    const originalSetItem = sessionStorage.setItem.bind(sessionStorage);
+    sessionStorage.setItem = throwing as never;
+    try {
+      saveAccountSession(session);
+      // The sign-in must still be visible for this page load.
+      expect(accountSnapshot()?.token).toBe(TOKEN);
+    } finally {
+      sessionStorage.setItem = originalSetItem;
+    }
+    clearAccountSession();
+    expect(accountSnapshot()).toBeNull();
   });
 
   it("the account store round-trips in sessionStorage only", () => {

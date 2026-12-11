@@ -44,6 +44,11 @@ export function base64ToBytes(value: string): Uint8Array {
   return out;
 }
 
+/**
+ * URL-safe base64, KEEPING the `=` padding — exactly Ente's own
+ * `toB64URLSafe` (ente-src web/packages/accounts/services/crypto/index.ts),
+ * which museum's sealed-token path expects.
+ */
 export function bytesToBase64UrlSafe(bytes: Uint8Array): string {
   return bytesToBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_");
 }

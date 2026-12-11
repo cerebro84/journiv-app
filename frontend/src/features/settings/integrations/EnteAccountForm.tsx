@@ -80,9 +80,11 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
     } catch (err) {
       if (err instanceof TwoFactorRequiredError) {
         // Keep the KEK and the pending session id only in this component's
-        // refs until the TOTP step — nothing durable.
+        // refs until the TOTP step — nothing durable. The password's job is
+        // done; drop it from state now.
         kekRef.current = err.kek;
         totpSessionIdRef.current = err.twoFactorSessionId;
+        setPassword("");
         setAwaitingTotp(true);
         return;
       }
@@ -170,6 +172,17 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
                 value={totp}
                 onChange={(event) => setTotp(event.target.value)}
               />
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  kekRef.current = null;
+                  totpSessionIdRef.current = null;
+                  setAwaitingTotp(false);
+                  setError(null);
+                }}
+              >
+                Start over
+              </Button>
             </SettingsRow>
           )}
           {error && (

@@ -956,7 +956,7 @@ def _ente_account_token(
     return x_auth_token
 
 
-@router.post(
+@router.get(
     "/ente/account/srp-attributes",
     status_code=status.HTTP_200_OK,
     responses={
@@ -968,14 +968,14 @@ def _ente_account_token(
 )
 async def ente_account_srp_attributes(
     current_user: Annotated[User, Depends(get_current_user_detached)],
-    body: dict,
+    email: Annotated[str, Query()],
 ) -> dict:
     """
-    Fetch the account's SRP attributes for an email. Public upstream route:
-    the payload is salt/params only — no secret crosses either hop.
+    Fetch the account's SRP attributes for an email. Mirrors museum's own
+    `GET /users/srp/attributes?email=` — a public upstream route whose
+    payload is salt/params only; no secret crosses either hop.
     """
-    email = body.get("email") if isinstance(body, dict) else None
-    if not isinstance(email, str) or not email.strip():
+    if not email.strip():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="email is required"
         )
@@ -993,7 +993,7 @@ async def ente_account_srp_attributes(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="No Ente account exists for that email",
             ) from None
-        raise _ente_error_response(e) from None
+        raise _ente_account_error_response(e) from None
     except httpx.HTTPError as e:
         log_error(e, user_id=current_user.id)
         raise HTTPException(
@@ -1025,7 +1025,9 @@ async def ente_account_create_session(
             json_body=body if isinstance(body, dict) else {},
         )
     except EnteUpstreamError as e:
-        raise _ente_error_response(e) from None
+        raise _ente_account_login_error_response(e) from None
+    except httpx.HTTPError as e:
+        raise _ente_reach_error(e, current_user.id) from None
 
 
 @router.post(
@@ -1055,7 +1057,9 @@ async def ente_account_verify_session(
             json_body=body if isinstance(body, dict) else {},
         )
     except EnteUpstreamError as e:
-        raise _ente_error_response(e) from None
+        raise _ente_account_login_error_response(e) from None
+    except httpx.HTTPError as e:
+        raise _ente_reach_error(e, current_user.id) from None
 
 
 @router.post(
@@ -1081,7 +1085,9 @@ async def ente_account_two_factor_verify(
             json_body=body if isinstance(body, dict) else {},
         )
     except EnteUpstreamError as e:
-        raise _ente_error_response(e) from None
+        raise _ente_account_login_error_response(e) from None
+    except httpx.HTTPError as e:
+        raise _ente_reach_error(e, current_user.id) from None
 
 
 @router.get(
@@ -1113,6 +1119,8 @@ async def ente_account_collections(
         )
     except EnteUpstreamError as e:
         raise _ente_account_error_response(e) from None
+    except httpx.HTTPError as e:
+        raise _ente_reach_error(e, current_user.id) from None
 
 
 @router.get(
@@ -1145,6 +1153,8 @@ async def ente_account_collection_diff(
         )
     except EnteUpstreamError as e:
         raise _ente_account_error_response(e) from None
+    except httpx.HTTPError as e:
+        raise _ente_reach_error(e, current_user.id) from None
 
 
 def _ente_account_error_response(e: EnteUpstreamError) -> HTTPException:
@@ -1155,6 +1165,26 @@ def _ente_account_error_response(e: EnteUpstreamError) -> HTTPException:
             detail="Ente rejected the account token. Sign in again.",
         )
     return _ente_error_response(e)
+
+
+def _ente_account_login_error_response(e: EnteUpstreamError) -> HTTPException:
+    """Account LOGIN routes: a museum 401 here is a wrong password or an
+    expired SRP session — never an album-key problem, so the phase-1 copy
+    must not leak into this flow."""
+    if e.status_code in (401, 403):
+        return HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Ente rejected the sign-in. Check your email and password.",
+        )
+    return _ente_error_response(e)
+
+
+def _ente_reach_error(e: httpx.HTTPError, user_id) -> HTTPException:
+    log_error(e, user_id=user_id)
+    return HTTPException(
+        status_code=status.HTTP_502_BAD_GATEWAY,
+        detail="Could not reach the Ente server",
+    )
 
 
 async def _ente_account_file_stream(
@@ -1169,6 +1199,8 @@ async def _ente_account_file_stream(
         )
     except EnteUpstreamError as e:
         raise _ente_account_error_response(e) from None
+    except httpx.HTTPError as e:
+        raise _ente_reach_error(e, None) from None
     return StreamingResponse(
         response.aiter_bytes(),
         media_type=response.headers.get("content-type", "application/octet-stream"),
