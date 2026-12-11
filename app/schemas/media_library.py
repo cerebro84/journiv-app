@@ -13,6 +13,7 @@ from typing import List, Optional
 from pydantic import BaseModel
 
 from app.models.enums import MediaType, UploadStatus
+from app.schemas.entry import MediaOrigin
 
 
 class MediaLibraryItem(BaseModel):
@@ -29,6 +30,9 @@ class MediaLibraryItem(BaseModel):
     signed_thumbnail_url: Optional[str] = None
     signed_url_expires_at: Optional[int] = None
     signed_thumbnail_expires_at: Optional[int] = None
+    # Set for external-provider rows (immich, ente). Ente rows carry no signed
+    # URLs by design — the client decrypts through the Ente proxy.
+    origin: Optional[MediaOrigin] = None
     created_at: datetime
     # The owning moment's timing, so the grid groups by the moment's own day.
     logged_date_tz: date

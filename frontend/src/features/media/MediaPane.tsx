@@ -4,6 +4,8 @@ import {
   FileQuestion,
   ImageOff,
   Images,
+  Loader2,
+  Lock,
   Menu,
   Music,
   Play,
@@ -12,6 +14,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MediaLibraryItem } from "../../api/generated/types.gen";
 import { mediaLibraryQuery } from "../../api/query/options";
+import { useEnteMediaPreview } from "../../lib/ente/useEnteMediaPreview";
 import { ListViewSwitch } from "../../components/journiv/ListViewSwitch";
 import { PageBar } from "../../components/journiv/PageBar";
 import { Button } from "../../components/ui/button";
@@ -218,7 +221,11 @@ function MediaTile({
         : item.alt_text || "Photo";
 
   let inner: React.ReactNode;
-  if (item.media_type === "audio") {
+  if (item.origin?.source === "ente") {
+    // Ente rows carry no signed URL (the stored bytes are ciphertext), so the
+    // broken-image path below would misread them — they get their own tile.
+    inner = <EnteTileContent item={item} />;
+  } else if (item.media_type === "audio") {
     inner = (
       <span className="jv-media-tile__glyph">
         <Music aria-hidden="true" size={20} />
@@ -262,6 +269,56 @@ function MediaTile({
     >
       {inner}
     </Link>
+  );
+}
+
+/**
+ * Tile content for an Ente-attached item in the workspace media grid.
+ * `origin.external_id` is the museum file id; the thumbnail is fetched as
+ * ciphertext through the Ente proxy and decrypted locally with the linked
+ * album's key (shared worker). Without a key in this tab the tile shows a
+ * locked glyph — never a broken-image one, nothing is broken.
+ */
+function EnteTileContent({ item }: { item: MediaLibraryItem }) {
+  const { url, status } = useEnteMediaPreview(item.origin?.external_id);
+
+  if (status === "locked") {
+    return (
+      <span
+        className="jv-media-tile__glyph"
+        title="Link the Ente album in this tab"
+      >
+        <Lock aria-hidden="true" size={20} />
+      </span>
+    );
+  }
+  if (status === "ready" && url) {
+    return (
+      <>
+        <img src={url} alt="" loading="lazy" decoding="async" />
+        {item.media_type === "video" && (
+          <span className="jv-media-tile__badge" aria-hidden="true">
+            <Play size={14} />
+          </span>
+        )}
+      </>
+    );
+  }
+  if (status === "error") {
+    return (
+      <span className="jv-media-tile__glyph">
+        <ImageOff aria-hidden="true" size={20} />
+      </span>
+    );
+  }
+  return (
+    <span
+      className="jv-media-tile__glyph"
+      role="status"
+      aria-label="Decrypting"
+    >
+      <Loader2 className="jv-spin" aria-hidden="true" size={20} />
+    </span>
   );
 }
 

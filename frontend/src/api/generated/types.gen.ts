@@ -2925,6 +2925,10 @@ export type MediaLibraryItem = {
      */
     signed_thumbnail_expires_at?: number | null;
     /**
+     * Origin
+     */
+    origin?: MediaOrigin | null;
+    /**
      * Created At
      */
     created_at: string;

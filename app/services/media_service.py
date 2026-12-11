@@ -421,6 +421,7 @@ class MediaService:
                         signed_thumbnail_url=signed.signed_thumbnail_url,
                         signed_url_expires_at=signed.signed_url_expires_at,
                         signed_thumbnail_expires_at=signed.signed_thumbnail_expires_at,
+                        origin=signed.origin,
                         created_at=signed.created_at,
                         logged_date_tz=logged_date_tz,
                         logged_at_utc=logged_at_utc,

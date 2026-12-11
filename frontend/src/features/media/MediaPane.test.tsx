@@ -253,4 +253,27 @@ describe("MediaPane", () => {
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText(/August 2026/)).toBeTruthy();
   });
+
+  it("renders an Ente item as a locked tile, not a broken image", async () => {
+    // Ente rows carry no signed thumbnail URL; with no album key linked in
+    // this tab the tile must show the locked state, never the ImageOff path.
+    vi.mocked(api.mediaLibrary).mockResolvedValue({
+      items: [
+        photo({ id: "a" }),
+        photo({
+          id: "e",
+          alt_text: "Ente shot",
+          signed_thumbnail_url: undefined,
+          origin: { source: "ente", external_id: "12345" },
+        }),
+      ],
+    });
+    const { container } = await renderRoute("/timeline?view=media");
+
+    const enteTile = await screen.findByRole("link", { name: "Ente shot" });
+    const locked = await screen.findByTitle("Link the Ente album in this tab");
+    expect(enteTile.contains(locked)).toBe(true);
+    // Exactly one <img> — the signed-URL tile; the Ente tile has none.
+    expect(container.querySelectorAll("img").length).toBe(1);
+  });
 });
