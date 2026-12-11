@@ -183,9 +183,11 @@ export function resetDecryptServiceForTests(): void {
   for (const entry of queued) {
     entry.reject(new Error("decrypt service reset"));
   }
-  if (worker) {
-    worker.terminate();
-    worker = null;
-  }
+  // Same defensive order as fatalWorkerError: null the module reference
+  // before terminating, so a synchronously dispatched event cannot re-enter
+  // as "current".
+  const w = worker;
+  worker = null;
+  if (w) w.terminate();
   active = 0;
 }
