@@ -3,6 +3,7 @@ import {
   Expand,
   ImageOff,
   Loader2,
+  Lock,
   Paperclip,
   TriangleAlert,
 } from "lucide-react";
@@ -12,6 +13,7 @@ import type {
   MomentResponse,
 } from "../../api/generated/types.gen";
 import { cx } from "../../lib/cx";
+import { useEnteMediaPreview } from "../../lib/ente/useEnteMediaPreview";
 import { mediaPath } from "../../lib/mediaUrl";
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
@@ -152,6 +154,19 @@ function MediaItem({
   };
   const noun = item.media_type === "image" ? "Photo" : "Media";
 
+  // Ente rows carry no signed URL by design: the bytes are ciphertext, so the
+  // tile decrypts the thumbnail locally (key lives in this browser tab).
+  if (item.origin?.source === "ente") {
+    return (
+      <EnteMediaItem
+        item={item}
+        frame={frame}
+        action={action}
+        onOpen={onOpen}
+      />
+    );
+  }
+
   // The action attaches to a ready item only — there is nothing to add to the
   // prose while an item is still processing or is unavailable.
   const withAction = (body: ReactNode) =>
@@ -272,6 +287,84 @@ function MediaItem({
         picture
       )}
     </div>,
+  );
+}
+
+/**
+ * One Ente-attached item. `origin.external_id` is the museum file id; the
+ * thumbnail is fetched as ciphertext through the proxy and decrypted with
+ * the per-file key (from the linked album's diff) in a worker. Until the
+ * album is linked in this tab the tile shows a locked state — never a
+ * broken-image glyph, because nothing is broken.
+ */
+function EnteMediaItem({
+  item,
+  frame,
+  action,
+  onOpen,
+}: {
+  item: MomentMediaResponse;
+  frame: { className: string; style?: { aspectRatio?: string } };
+  action?: ReactNode;
+  onOpen?: () => void;
+}) {
+  const { url, status } = useEnteMediaPreview(item.origin?.external_id);
+  const noun = item.media_type === "image" ? "Photo" : "Media";
+  const body = (
+    <>
+      {status === "locked" ? (
+        <span className="jv-media__note">
+          <Lock aria-hidden="true" size={16} />
+          Ente {noun.toLowerCase()} — link the album in this browser tab to view
+        </span>
+      ) : status === "ready" && url ? (
+        <img
+          className={cx("jv-media__element", "jv-media__element--contain")}
+          src={url}
+          alt={item.alt_text ?? ""}
+          width={item.width ?? undefined}
+          height={item.height ?? undefined}
+          loading="lazy"
+          decoding="async"
+        />
+      ) : status === "error" ? (
+        <span className="jv-media__note">
+          <ImageOff aria-hidden="true" size={16} />
+          {noun} unavailable
+        </span>
+      ) : (
+        <span className="jv-media__note" role="status">
+          <Loader2 className="jv-spin" aria-hidden="true" size={16} />
+          Decrypting…
+        </span>
+      )}
+      {action && status === "ready" && (
+        <div className="jv-media__item-action">{action}</div>
+      )}
+    </>
+  );
+  const wrapped = (
+    <div {...frame}>
+      {onOpen && status === "ready" && url ? (
+        <button
+          type="button"
+          className="jv-media__open"
+          onClick={onOpen}
+          aria-label={
+            item.alt_text ? `View photo: ${item.alt_text}` : "View photo"
+          }
+        >
+          {body}
+        </button>
+      ) : (
+        body
+      )}
+    </div>
+  );
+  return action && status !== "ready" ? (
+    <div className="jv-media__item">{wrapped}</div>
+  ) : (
+    wrapped
   );
 }
 
@@ -399,6 +492,11 @@ function TrayTile({
   const busy = status === "pending" || status === "processing";
   const label = item.alt_text?.trim() || undefined;
 
+  // Ente rows carry no signed URL by design; the tile decrypts locally.
+  if (item.origin?.source === "ente") {
+    return <EnteTrayTile item={item} added={added} action={action} />;
+  }
+
   // A recording is playable, not a thumbnail: it takes a full-width row so its
   // waveform has room, in every state, so a recording that finishes processing
   // does not jump from a square tile into a row.
@@ -487,6 +585,67 @@ function TrayTile({
     <li
       className={cx("jv-media__tile", added && "jv-media__tile--added")}
       title={label}
+    >
+      {body}
+      {added ? (
+        <span className="jv-media__tile-badge" title="Added to entry">
+          <Check aria-hidden="true" size={14} />
+        </span>
+      ) : (
+        action && <div className="jv-media__tile-action">{action}</div>
+      )}
+    </li>
+  );
+}
+
+/** Tray tile for an Ente-attached item: decrypted thumbnail, or a locked note. */
+function EnteTrayTile({
+  item,
+  added,
+  action,
+}: {
+  item: MomentMediaResponse;
+  added: boolean;
+  action?: ReactNode;
+}) {
+  const { url, status } = useEnteMediaPreview(item.origin?.external_id);
+  const label = item.alt_text?.trim() || undefined;
+  let body: ReactNode;
+  if (status === "locked") {
+    body = (
+      <span
+        className="jv-media__tile-glyph"
+        title="Link the Ente album in this tab"
+      >
+        <Lock aria-hidden="true" size={18} />
+      </span>
+    );
+  } else if (status === "ready" && url) {
+    body = (
+      <img
+        src={url}
+        alt={item.alt_text ?? ""}
+        loading="lazy"
+        decoding="async"
+      />
+    );
+  } else if (status === "error") {
+    body = (
+      <span className="jv-media__tile-glyph" title="Unavailable">
+        <ImageOff aria-hidden="true" size={18} />
+      </span>
+    );
+  } else {
+    body = (
+      <span className="jv-media__tile-glyph" title="Decrypting">
+        <Loader2 className="jv-spin" aria-hidden="true" size={18} />
+      </span>
+    );
+  }
+  return (
+    <li
+      className={cx("jv-media__tile", added && "jv-media__tile--added")}
+      title={label ?? "Ente photo"}
     >
       {body}
       {added ? (

@@ -475,6 +475,14 @@ async def get_media_signed(
             external_provider = media.external_provider
             external_asset_id = media.external_asset_id
             has_local_file = bool(media.file_path)
+            # Ente rows hold no local file and no signed URL by design: their
+            # bytes are ciphertext served via /integrations/ente/*, decrypted
+            # client-side. Never serve them from here.
+            if external_provider == "ente":
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Ente media is served via the Ente integration proxy",
+                )
 
             # For internal media, fetch file info while we have the session
             if has_local_file or external_provider != "immich":

@@ -76,6 +76,10 @@ export function EnteConnectForm({
         access_token: parsed.parsed.accessToken,
         share_link: parsed.link,
       });
+      // Server accepted: swap the tab's album key set — a re-link to a
+      // different album must not leave the old key around (the picker reads
+      // the first stored key).
+      clearAllAlbumKeys();
       saveAlbumKey(parsed.parsed.accessToken, parsed.parsed.collectionKey);
     },
     onSuccess: async () => {

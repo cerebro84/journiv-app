@@ -253,7 +253,10 @@ def attach_signed_urls_with_original_fallback(
         include_incomplete=include_incomplete,
         external_base_url=external_base_url,
     )
-    if not response.signed_url:
+    # Ente rows are ciphertext references: the fallback would mint a Journiv-
+    # internal signed URL for a row with no file_path, which 404s. Ente media
+    # is fetched through /integrations/ente/* and decrypted client-side.
+    if not response.signed_url and media.external_provider != IntegrationProvider.ENTE.value:
         response.signed_url, response.signed_url_expires_at = _fallback_original_signed_url(
             media.id, media.media_type, user_id
         )

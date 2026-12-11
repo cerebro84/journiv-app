@@ -288,6 +288,65 @@ describe("ente album loading", () => {
     ).toEqual(["0", "10", "20"]);
   });
 
+  it("returns an empty album when a live row is later deleted and nothing survives", async () => {
+    // Page 1: live row id 7 (updationTime 10). Page 2: its tombstone
+    // (updationTime 20), hasMore=false. No survivor — but the row WAS live,
+    // so this must NOT throw the wrong-key error.
+    const page1 = await makeSyntheticAlbum([
+      {
+        id: 7,
+        title: "later-deleted.jpg",
+        fileType: 0,
+        creationTimeMicros: 7,
+        thumbnailPlaintext: new Uint8Array([7]),
+        updationTime: 10,
+      },
+    ]);
+    const page2 = await makeSyntheticAlbum(
+      [
+        {
+          id: 7,
+          title: "later-deleted.jpg",
+          fileType: 0,
+          creationTimeMicros: 7,
+          thumbnailPlaintext: new Uint8Array([7]),
+          updationTime: 20,
+          isDeleted: true,
+        },
+      ],
+      page1.collectionKey,
+    );
+    vi.stubGlobal("fetch", mockProxy([page1, page2], []));
+    const parsed = parseAlbumLink(LINK(page1.collectionKey));
+    const { assets } = await loadAlbumAssets(
+      new EnteProxyClient(),
+      parsed.collectionKey,
+    );
+    expect(assets).toEqual([]);
+  });
+
+  it("still throws the wrong-key error when a live row cannot be decrypted", async () => {
+    const album = await makeSyntheticAlbum([
+      {
+        id: 1,
+        title: "locked.jpg",
+        fileType: 0,
+        creationTimeMicros: 1,
+        thumbnailPlaintext: new Uint8Array([1]),
+        updationTime: 10,
+      },
+    ]);
+    vi.stubGlobal("fetch", mockProxy([album], []));
+    const parsed = parseAlbumLink(LINK(album.collectionKey));
+    // Decrypt with a DIFFERENT (wrong) collection key: the wrapped file key
+    // will not open, the live row is skipped, and the guard must fire.
+    const wrongKey = new Uint8Array(32).fill(9);
+    await expect(
+      loadAlbumAssets(new EnteProxyClient(), wrongKey),
+    ).rejects.toThrow("probably wrong");
+    expect(parsed.collectionKey).not.toEqual(wrongKey);
+  });
+
   it("returns an empty album (not a wrong-key error) when every row is a deletion", async () => {
     // An album whose photos were all removed is a normal state: the diff is
     // deletion tombstones only, hasMore=false. That must NOT trip the

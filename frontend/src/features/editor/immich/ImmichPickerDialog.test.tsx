@@ -140,4 +140,22 @@ describe("ImmichPickerDialog", () => {
     expect(await screen.findByText("Immich needs reconnecting")).toBeTruthy();
     expect(api.immichAssets).not.toHaveBeenCalled();
   });
+
+  it("clears the selection when switching source tabs (no cross-tab no-op confirm)", async () => {
+    const onPickEnte = vi.fn();
+    setup({ ente: { onPick: onPickEnte } });
+    await userEvent.click(
+      await screen.findByRole("checkbox", { name: "a.jpg" }),
+    );
+    expect(
+      await screen.findByRole("button", { name: "Add 1 item" }),
+    ).toBeTruthy();
+
+    await userEvent.click(screen.getByRole("tab", { name: "Ente" }));
+    // The Ente tab starts empty: the Immich selection must not leak into it.
+    expect(await screen.findByRole("button", { name: "Add" })).toBeTruthy();
+
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(onPickEnte).not.toHaveBeenCalled();
+  });
 });

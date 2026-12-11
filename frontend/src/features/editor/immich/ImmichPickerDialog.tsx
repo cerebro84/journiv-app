@@ -109,7 +109,10 @@ export function ImmichPickerDialog({
         role="tab"
         aria-selected={tab === "device"}
         className="jv-immich-picker__tab"
-        onClick={() => setTab("device")}
+        onClick={() => {
+          setTab("device");
+          setSelectedIds([]);
+        }}
       >
         This device
       </button>
@@ -118,7 +121,10 @@ export function ImmichPickerDialog({
         role="tab"
         aria-selected={tab === "immich"}
         className="jv-immich-picker__tab"
-        onClick={() => setTab("immich")}
+        onClick={() => {
+          setTab("immich");
+          setSelectedIds([]);
+        }}
       >
         Immich
       </button>
@@ -128,7 +134,10 @@ export function ImmichPickerDialog({
           role="tab"
           aria-selected={tab === "ente"}
           className="jv-immich-picker__tab"
-          onClick={() => setTab("ente")}
+          onClick={() => {
+            setTab("ente");
+            setSelectedIds([]);
+          }}
         >
           Ente
         </button>

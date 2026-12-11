@@ -1,7 +1,10 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../../api/client/api";
 import { ApiError } from "../../../api/client/errors";
-import type { EnteAttachRequest } from "../../../api/generated/types.gen";
+import type {
+  EnteAttachRequest,
+  EnteAttachResponse,
+} from "../../../api/generated/types.gen";
 import { queryKeys } from "../../../api/query/keys";
 import type { EnteAlbumAsset } from "../../../lib/ente/album";
 
@@ -24,7 +27,7 @@ export function useEnteAttachments() {
     }: {
       momentId: string;
       assets: EnteAlbumAsset[];
-    }): Promise<{ media: unknown[] }> => {
+    }): Promise<EnteAttachResponse> => {
       const body: EnteAttachRequest = {
         moment_id: momentId,
         assets: assets.map((asset) => ({
@@ -40,8 +43,14 @@ export function useEnteAttachments() {
       return api.attachEnte(body);
     },
     onSuccess: (_data, { momentId }) => {
+      // momentMedia for the gallery, moment for media_count (the gallery
+      // renders nothing while the cached count is 0 — attaching the first
+      // item to an existing Moment must bump it).
       void queryClient.invalidateQueries({
         queryKey: queryKeys.momentMedia(momentId),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.moment(momentId),
       });
     },
   });

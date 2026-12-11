@@ -822,14 +822,25 @@ function EntryEditorForm({
       const momentId = await ensureMomentId();
       if (!momentId) return;
       try {
-        await enteAttachments.attach({ momentId, assets });
+        const result = await enteAttachments.attach({ momentId, assets });
+        // Track the created media rows so Cancel on a NEW entry keeps the
+        // draft Moment (and its Ente references), like every other attach
+        // path — and mark the draft dirty so the attach is not lost.
+        for (const row of result.media) {
+          trackSessionMedia(row.id);
+        }
+        if (!moment) {
+          setMetaDirty(true);
+          keepLocally();
+        }
       } catch {
         setError(
-          "Couldn’t add from Ente. Retry, or link the album again in Settings.",
+          enteAttachments.error ??
+            "Couldn’t add from Ente. Retry, or link the album again in Settings.",
         );
       }
     },
-    [ensureMomentId, enteAttachments],
+    [ensureMomentId, enteAttachments, moment, keepLocally, trackSessionMedia],
   );
 
   const onDetailsSaved = useCallback(
