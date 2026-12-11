@@ -157,14 +157,7 @@ function MediaItem({
   // Ente rows carry no signed URL by design: the bytes are ciphertext, so the
   // tile decrypts the thumbnail locally (key lives in this browser tab).
   if (item.origin?.source === "ente") {
-    return (
-      <EnteMediaItem
-        item={item}
-        frame={frame}
-        action={action}
-        onOpen={onOpen}
-      />
-    );
+    return <EnteMediaItem item={item} frame={frame} action={action} />;
   }
 
   // The action attaches to a ready item only — there is nothing to add to the
@@ -301,12 +294,10 @@ function EnteMediaItem({
   item,
   frame,
   action,
-  onOpen,
 }: {
   item: MomentMediaResponse;
   frame: { className: string; style?: { aspectRatio?: string } };
   action?: ReactNode;
-  onOpen?: () => void;
 }) {
   const { url, status } = useEnteMediaPreview(item.origin?.external_id);
   const noun = item.media_type === "image" ? "Photo" : "Media";
@@ -343,24 +334,10 @@ function EnteMediaItem({
       )}
     </>
   );
-  const wrapped = (
-    <div {...frame}>
-      {onOpen && status === "ready" && url ? (
-        <button
-          type="button"
-          className="jv-media__open"
-          onClick={onOpen}
-          aria-label={
-            item.alt_text ? `View photo: ${item.alt_text}` : "View photo"
-          }
-        >
-          {body}
-        </button>
-      ) : (
-        body
-      )}
-    </div>
-  );
+  // No full-screen expand for Ente rows: the lightbox is keyed on signed
+  // URLs and Ente rows carry none (ciphertext only) — the decrypted
+  // thumbnail renders inline at full content width instead.
+  const wrapped = <div {...frame}>{body}</div>;
   return action && status !== "ready" ? (
     <div className="jv-media__item">{wrapped}</div>
   ) : (

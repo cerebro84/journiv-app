@@ -133,6 +133,12 @@ and the journiv server never proxies media.
 - The server can be stopped after linking and the picker still shows its cached
   album list (link is a server-side reference, thumbnails come from museum).
 
+Rendering limits (phase 1, deliberate): Ente rows carry no signed URLs, so the
+full-screen lightbox (keyed on signed URLs) does not open for them — the
+gallery shows the decrypted thumbnail inline instead. Videos render as their
+decrypted poster thumbnail, not playable; audio as a tile. Full-file decrypt
+(`download/{id}`) is phase 2.
+
 ### Known limitations (state them, do not hide them)
 
 - Read-only. No upload, no album creation, no deletes.
