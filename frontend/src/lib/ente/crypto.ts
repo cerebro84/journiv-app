@@ -75,6 +75,7 @@ export async function openEncryptedStream(
   const final = sodium.crypto_secretstream_xchacha20poly1305_TAG_FINAL;
   const chunks: Uint8Array[] = [];
   let read = 0;
+  let sawFinal = false;
   while (read < ciphertext.length) {
     const end = Math.min(read + PLAINTEXT_CHUNK + abyte, ciphertext.length);
     const pulled = sodium.crypto_secretstream_xchacha20poly1305_pull(
@@ -84,8 +85,15 @@ export async function openEncryptedStream(
     chunks.push(pulled.message);
     read = end;
     if (pulled.tag === final) {
+      sawFinal = true;
       break;
     }
+  }
+  // A stream that ends without TAG_FINAL, or with bytes left after it, is
+  // truncated or tampered: returning the plaintext prefix would look like
+  // success. Require both.
+  if (!sawFinal || read !== ciphertext.length) {
+    throw new Error("encrypted stream is truncated or has trailing bytes");
   }
   const total = chunks.reduce((n, c) => n + c.length, 0);
   const out = new Uint8Array(total);

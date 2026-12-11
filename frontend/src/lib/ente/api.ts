@@ -1,14 +1,12 @@
 /**
- * HTTP client for a self-hosted Ente museum's public-album API.
+ * Client for journiv's Ente proxy endpoints.
  *
- * The museum reflects the request Origin in its CORS headers and allows the
- * `X-Auth-Access-Token` header, so the browser calls it directly and the
- * journiv backend never proxies media. Routes are mounted at the root of the
- * museum origin (no `/api/v1` prefix).
- *
- * Only the album access token is used here. It authorizes reading ciphertext;
- * it cannot decrypt anything, which is why it is the only credential the
- * server is ever allowed to see.
+ * The browser never talks to the Ente museum directly. Museum's
+ * CollectionLinkMiddleware authorizes only Ente's own app origins, loopback,
+ * or the album owner's configured custom domain, so a Journiv origin would be
+ * rejected there. These same-origin endpoints forward to the museum with the
+ * album token stored (encrypted) on the integration row — a credential for
+ * ciphertext only — while the collection key stays in the browser.
  */
 
 /** Tolerant view of one entry of `/public-collection/diff`. */
@@ -19,6 +17,7 @@ export interface EnteRemoteFile {
   metadata?: { encryptedData?: string; decryptionHeader?: string };
   thumbnail?: { decryptionHeader?: string };
   info?: { fileSize?: number; thumbSize?: number };
+  updationTime?: number;
   isDeleted?: boolean;
 }
 
@@ -29,7 +28,8 @@ function asRemoteFile(raw: unknown): EnteRemoteFile {
   const info = record.info as Record<string, unknown> | undefined;
   return {
     id: Number(record.id),
-    encryptedKey: typeof record.encryptedKey === "string" ? record.encryptedKey : undefined,
+    encryptedKey:
+      typeof record.encryptedKey === "string" ? record.encryptedKey : undefined,
     keyDecryptionNonce:
       typeof record.keyDecryptionNonce === "string"
         ? record.keyDecryptionNonce
@@ -56,46 +56,33 @@ function asRemoteFile(raw: unknown): EnteRemoteFile {
       : undefined,
     info: info
       ? {
-          fileSize: typeof info.fileSize === "number" ? info.fileSize : undefined,
-          thumbSize: typeof info.thumbSize === "number" ? info.thumbSize : undefined,
+          fileSize:
+            typeof info.fileSize === "number" ? info.fileSize : undefined,
+          thumbSize:
+            typeof info.thumbSize === "number" ? info.thumbSize : undefined,
         }
       : undefined,
+    updationTime:
+      typeof record.updationTime === "number" ? record.updationTime : undefined,
     isDeleted: record.isDeleted === true,
   };
 }
 
-export class EnteClient {
-  private deviceToken: string | undefined;
-
-  constructor(
-    readonly baseUrl: string,
-    readonly accessToken: string,
-  ) {}
+export class EnteProxyClient {
+  constructor(private readonly basePath = "/api/v1/integrations/ente") {}
 
   private async request(path: string): Promise<Response> {
-    const headers: Record<string, string> = {
-      "X-Auth-Access-Token": this.accessToken,
-    };
-    // The museum rate-limits public links per device; it hands out a device
-    // token in the response header and expects it back on later requests.
-    if (this.deviceToken) {
-      headers["X-Link-Device-Token"] = this.deviceToken;
-    }
-    const response = await fetch(`${this.baseUrl}${path}`, { headers });
-    const issued = response.headers.get("X-Link-Device-Token");
-    if (issued) {
-      this.deviceToken = issued;
-    }
+    const response = await fetch(`${this.basePath}${path}`);
     if (!response.ok) {
-      throw new Error(`ente ${path} answered ${response.status}`);
+      throw new Error(`ente proxy ${path} answered ${response.status}`);
     }
     return response;
   }
 
-  async diff(sinceTime = 0): Promise<{ files: EnteRemoteFile[]; hasMore: boolean }> {
-    const response = await this.request(
-      `/public-collection/diff?sinceTime=${sinceTime}`,
-    );
+  async diff(
+    sinceTime = 0,
+  ): Promise<{ files: EnteRemoteFile[]; hasMore: boolean }> {
+    const response = await this.request(`/diff?sinceTime=${sinceTime}`);
     const body = (await response.json()) as Record<string, unknown>;
     const rawFiles = Array.isArray(body.diff) ? body.diff : [];
     return {
@@ -104,19 +91,15 @@ export class EnteClient {
     };
   }
 
-  /** Encrypted thumbnail bytes (`/files/preview/:id` follows a redirect). */
-  async thumbnailBytes(fileId: number): Promise<Uint8Array> {
-    const response = await this.request(
-      `/public-collection/files/preview/${fileId}`,
-    );
+  /** Encrypted thumbnail bytes. */
+  async previewBytes(fileId: number): Promise<Uint8Array> {
+    const response = await this.request(`/preview/${fileId}`);
     return new Uint8Array(await response.arrayBuffer());
   }
 
   /** Encrypted original bytes. */
-  async fileBytes(fileId: number): Promise<Uint8Array> {
-    const response = await this.request(
-      `/public-collection/files/download/${fileId}`,
-    );
+  async downloadBytes(fileId: number): Promise<Uint8Array> {
+    const response = await this.request(`/download/${fileId}`);
     return new Uint8Array(await response.arrayBuffer());
   }
 }

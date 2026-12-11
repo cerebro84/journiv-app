@@ -11,9 +11,17 @@ const HEX_FRAGMENT = Array.from(KEY, (b) => b.toString(16).padStart(2, "0")).joi
 describe("ente album link", () => {
   it("splits token and key", () => {
     const parsed = parseAlbumLink(`https://ente.example.com/?t=tok123#${FRAGMENT}`);
-    expect(parsed.baseUrl).toBe("https://ente.example.com");
     expect(parsed.accessToken).toBe("tok123");
     expect(Array.from(parsed.collectionKey)).toEqual(Array.from(KEY));
+  });
+
+  it("keeps the key out of serialization", () => {
+    const parsed = parseAlbumLink(`https://ente.example.com/?t=tok123#${FRAGMENT}`);
+    const serialized = JSON.stringify(parsed);
+    expect(serialized).not.toContain(FRAGMENT);
+    expect(serialized).not.toContain(HEX_FRAGMENT);
+    expect(serialized).not.toContain("collectionKey");
+    expect(Object.keys(parsed).sort()).toEqual(["accessToken", "shareLink"]);
   });
 
   it("accepts a legacy hex fragment", () => {

@@ -1,20 +1,28 @@
 import { base58ToBytes, hexToBytes } from "./encoding";
+import { defineSecret } from "./secrets";
 
 /**
  * Parsing an Ente public-album share link.
  *
- * A share link is `https://<museum>/?t=<accessToken>#<base58 collection key>`.
- * The fragment is appended client-side and never reaches the server — that is
- * what keeps key custody in the browser. `toServerSideLink` returns the only
- * form of the link that may be stored by the journiv backend.
+ * A share link is `https://<albums-app>/?t=<accessToken>#<base58 collection
+ * key>`. Two things matter beyond the token:
+ *
+ * - The link's origin is the *public-albums web app*, not the museum API
+ *   (museum serves `/public-collection/*` on a different host in the default
+ *   deployment), so the origin of the pasted link must never be used as the
+ *   API base URL. The museum URL is instance config (`ENTE_BASE_URL`), set
+ *   once by the instance admin.
+ * - The fragment is appended client-side and never reaches a server. It is
+ *   stored here as a non-enumerable property, so `JSON.stringify` of the
+ *   parsed link cannot leak it.
  */
 
 export interface ParsedAlbumLink {
-  /** Museum origin, e.g. `https://ente.example.com` — the only host we call. */
-  baseUrl: string;
+  /** The pasted link with the fragment stripped — safe to show, log or store. */
+  shareLink: string;
   /** Public-album access token (`?t=`). A bearer token for ciphertext only. */
   accessToken: string;
-  /** Collection key decoded from the fragment. Browser-only: never send it. */
+  /** Collection key decoded from the fragment. Non-enumerable: never serialized. */
   collectionKey: Uint8Array;
 }
 
@@ -46,13 +54,15 @@ export function parseAlbumLink(input: string): ParsedAlbumLink {
       `the key fragment decodes to ${collectionKey.length} bytes, expected ${KEY_BYTES}`,
     );
   }
-  return { baseUrl: url.origin, accessToken, collectionKey };
+  url.hash = "";
+  const shareLink = url.toString();
+  return defineSecret({ shareLink, accessToken }, "collectionKey", collectionKey);
 }
 
 /**
- * The link with the fragment stripped — the only form that may be persisted
- * server-side or logged. Must never contain the fragment.
+ * The only form of the link that may leave the browser: the original URL with
+ * the fragment stripped, preserving its path and query.
  */
 export function toServerSideLink(link: ParsedAlbumLink): string {
-  return `${link.baseUrl}/?t=${encodeURIComponent(link.accessToken)}`;
+  return link.shareLink;
 }

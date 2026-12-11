@@ -19,6 +19,7 @@ export interface SyntheticAlbumFile {
   thumbnailCiphertext: Uint8Array;
   metadataPlaintext: string;
   thumbnailPlaintext: Uint8Array;
+  updationTime: number;
 }
 
 export interface SyntheticAlbum {
@@ -55,10 +56,12 @@ export async function makeSyntheticAlbum(
     fileType: number;
     creationTimeMicros: number;
     thumbnailPlaintext: Uint8Array;
+    updationTime?: number;
   }>,
+  collectionKey?: Uint8Array,
 ): Promise<SyntheticAlbum> {
   const s = await loadSodium();
-  const collectionKey = s.crypto_secretbox_keygen();
+  const key = collectionKey ?? s.crypto_secretbox_keygen();
   const files: SyntheticAlbumFile[] = [];
   for (const spec of fileSpecs) {
     const fileKey = s.crypto_secretbox_keygen();
@@ -66,7 +69,7 @@ export async function makeSyntheticAlbum(
     const encryptedKey = s.crypto_secretbox_easy(
       await sodiumBytes(fileKey),
       await sodiumBytes(keyNonce),
-      await sodiumBytes(collectionKey),
+      await sodiumBytes(key),
     );
 
     const metadataPlaintext = JSON.stringify({
@@ -95,7 +98,8 @@ export async function makeSyntheticAlbum(
       thumbnailCiphertext: thumbnail.ciphertext,
       metadataPlaintext,
       thumbnailPlaintext: spec.thumbnailPlaintext,
+      updationTime: spec.updationTime ?? spec.id,
     });
   }
-  return { collectionKey, files };
+  return { collectionKey: key, files };
 }

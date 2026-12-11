@@ -30,8 +30,21 @@ describe("ente encoding", () => {
   });
 
   it("rejects malformed hex", () => {
-    expect(() => hexToBytes("abc")).toThrow();
-    expect(() => hexToBytes("zz")).toThrow();
+    expect(() => hexToBytes("abc")).toThrow(); // odd length
+    expect(() => hexToBytes("zz")).toThrow(); // not hex
+    // parseInt("0z", 16) would silently yield 0 — must be rejected instead.
+    expect(() => hexToBytes("0z")).toThrow();
+    expect(() => hexToBytes("1g")).toThrow();
+    expect(() => hexToBytes("")).toThrow();
+  });
+
+  it("never echoes key material in hex errors", () => {
+    try {
+      hexToBytes("deadbeef0z");
+      expect.unreachable();
+    } catch (error) {
+      expect(String(error)).not.toContain("deadbeef");
+    }
   });
 
   it("rejects characters outside the base58 alphabet", () => {

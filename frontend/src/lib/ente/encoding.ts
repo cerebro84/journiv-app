@@ -19,16 +19,18 @@ export function bytesToBase58(bytes: Uint8Array): string {
 }
 
 export function hexToBytes(value: string): Uint8Array {
-  if (value.length % 2 !== 0) {
-    throw new Error("hex string has odd length");
+  // parseInt("0z", 16) silently yields 0, so validate the whole string first;
+  // the error must not echo the input, which may be key material.
+  if (
+    value.length === 0 ||
+    value.length % 2 !== 0 ||
+    !/^[0-9a-fA-F]+$/.test(value)
+  ) {
+    throw new Error("not a hex string");
   }
   const out = new Uint8Array(value.length / 2);
   for (let i = 0; i < out.length; i++) {
-    const byte = Number.parseInt(value.slice(i * 2, i * 2 + 2), 16);
-    if (Number.isNaN(byte)) {
-      throw new Error(`not a hex string: ${value.slice(0, 16)}…`);
-    }
-    out[i] = byte;
+    out[i] = Number.parseInt(value.slice(i * 2, i * 2 + 2), 16);
   }
   return out;
 }

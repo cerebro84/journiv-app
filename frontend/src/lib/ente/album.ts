@@ -1,4 +1,4 @@
-import type { EnteClient, EnteRemoteFile } from "./api";
+import type { EnteProxyClient } from "./api";
 import {
   type EncryptedBlob,
   openEncryptedStream,
@@ -6,6 +6,7 @@ import {
   unwrapFileKey,
 } from "./crypto";
 import { base64ToBytes } from "./encoding";
+import { defineSecret } from "./secrets";
 
 /** Ente's `FileType`: 0 image, 1 video, 2 live photo. */
 export const FILE_TYPE = { image: 0, video: 1, livePhoto: 2 } as const;
@@ -17,14 +18,22 @@ export interface EnteAlbumAsset {
   /** Capture time, epoch ms. Ente stores microseconds. */
   createdAtMs: number | undefined;
   size: number | undefined;
+  /** Diff timestamp of this row, echoed back as the next page's `sinceTime`. */
+  updationTime: number | undefined;
   /** Secretstream header of the encrypted thumbnail (from the diff). */
   thumbnailHeader: Uint8Array;
   /**
-   * The file key. In memory only — never serialize it, never send it, never
-   * log it. This is the line that keeps custody client-side.
+   * The file key. Non-enumerable: never serialized, never sent, never logged.
+   * This is the line that keeps custody client-side.
    */
   key: Uint8Array;
   encryptedMetadata: EncryptedBlob;
+}
+
+export interface LoadAlbumResult {
+  assets: EnteAlbumAsset[];
+  /** Rows that could not be unwrapped or decoded; see the error policy below. */
+  skipped: number;
 }
 
 interface FileMetadataJson {
@@ -34,101 +43,141 @@ interface FileMetadataJson {
   modificationTime?: unknown;
 }
 
-function asRemoteFileOrNull(file: EnteRemoteFile): EnteRemoteFile | null {
-  return Number.isFinite(file.id) ? file : null;
-}
-
 /**
- * List an album's assets, unwrapping each file key and decrypting its
- * metadata. A file whose key or metadata cannot be read is still listed, with
- * defaults, so one bad row cannot blank the album.
+ * List every asset of the linked album, unwrapping each file key and
+ * decrypting its metadata.
+ *
+ * Policy: a single bad row never blanks the album — it is counted in
+ * `skipped`. But if *every* row fails, the collection key is almost certainly
+ * wrong, and returning a successful empty album would hide that, so this
+ * throws instead.
  */
 export async function loadAlbumAssets(
-  client: EnteClient,
+  client: EnteProxyClient,
   collectionKey: Uint8Array,
-): Promise<EnteAlbumAsset[]> {
-  const { files } = await client.diff(0);
+): Promise<LoadAlbumResult> {
   const assets: EnteAlbumAsset[] = [];
-  for (const raw of files) {
-    const file = asRemoteFileOrNull(raw);
-    if (!file || file.isDeleted) {
-      continue;
-    }
-    if (!file.encryptedKey || !file.keyDecryptionNonce) {
-      continue;
-    }
-    const key = await unwrapFileKey(
-      {
-        encryptedKey: file.encryptedKey,
-        keyDecryptionNonce: file.keyDecryptionNonce,
-      },
-      collectionKey,
-    );
-    const encryptedMetadata: EncryptedBlob | undefined =
-      file.metadata?.encryptedData && file.metadata?.decryptionHeader
-        ? {
-            encryptedData: file.metadata.encryptedData,
-            decryptionHeader: file.metadata.decryptionHeader,
-          }
-        : undefined;
+  let skipped = 0;
+  let sawAnyRow = false;
+  let sinceTime = 0;
 
-    let title = `photo ${file.id}`;
-    let fileType: number = FILE_TYPE.image;
-    let createdAtMs: number | undefined;
-    if (encryptedMetadata) {
+  // Museum pages the diff (~2500 rows per page); advance by the greatest
+  // updationTime seen, exactly like Ente's own clients.
+  for (;;) {
+    const page = await client.diff(sinceTime);
+    let maxUpdationTime = sinceTime;
+    for (const file of page.files) {
+      if (!Number.isFinite(file.id) || file.isDeleted) {
+        continue;
+      }
+      sawAnyRow = true;
+      if (file.updationTime !== undefined && file.updationTime > maxUpdationTime) {
+        maxUpdationTime = file.updationTime;
+      }
       try {
-        const json = JSON.parse(
-          new TextDecoder().decode(
-            await openSecretStream(encryptedMetadata, key),
+        if (!file.encryptedKey || !file.keyDecryptionNonce) {
+          throw new Error("row has no wrapped key");
+        }
+        const key = await unwrapFileKey(
+          {
+            encryptedKey: file.encryptedKey,
+            keyDecryptionNonce: file.keyDecryptionNonce,
+          },
+          collectionKey,
+        );
+        const encryptedMetadata: EncryptedBlob | undefined =
+          file.metadata?.encryptedData && file.metadata?.decryptionHeader
+            ? {
+                encryptedData: file.metadata.encryptedData,
+                decryptionHeader: file.metadata.decryptionHeader,
+              }
+            : undefined;
+
+        let title = `photo ${file.id}`;
+        let fileType: number = FILE_TYPE.image;
+        let createdAtMs: number | undefined;
+        if (encryptedMetadata) {
+          // Metadata is a nicety: a row whose metadata cannot be decrypted
+          // still yields a usable asset with fallback fields, it is not
+          // skipped — only a bad wrapped key skips a row.
+          try {
+            const json = JSON.parse(
+              new TextDecoder().decode(
+                await openSecretStream(encryptedMetadata, key),
+              ),
+            ) as FileMetadataJson;
+            if (typeof json.title === "string" && json.title.length > 0) {
+              title = json.title;
+            }
+            if (typeof json.fileType === "number") {
+              fileType = json.fileType;
+            }
+            const micros =
+              typeof json.creationTime === "number"
+                ? json.creationTime
+                : typeof json.modificationTime === "number"
+                  ? json.modificationTime
+                  : undefined;
+            if (micros !== undefined) {
+              createdAtMs = Math.round(micros / 1000);
+            }
+          } catch {
+            // Fall through with the defaults above.
+          }
+        }
+
+        assets.push(
+          defineSecret(
+            {
+              id: file.id,
+              title,
+              fileType,
+              createdAtMs,
+              size: file.info?.fileSize,
+              updationTime: file.updationTime,
+              thumbnailHeader: file.thumbnail?.decryptionHeader
+                ? base64ToBytes(file.thumbnail.decryptionHeader)
+                : new Uint8Array(0),
+              encryptedMetadata: encryptedMetadata ?? {
+                encryptedData: "",
+                decryptionHeader: "",
+              },
+            },
+            "key",
+            key,
           ),
-        ) as FileMetadataJson;
-        if (typeof json.title === "string" && json.title.length > 0) {
-          title = json.title;
-        }
-        if (typeof json.fileType === "number") {
-          fileType = json.fileType;
-        }
-        const micros =
-          typeof json.creationTime === "number"
-            ? json.creationTime
-            : typeof json.modificationTime === "number"
-              ? json.modificationTime
-              : undefined;
-        if (micros !== undefined) {
-          createdAtMs = Math.round(micros / 1000);
-        }
+        );
       } catch {
-        // Undecryptable metadata must not hide the asset.
+        // One corrupt or undecryptable row must not hide the others.
+        skipped++;
       }
     }
-
-    assets.push({
-      id: file.id,
-      title,
-      fileType,
-      createdAtMs,
-      size: file.info?.fileSize,
-      thumbnailHeader: file.thumbnail?.decryptionHeader
-        ? base64ToBytes(file.thumbnail.decryptionHeader)
-        : new Uint8Array(0),
-      key,
-      encryptedMetadata: encryptedMetadata ?? {
-        encryptedData: "",
-        decryptionHeader: "",
-      },
-    });
+    if (!page.hasMore) {
+      break;
+    }
+    if (maxUpdationTime <= sinceTime) {
+      // A page that makes no progress would loop forever.
+      break;
+    }
+    sinceTime = maxUpdationTime;
   }
-  return assets;
+
+  if (sawAnyRow && assets.length === 0) {
+    throw new Error(
+      "no asset in this album could be decrypted — the key in the link fragment is probably wrong",
+    );
+  }
+  return { assets, skipped };
 }
 
 /** Fetch and decrypt one asset's thumbnail. Returns raw image bytes. */
 export async function decryptAssetThumbnail(
-  client: EnteClient,
+  client: EnteProxyClient,
   asset: EnteAlbumAsset,
 ): Promise<Uint8Array> {
   if (asset.thumbnailHeader.length === 0) {
     throw new Error(`asset ${asset.id} has no thumbnail`);
   }
-  const ciphertext = await client.thumbnailBytes(asset.id);
+  const ciphertext = await client.previewBytes(asset.id);
   return openEncryptedStream(asset.thumbnailHeader, ciphertext, asset.key);
 }

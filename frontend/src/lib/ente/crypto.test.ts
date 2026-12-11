@@ -99,6 +99,68 @@ describe("ente crypto", () => {
     );
   });
 
+  it("rejects a stream that ends without TAG_FINAL", async () => {
+    const s = await loadSodium();
+    const key = s.crypto_secretstream_xchacha20poly1305_keygen();
+    const { state, header } = s.crypto_secretstream_xchacha20poly1305_init_push(key);
+    // A MESSAGE-tagged chunk only: the stream is truncated at a chunk boundary.
+    const ciphertext = s.crypto_secretstream_xchacha20poly1305_push(
+      state,
+      await sodiumBytes(new TextEncoder().encode("partial")),
+      null,
+      s.crypto_secretstream_xchacha20poly1305_TAG_MESSAGE,
+    );
+    await expect(
+      openEncryptedStream(header, ciphertext, key),
+    ).rejects.toThrow(/truncated/);
+  });
+
+  it("rejects a stream with trailing bytes after TAG_FINAL", async () => {
+    const s = await loadSodium();
+    const key = s.crypto_secretstream_xchacha20poly1305_keygen();
+    const { state, header } = s.crypto_secretstream_xchacha20poly1305_init_push(key);
+    const ciphertext = s.crypto_secretstream_xchacha20poly1305_push(
+      state,
+      await sodiumBytes(new TextEncoder().encode("complete")),
+      null,
+      s.crypto_secretstream_xchacha20poly1305_TAG_FINAL,
+    );
+    const withTrailing = new Uint8Array(ciphertext.length + 4);
+    withTrailing.set(ciphertext);
+    await expect(
+      openEncryptedStream(header, withTrailing, key),
+    ).rejects.toThrow(/truncated/);
+  });
+
+  it("rejects an empty ciphertext", async () => {
+    const s = await loadSodium();
+    const key = s.crypto_secretstream_xchacha20poly1305_keygen();
+    const { header } = s.crypto_secretstream_xchacha20poly1305_init_push(key);
+    await expect(
+      openEncryptedStream(header, new Uint8Array(0), key),
+    ).rejects.toThrow(/truncated/);
+  });
+
+  it("accepts a FINAL chunk that is exactly one full plaintext chunk", async () => {
+    const s = await loadSodium();
+    const key = s.crypto_secretstream_xchacha20poly1305_keygen();
+    const plaintext = new Uint8Array(4 * 1024 * 1024);
+    plaintext[0] = 42;
+    plaintext[plaintext.length - 1] = 43;
+    const { state, header } = s.crypto_secretstream_xchacha20poly1305_init_push(key);
+    const ciphertext = s.crypto_secretstream_xchacha20poly1305_push(
+      state,
+      await sodiumBytes(plaintext),
+      null,
+      s.crypto_secretstream_xchacha20poly1305_TAG_FINAL,
+    );
+    // ciphertext is exactly 4 MiB + ABYTES, one chunk.
+    const out = await openEncryptedStream(header, ciphertext, key);
+    expect(out.length).toBe(plaintext.length);
+    expect(out[0]).toBe(42);
+    expect(out[out.length - 1]).toBe(43);
+  });
+
   it("unwraps a file key with the collection key", async () => {
     const album = await makeSyntheticAlbum([
       {
