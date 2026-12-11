@@ -153,17 +153,120 @@ album is not linked in that tab); `MediaLibraryItem.origin` carries the
 
 ## Phase 2 — account login
 
-- SRP-6a against museum (`/users/srp/*`), producing the auth token. Ente's own
-  implementation is a wasm module; ours must be a spec implementation.
-- `crypto_pwhash` (Argon2id) with the server-provided `opsLimit`/`memLimit` to
-  derive the KEK; unwrap the master key; unwrap collection keys; unwrap file
-  keys.
-- The auth token may be held in the browser and sent per request. The master key
-  must not be persisted server-side; if persisted at all, it is in the browser
-  and behind an explicit "remember on this device" opt-in.
+Phase 1 reads one album through a share link. Phase 2 signs in with the
+Ente **account**, which unlocks every owned album and full-file decrypt.
+Everything below was verified against Ente's own source
+(`web/packages/accounts`, `rust/crates/{accounts,core,collections}`); cite
+it, do not re-derive it.
 
-Acceptance: sign in, browse all albums, attach a photo, and prove the server
-never receives the password, the master key, or a decrypted byte.
+### Custody model (what crosses the proxy, and what never does)
+
+- The password never leaves the browser, and museum never receives it
+  either — that is what SRP is for. Only the SRP handshake messages
+  (`srpA`, `srpM1`) cross journiv's proxy.
+- The KEK and master key never leave the browser. Journiv stores **no
+  key material**: it forwards ciphertext plus the `X-Auth-Token` header
+  the browser supplies per request, and persists nothing new. If the
+  account is later disconnected there is no secret to purge.
+- The museum auth token crosses the proxy on every request (same shape as
+  phase 1's album token, different header: `X-Auth-Token`, not
+  `X-Auth-Access-Token`). Held in `sessionStorage` like the album key —
+  it dies with the tab, and a reload re-uses it. Persisting it beyond
+  the tab needs the same explicit opt-in question as everything else in
+  this doc; default is not to.
+
+### The wire chain, step by step
+
+1. `GET /users/srp/attributes?email=<email>` → `{ srpUserID, srpSalt,
+   memLimit, opsLimit, kekSalt, isEmailMFAEnabled }` (404 = no account
+   with that email).
+2. **KEK** = `crypto_pwhash` (Argon2id v0x13, `p=1`, 32-byte output),
+   password + `kekSalt`, with the server's own `memLimit`/`opsLimit`.
+   This is byte-identical to libsodium's `crypto_pwhash` with
+   `ALG_ARGON2ID13` — verified in
+   `rust/crates/core/src/crypto/argon.rs:78-101` — so our existing
+   `libsodium-wrappers-sumo` computes it directly. Ente's servers accept
+   up to 1 GiB / 4 ops ("sensitive"); the adaptive fallback that halves
+   memory and doubles ops (`argon.rs:129-187`) exists for **signup on
+   memory-constrained devices only** — at login the stored params must
+   be used verbatim, and a browser that cannot allocate them fails to
+   log in on that device. Accept that; document it in the UI.
+3. **login key** = first 16 bytes of
+   `crypto_kdf_derive_from_key(32, 1, "loginctx", KEK)` (BLAKE2b subkey,
+   `rust/crates/core/src/crypto/kdf.rs`).
+4. **SRP-6a**, 4096-bit group, SHA-256 (`rust/crates/accounts/src/auth/srp.rs`):
+   `POST /users/srp/create-session {srpUserID, srpA}` → `{sessionID,
+   srpB}`; then `POST /users/srp/verify-session {sessionID, srpUserID,
+   srpM1}` → `{srpM2, id, keyAttributes?, token?/encryptedToken?,
+   twoFactorSessionID?}`. Three wire quirks a spec implementation gets
+   wrong without this note: `A` is zero-padded to 512 bytes on the wire;
+   `M1 = H(A | B | S)` (the Rust `srp` crate's own M1 differs — Ente
+   computes it by hand); and the session key is `K = H(S)`, not raw `S`.
+   `srpM2 = H(A | M1 | K)` must be verified or the server is not proven.
+5. **Master key** = `secretbox_open(keyAttributes.encrypted_key,
+   key_decryption_nonce, KEK)`. Never sent anywhere; used only to unwrap
+   collection keys.
+6. **Collection keys**: `GET /collections/v2?sinceTime=` lists owned
+   collections; for an owned one,
+   `collectionKey = secretbox_open(encryptedKey, keyDecryptionNonce,
+   masterKey)` (`rust/crates/collections/src/lib.rs:8-30`; collections
+   owned by *others* use crypto_box sealed keys — out of scope, we only
+   attach to the user's own albums).
+7. **Files**: `GET /collections/v2/diff?collectionID=&sinceTime=` — same
+   row shape phase 1 already consumes (`encryptedKey` per file wrapped
+   with the collection key → existing `unwrapFileKey`; metadata via
+   secretstream; thumbnails via per-file key + `thumbnail` header).
+   **Full-file decrypt** is the same secretstream shape with
+   `file.decryptionHeader` over `GET /files/download/:id` — the existing
+   `openEncryptedStream` applies unchanged.
+8. `encryptedToken` variant: when the response carries `encryptedToken`
+   instead of `token`, the token is `secretbox_open(encryptedToken,
+   nonce?, loginKey)` — museum withholds it so that only someone who
+   completed SRP can read it. Follow
+   `web/packages/accounts/services/user.ts` for the exact pairing.
+9. **Two-factor**: a `twoFactorSessionID` in the verify-session response
+   means login pauses for TOTP (`POST /users/two-factor/verify`).
+   Phase 2a supports TOTP or refuses the login with an explicit message
+   — decide before building, an account with 2FA enabled must not
+   half-login into a state that looks connected but cannot fetch.
+
+### Implementation shape
+
+- `frontend/src/lib/ente/srp.ts`: a spec SRP-6a client over
+  `BigInt` (no Ente code — AGPL). Reference vectors: the Rust crate's
+  tests plus a live handshake against the self-hosted museum. The three
+  wire quirks above get their own tests.
+- `frontend/src/lib/ente/account.ts`: the chain above (attributes → KEK →
+  login → master key → collection keys), keyed off a reactive store like
+  phase 1's `sessionKey.ts`. KDF runs on the existing worker (1 GiB
+  Argon2id will stall the main thread otherwise).
+- `EnteProxyClient` gains an account mode that sends `X-Auth-Token`; the
+  server-side proxy endpoints gain a second auth surface — they must
+  accept the browser-supplied token header and forward it, never store
+  it. The SSRF guard strips it on cross-host redirects, as it already
+  strips `X-Auth-Access-Token`.
+- The picker lists all owned albums (collection keys decrypted
+  client-side); `download/{id}` behind a full-file viewer is what
+  removes the phase-1 "thumbnail only" limit — including video.
+
+### Milestones
+
+- **2a — login + browse**: email/password login, album list with
+  decrypted names, picker across all owned albums, attach. Phase-1
+  gallery code unchanged (rows carry `origin.external_id`; the preview
+  path is identical).
+- **2b — full-file decrypt**: `download/{id}` + a full-screen viewer for
+  ente rows (images; video if the format cooperates), removing the
+  phase-1 rendering limits documented above.
+- **2c — persistence** (optional, behind a setting): "remember this
+  account in this tab" is sessionStorage by default; anything stronger
+  (localStorage/IndexedDB) needs an explicit custody decision written
+  down first.
+
+Acceptance: sign in, browse all albums, attach a photo, and prove the
+server never receives the password, the KEK, the master key, or a
+decrypted byte — same grep-the-proxy-logs proof as phase 1, plus the
+SRP handshake messages only ever carry `srpA`/`srpM1`/`srpB`/`srpM2`.
 
 ## Security requirements (both phases)
 
