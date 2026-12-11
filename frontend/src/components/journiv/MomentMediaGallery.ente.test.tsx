@@ -9,9 +9,10 @@ import type {
   MomentResponse,
 } from "../../api/generated/types.gen";
 import { createAppQueryClient } from "../../app/queryClient";
+import { resetDecryptServiceForTests } from "../../lib/ente/decryptService";
 import { bytesToBase58 } from "../../lib/ente/encoding";
 import { parseAlbumLink } from "../../lib/ente/link";
-import { saveAlbumKey } from "../../lib/ente/sessionKey";
+import { clearAllAlbumKeys, saveAlbumKey } from "../../lib/ente/sessionKey";
 import { makeSyntheticAlbum } from "../../lib/ente/testFixtures";
 import { MomentMediaGallery } from "./MomentMediaGallery";
 import { useMomentMedia } from "./useMomentMedia";
@@ -84,7 +85,8 @@ function renderMedia(node: MomentResponse) {
 
 beforeEach(async () => {
   vi.clearAllMocks();
-  sessionStorage.clear();
+  resetDecryptServiceForTests();
+  clearAllAlbumKeys(); // emits the key-store change (raw clear() would not)
   resetSessionForTests();
   sessionStore.adopt({ accessToken: "journiv-jwt-1", userId: "user-1" });
   vi.stubGlobal("Worker", FakeWorker);
@@ -143,6 +145,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   delete (URL as unknown as { createObjectURL?: unknown }).createObjectURL;
   delete (URL as unknown as { revokeObjectURL?: unknown }).revokeObjectURL;
+  resetDecryptServiceForTests();
   resetSessionForTests();
 });
 
@@ -161,7 +164,7 @@ describe("MomentMediaGallery · Ente rows", () => {
   });
 
   it("shows a locked tile when the tab has no album key", async () => {
-    sessionStorage.clear();
+    clearAllAlbumKeys(); // emits the key-store change, unlike raw clear()
     vi.mocked(api.momentMedia).mockResolvedValue([enteImage("42")]);
     renderMedia(moment(1));
     expect(

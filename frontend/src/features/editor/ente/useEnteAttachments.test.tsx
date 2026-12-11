@@ -6,7 +6,7 @@ import { api } from "../../../api/client/api";
 import { ApiError } from "../../../api/client/errors";
 import { queryKeys } from "../../../api/query/keys";
 import type { EnteAlbumAsset } from "../../../lib/ente/album";
-import { useEnteAttachments } from "./useEnteAttachments";
+import { mapEnteAttachError, useEnteAttachments } from "./useEnteAttachments";
 
 vi.mock("../../../api/client/api", () => ({
   api: {
@@ -110,6 +110,20 @@ describe("useEnteAttachments", () => {
     ).rejects.toThrow();
     await waitFor(() =>
       expect(result.current.error).toContain("Ente isn’t connected"),
+    );
+  });
+});
+
+describe("mapEnteAttachError", () => {
+  it("maps a 400 to the re-link message and anything else to the generic one", () => {
+    expect(mapEnteAttachError(new ApiError("x", { status: 400 }))).toContain(
+      "Ente isn’t connected",
+    );
+    expect(mapEnteAttachError(new ApiError("x", { status: 500 }))).toContain(
+      "Couldn’t add from Ente",
+    );
+    expect(mapEnteAttachError(new TypeError("network down"))).toContain(
+      "Couldn’t add from Ente",
     );
   });
 });

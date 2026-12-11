@@ -1,31 +1,31 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { EnteProxyClient } from "../../../lib/ente/api";
 import { loadAlbumAssets, type EnteAlbumAsset } from "../../../lib/ente/album";
-import { bytesToBase64 } from "../../../lib/ente/encoding";
-import { storedAlbumKeys } from "../../../lib/ente/sessionKey";
+import { decryptThumbnailShared } from "../../../lib/ente/decryptService";
+import {
+  albumKeysSnapshot,
+  subscribeAlbumKeys,
+} from "../../../lib/ente/sessionKey";
 import type { AssetGridSource } from "../../media/assetGrid.types";
 
 /**
  * The Ente album data source for the editor picker.
  *
  * The album list comes from journiv's ciphertext proxy and is decrypted
- * locally with the key held in this tab (sessionStorage); thumbnails are
- * fetched as ciphertext and decrypted in a Web Worker, then exposed as
- * `blob:` URLs that are revoked when the picker closes.
+ * locally with the key held in this tab (sessionStorage, reactive via
+ * subscribeAlbumKeys so a re-link is observed without remount); thumbnails
+ * are fetched as ciphertext and decrypted on the SHARED worker
+ * (decryptService), exposed as `blob:` URLs that are revoked when the
+ * picker closes.
  */
 export function useEnteAssetSource(enabled: boolean): {
   source: AssetGridSource;
   resolve: (ids: string[]) => EnteAlbumAsset[];
   hasKey: boolean;
 } {
-  // Re-read the stored key every time the picker opens (`enabled` flips), so
-  // a re-link done in Settings while the editor is mounted is picked up.
-  // The album query is keyed by the token, so a different album refetches.
-  const stored = useMemo(
-    () => (enabled ? (storedAlbumKeys()[0] ?? null) : null),
-    [enabled],
-  );
+  const keys = useSyncExternalStore(subscribeAlbumKeys, albumKeysSnapshot);
+  const stored = enabled ? (keys[0] ?? null) : null;
   const client = useMemo(() => new EnteProxyClient(), []);
 
   const query = useQuery({
@@ -41,23 +41,15 @@ export function useEnteAssetSource(enabled: boolean): {
 
   const assets = useMemo(() => query.data?.assets ?? [], [query.data]);
 
-  // Thumbnails: decrypt in a worker, one blob URL per asset id. Each asset's
-  // thumbnail is encrypted with the PER-FILE key (asset.key, unwrapped from
-  // the diff with the collection key) — never the collection key itself.
+  // Thumbnails: shared worker, one blob URL per asset id. Each asset's
+  // thumbnail is encrypted with the PER-FILE key (asset.key), never the
+  // collection key.
   const [thumbUrls, setThumbUrls] = useState<Record<string, string>>({});
   const [thumbAllFailed, setThumbAllFailed] = useState(false);
-  const workerRef = useRef<Worker | null>(null);
   useEffect(() => {
     if (!enabled || !stored || assets.length === 0) {
       return;
     }
-    const worker = new Worker(
-      new URL("../../../lib/ente/enteWorker.ts", import.meta.url),
-      {
-        type: "module",
-      },
-    );
-    workerRef.current = worker;
     let cancelled = false;
     const urls: string[] = [];
     let attempted = 0;
@@ -66,22 +58,7 @@ export function useEnteAssetSource(enabled: boolean): {
       if (asset.thumbnailHeader.length === 0) return;
       attempted++;
       try {
-        const ciphertext = await client.previewBytes(asset.id);
-        const plaintext = await new Promise<Uint8Array>((resolve, reject) => {
-          const onMessage = (event: MessageEvent) => {
-            if (event.data.id !== asset.id) return;
-            worker.removeEventListener("message", onMessage);
-            if (event.data.ok) resolve(event.data.bytes as Uint8Array);
-            else reject(new Error(event.data.message));
-          };
-          worker.addEventListener("message", onMessage);
-          worker.postMessage({
-            id: asset.id,
-            keyB64: bytesToBase64(asset.key),
-            headerB64: bytesToBase64(asset.thumbnailHeader),
-            ciphertextB64: bytesToBase64(ciphertext),
-          });
-        });
+        const plaintext = await decryptThumbnailShared(client, asset);
         if (cancelled) return;
         const url = URL.createObjectURL(
           new Blob([plaintext.buffer as ArrayBuffer]),
@@ -93,30 +70,18 @@ export function useEnteAssetSource(enabled: boolean): {
       } catch {
         // One bad thumbnail must not blank the grid — but if EVERY thumbnail
         // fails, something systemic is wrong (wrong album key after a
-        // re-link, proxy down) and the picker must say so, not show an
-        // empty grid.
+        // re-link, proxy down) and the picker must say so.
         failed++;
       }
     };
-    // Small concurrency: thumbnails are tiny, but hundreds of them at once
-    // would jank the worker queue.
     void (async () => {
-      const queue = [...assets];
-      const workers = Array.from({ length: 4 }, async () => {
-        while (!cancelled && queue.length > 0) {
-          const asset = queue.shift();
-          if (asset) await decryptOne(asset);
-        }
-      });
-      await Promise.all(workers);
+      await Promise.all(assets.map((asset) => decryptOne(asset)));
       if (!cancelled && attempted > 0 && failed === attempted) {
         setThumbAllFailed(true);
       }
     })();
     return () => {
       cancelled = true;
-      worker.terminate();
-      workerRef.current = null;
       for (const url of urls) URL.revokeObjectURL(url);
       setThumbUrls({});
       setThumbAllFailed(false);

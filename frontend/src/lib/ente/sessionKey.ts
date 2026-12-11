@@ -20,6 +20,36 @@ function storage(): Storage | null {
   }
 }
 
+// --- Change notification -------------------------------------------------
+// Hooks that show Ente content (picker, gallery) subscribe so a re-link done
+// in the Settings modal is observed without a remount/reload.
+type Listener = () => void;
+const listeners = new Set<Listener>();
+// Initialized once at module load; replaced (new array identity) only on
+// emitChange, so useSyncExternalStore's getSnapshot stays referentially
+// stable between changes.
+let snapshot: Array<{ token: string; key: Uint8Array }> = storedAlbumKeys();
+
+function emitChange(): void {
+  snapshot = storedAlbumKeys();
+  for (const listener of [...listeners]) {
+    listener();
+  }
+}
+
+/** Subscribe to album-key changes in this tab. Returns the unsubscribe fn. */
+export function subscribeAlbumKeys(listener: Listener): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** Stable snapshot for useSyncExternalStore: replaced only on change. */
+export function albumKeysSnapshot(): Array<{ token: string; key: Uint8Array }> {
+  return snapshot;
+}
+
 export function saveAlbumKey(accessToken: string, key: Uint8Array): void {
   // In a storage-restricted browser (private mode quota, disabled storage)
   // setItem can throw. The key is then simply not persisted: the connect
@@ -30,6 +60,7 @@ export function saveAlbumKey(accessToken: string, key: Uint8Array): void {
   } catch {
     // Key not persisted for this tab; the album can be re-linked.
   }
+  emitChange();
 }
 
 export function loadAlbumKey(accessToken: string): Uint8Array | null {
@@ -55,6 +86,7 @@ export function clearAlbumKey(accessToken: string): void {
   } catch {
     // Storage unavailable; nothing was persisted anyway.
   }
+  emitChange();
 }
 
 /** Every stored album key, oldest first. Empty when no album is linked this tab. */
@@ -117,4 +149,5 @@ export function clearAllAlbumKeys(): void {
       // One stubborn entry must not block clearing the rest.
     }
   }
+  emitChange();
 }

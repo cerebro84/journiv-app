@@ -8,6 +8,14 @@ import type {
 import { queryKeys } from "../../../api/query/keys";
 import type { EnteAlbumAsset } from "../../../lib/ente/album";
 
+/** Map an attach failure to the message the editor shows. */
+export function mapEnteAttachError(error: unknown): string {
+  if (error instanceof ApiError && error.status === 400) {
+    return "Ente isn’t connected — link the album in Settings → Providers → Ente.";
+  }
+  return "Couldn’t add from Ente. Retry, or link the album again in Settings.";
+}
+
 /**
  * Attaching Ente album assets to the moment.
  *
@@ -15,7 +23,7 @@ import type { EnteAlbumAsset } from "../../../lib/ente/album";
  * embed: the browser sends only the museum file ids plus the metadata it
  * decrypted itself, and the server stores external reference rows
  * (external_provider="ente"). The photos render in the moment's media
- * gallery, decrypted client-side — see MediaPane's ente tiles.
+ * gallery (MomentMediaGallery), decrypted client-side.
  */
 export function useEnteAttachments() {
   const queryClient = useQueryClient();
@@ -58,11 +66,6 @@ export function useEnteAttachments() {
   return {
     attach: attach.mutateAsync,
     isPending: attach.isPending,
-    error:
-      attach.error instanceof ApiError && attach.error.status === 400
-        ? "Ente isn’t connected — link the album in Settings → Providers → Ente."
-        : attach.error instanceof Error
-          ? attach.error.message
-          : null,
+    error: attach.error ? mapEnteAttachError(attach.error) : null,
   };
 }

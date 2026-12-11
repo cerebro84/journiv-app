@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { EnteProxyClient } from "./api";
 import { loadAlbumAssets, type EnteAlbumAsset } from "./album";
-import { bytesToBase64 } from "./encoding";
-import { storedAlbumKeys } from "./sessionKey";
+import { decryptThumbnailShared } from "./decryptService";
+import { albumKeysSnapshot, subscribeAlbumKeys } from "./sessionKey";
 
 export type EntePreviewStatus =
   | "idle"
@@ -17,17 +17,17 @@ export type EntePreviewStatus =
  * gallery. The media row carries only the museum file id
  * (`origin.external_id`); the per-file key comes from the linked album's
  * diff, unwrapped locally with the tab's collection key. Ciphertext is
- * fetched through journiv's proxy and decrypted in a Web Worker; the result
- * is a `blob:` URL revoked on change/unmount. No key or plaintext ever
- * leaves the tab.
+ * fetched through journiv's proxy and decrypted on the SHARED worker
+ * (decryptService); the result is a `blob:` URL revoked on change/unmount.
+ * No key or plaintext ever leaves the tab.
  */
 export function useEnteMediaPreview(fileId: string | null | undefined): {
   url: string | null;
   status: EntePreviewStatus;
 } {
-  // One album per tab (re-link replaces the key set), so the first stored
-  // key is the linked album's.
-  const stored = useMemo(() => storedAlbumKeys()[0] ?? null, []);
+  // Reactive: a re-link in Settings (same tab) updates this without a remount.
+  const keys = useSyncExternalStore(subscribeAlbumKeys, albumKeysSnapshot);
+  const stored = keys[0] ?? null;
   const client = useMemo(() => new EnteProxyClient(), []);
 
   const albumQuery = useQuery({
@@ -65,10 +65,9 @@ export function useEnteMediaPreview(fileId: string | null | undefined): {
       return;
     }
     if (!asset) {
-      if (albumQuery.isError) {
-        setState({ url: null, status: "error" });
-      } else if (!albumQuery.isLoading) {
-        // Album loaded but the id is not in it (e.g. removed from the album).
+      if (albumQuery.isError || !albumQuery.isLoading) {
+        // Album loaded but the id is not in it (e.g. removed from the
+        // album), or the album itself failed.
         setState({ url: null, status: "error" });
       }
       return;
@@ -80,39 +79,19 @@ export function useEnteMediaPreview(fileId: string | null | undefined): {
     let cancelled = false;
     let objectUrl: string | null = null;
     setState({ url: null, status: "loading" });
-    const worker = new Worker(new URL("./enteWorker.ts", import.meta.url), {
-      type: "module",
-    });
-    void (async () => {
-      try {
-        const ciphertext = await client.previewBytes(asset.id);
-        const plaintext = await new Promise<Uint8Array>((resolve, reject) => {
-          const onMessage = (event: MessageEvent) => {
-            if (event.data.id !== asset.id) return;
-            worker.removeEventListener("message", onMessage);
-            if (event.data.ok) resolve(event.data.bytes as Uint8Array);
-            else reject(new Error(event.data.message));
-          };
-          worker.addEventListener("message", onMessage);
-          worker.postMessage({
-            id: asset.id,
-            keyB64: bytesToBase64(asset.key),
-            headerB64: bytesToBase64(asset.thumbnailHeader),
-            ciphertextB64: bytesToBase64(ciphertext),
-          });
-        });
+    void decryptThumbnailShared(client, asset)
+      .then((plaintext) => {
         if (cancelled) return;
         objectUrl = URL.createObjectURL(
           new Blob([plaintext.buffer as ArrayBuffer]),
         );
         setState({ url: objectUrl, status: "ready" });
-      } catch {
+      })
+      .catch(() => {
         if (!cancelled) setState({ url: null, status: "error" });
-      }
-    })();
+      });
     return () => {
       cancelled = true;
-      worker.terminate();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
     // asset.key is a non-enumerable property, so it is not a dependency.

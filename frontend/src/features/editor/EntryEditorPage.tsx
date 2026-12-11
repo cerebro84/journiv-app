@@ -84,7 +84,10 @@ import { useMediaAttachments } from "./useMediaAttachments";
 import { ImmichPickerDialog } from "./immich/ImmichPickerDialog";
 import { useImmichAttachments } from "./immich/useImmichAttachments";
 import { EntePickerDialog } from "./ente/EntePickerDialog";
-import { useEnteAttachments } from "./ente/useEnteAttachments";
+import {
+  mapEnteAttachError,
+  useEnteAttachments,
+} from "./ente/useEnteAttachments";
 import type { EnteAlbumAsset } from "../../lib/ente/album";
 import { EditorToolbar } from "./EditorToolbar";
 import {
@@ -833,11 +836,10 @@ function EntryEditorForm({
           setMetaDirty(true);
           keepLocally();
         }
-      } catch {
-        setError(
-          enteAttachments.error ??
-            "Couldn’t add from Ente. Retry, or link the album again in Settings.",
-        );
+      } catch (error) {
+        // Map the rejected value directly: `enteAttachments.error` reflects
+        // the previous render, not this failure.
+        setError(mapEnteAttachError(error));
       }
     },
     [ensureMomentId, enteAttachments, moment, keepLocally, trackSessionMedia],
