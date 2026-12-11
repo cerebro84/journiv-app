@@ -107,7 +107,6 @@ async function fakeMuseum(
 const SALT = new Uint8Array(16).fill(0x22);
 const IDENTITY = "test-user-id";
 const LOGIN_KEY = new Uint8Array(16).fill(0x11);
-const A_PRIVATE = new Uint8Array(64).fill(0x44);
 const B_PRIVATE = new Uint8Array(64).fill(0x33);
 
 describe("srp", () => {
@@ -129,7 +128,7 @@ describe("srp", () => {
     client.verifyM2(server.srpM2); // must not throw
 
     const tampered = server.srpM2.slice();
-    tampered[0]! ^= 0x01;
+    tampered[0] = (tampered[0] ?? 0) ^ 0x01;
     expect(() => client.verifyM2(tampered)).toThrow(/server proof/);
   });
 
