@@ -44,6 +44,10 @@ export function base64ToBytes(value: string): Uint8Array {
   return out;
 }
 
+export function bytesToBase64UrlSafe(bytes: Uint8Array): string {
+  return bytesToBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_");
+}
+
 export function bytesToBase64(bytes: Uint8Array): string {
   // String.fromCharCode(...bytes) overflows the argument limit on large
   // arrays, and thumbnails routinely exceed it.

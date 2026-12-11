@@ -1,0 +1,346 @@
+import { base64ToBytes, bytesToBase64, bytesToBase64UrlSafe } from "./encoding";
+import { loadSodium } from "./sodium";
+import { createSrpSession } from "./srp";
+
+/**
+ * Ente account login (phase 2a) — the chain from docs/ente-integration.md:
+ *
+ *   password → KEK (Argon2id, server params, in a worker) → login key
+ *   → SRP-6a handshake (srp.ts) → museum token + keyAttributes
+ *   → master key (secretbox under the KEK)
+ *   → [2FA: TOTP code → sealed token, opened with the account keypair]
+ *
+ * Custody: the password, KEK, login key and master key exist only in this
+ * tab. What crosses journiv's proxy is SRP handshake math and ciphertext;
+ * what we persist is sessionStorage only (dies with the tab), same policy
+ * as the album key. See sessionAccount below for the store.
+ */
+
+/** Tolerant view of museum's keyAttributes (all fields we consume). */
+export interface EnteKeyAttributes {
+  kekSalt: string;
+  encryptedKey: string;
+  keyDecryptionNonce: string;
+  publicKey: string;
+  encryptedSecretKey: string;
+  secretKeyDecryptionNonce: string;
+  memLimit: number;
+  opsLimit: number;
+}
+
+export interface SrpAttributes {
+  srpUserID: string;
+  srpSalt: string;
+  kekSalt: string;
+  opsLimit: number;
+  memLimit: number;
+}
+
+export interface AccountSession {
+  email: string;
+  userId: number;
+  /** Museum auth token (X-Auth-Token). Held in this tab only. */
+  token: string;
+  /** The account master key, base64. Held in this tab only. */
+  masterKeyB64: string;
+  keyAttributes: EnteKeyAttributes;
+}
+
+/** Raised when museum answers the SRP login with a second-factor challenge. */
+export class TwoFactorRequiredError extends Error {
+  constructor(readonly twoFactorSessionId: string) {
+    super("two-factor required");
+    this.name = "TwoFactorRequiredError";
+  }
+}
+
+// --- The login-flow KEK derivation, off the main thread -------------------
+
+let kdfWorker: Worker | null = null;
+let kdfRpcId = 0;
+
+function getKdfWorker(): Worker {
+  if (!kdfWorker) {
+    kdfWorker = new Worker(new URL("./enteWorker.ts", import.meta.url), {
+      type: "module",
+    });
+  }
+  return kdfWorker;
+}
+
+/**
+ * Derive the KEK on a worker: museum accepts up to 1 GiB Argon2id params,
+ * which would stall the main thread for seconds. One lazy worker per tab
+ * for the whole account-login surface (login is a once-per-tab event, not
+ * a per-tile one, so the decryptService queue's concerns do not apply).
+ */
+export function deriveKekInWorker(
+  password: string,
+  saltB64: string,
+  opsLimit: number,
+  memLimit: number,
+): Promise<Uint8Array> {
+  const worker = getKdfWorker();
+  const id = ++kdfRpcId;
+  return new Promise<Uint8Array>((resolve, reject) => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.id !== id) return;
+      worker.removeEventListener("message", onMessage);
+      if (event.data.ok) resolve(event.data.bytes as Uint8Array);
+      else reject(new Error(event.data.message));
+    };
+    worker.addEventListener("message", onMessage);
+    worker.postMessage({
+      id,
+      kind: "pwhash",
+      password,
+      saltB64,
+      opsLimit,
+      memLimit,
+    });
+  });
+}
+
+/** login key = first 16 bytes of crypto_kdf_derive_from_key(32, 1, "loginctx", KEK). */
+export async function deriveLoginKey(kek: Uint8Array): Promise<Uint8Array> {
+  const sodium = await loadSodium();
+  const subkey = sodium.crypto_kdf_derive_from_key(32, 1, "loginctx", kek);
+  return subkey.slice(0, 16);
+}
+
+// --- The login chain ------------------------------------------------------
+
+/**
+ * The subset of the proxy client the chain needs — `EnteProxyClient`
+ * implements these in account mode (api.ts). An interface so the chain is
+ * testable against a fake museum.
+ */
+export interface AccountProxy {
+  srpAttributes(email: string): Promise<SrpAttributes>;
+  createSrpSession(body: {
+    srpUserID: string;
+    srpA: string;
+  }): Promise<{ sessionID: string; srpB: string }>;
+  verifySrpSession(body: {
+    sessionID: string;
+    srpUserID: string;
+    srpM1: string;
+  }): Promise<{
+    id: number;
+    token?: string;
+    encryptedToken?: string;
+    twoFactorSessionID?: string;
+    keyAttributes?: EnteKeyAttributes;
+  }>;
+  verifyTwoFactor(body: { code: string; sessionID: string }): Promise<{
+    id: number;
+    keyAttributes: EnteKeyAttributes;
+    encryptedToken: string;
+  }>;
+}
+
+async function unwrapMasterKey(
+  keyAttributes: EnteKeyAttributes,
+  kek: Uint8Array,
+): Promise<Uint8Array> {
+  const sodium = await loadSodium();
+  return sodium.crypto_secretbox_open_easy(
+    base64ToBytes(keyAttributes.encryptedKey),
+    base64ToBytes(keyAttributes.keyDecryptionNonce),
+    kek,
+  );
+}
+
+/**
+ * The sealed-token path: the token is crypto_box_seal'd to the account's
+ * keypair (secret key = secretbox under the master key). Returned as the
+ * base64url string museum expects as X-Auth-Token.
+ */
+async function openSealedToken(
+  encryptedToken: string,
+  keyAttributes: EnteKeyAttributes,
+  masterKey: Uint8Array,
+): Promise<string> {
+  const sodium = await loadSodium();
+  const secretKey = sodium.crypto_secretbox_open_easy(
+    base64ToBytes(keyAttributes.encryptedSecretKey),
+    base64ToBytes(keyAttributes.secretKeyDecryptionNonce),
+    masterKey,
+  );
+  const tokenBytes = sodium.crypto_box_seal_open(
+    base64ToBytes(encryptedToken),
+    base64ToBytes(keyAttributes.publicKey),
+    secretKey,
+  );
+  return bytesToBase64UrlSafe(tokenBytes);
+}
+
+/**
+ * Sign in with email + password. Resolves with the account session, or
+ * rejects with `TwoFactorRequiredError` (carry on with `completeTwoFactor`).
+ * The password never leaves this function's scope.
+ */
+export async function loginWithPassword(
+  proxy: AccountProxy,
+  email: string,
+  password: string,
+): Promise<AccountSession> {
+  const attributes = await proxy.srpAttributes(email);
+
+  // KEK on the worker (up to 1 GiB Argon2id); login key from it.
+  const kek = await deriveKekInWorker(
+    password,
+    attributes.kekSalt,
+    attributes.opsLimit,
+    attributes.memLimit,
+  );
+  const loginKey = await deriveLoginKey(kek);
+
+  const session = createSrpSession(
+    base64ToBytes(attributes.srpSalt),
+    attributes.srpUserID,
+    loginKey,
+  );
+  const remote = await proxy.createSrpSession({
+    srpUserID: attributes.srpUserID,
+    srpA: bytesToBase64(session.publicA()),
+  });
+  const { m1 } = await session.computeM1(base64ToBytes(remote.srpB));
+  const verified = await proxy.verifySrpSession({
+    sessionID: remote.sessionID,
+    srpUserID: attributes.srpUserID,
+    srpM1: bytesToBase64(m1),
+  });
+
+  if (verified.twoFactorSessionID) {
+    // The KEK is still needed to open the sealed token after the second
+    // factor; the caller passes it back to completeTwoFactor. It has NOT
+    // left this module and is not stored anywhere durable here.
+    throw new TwoFactorRequiredError(verified.twoFactorSessionID);
+  }
+
+  const keyAttributes = verified.keyAttributes;
+  if (!keyAttributes) {
+    throw new Error("login response carried no keyAttributes");
+  }
+  const masterKey = await unwrapMasterKey(keyAttributes, kek);
+  const token = verified.token
+    ? verified.token
+    : verified.encryptedToken
+      ? await openSealedToken(verified.encryptedToken, keyAttributes, masterKey)
+      : undefined;
+  if (!token) {
+    throw new Error("login response carried neither token nor encryptedToken");
+  }
+  return {
+    email,
+    userId: verified.id,
+    token,
+    masterKeyB64: bytesToBase64(masterKey),
+    keyAttributes,
+  };
+}
+
+/**
+ * Second factor: exchange a TOTP code for the sealed token. `kek` is the
+ * one `loginWithPassword` derived (kept in the UI component's memory until
+ * this call); the token comes back crypto_box_seal'd to the account keypair,
+ * whose secret key is a secretbox under the master key.
+ */
+export async function completeTwoFactor(
+  proxy: AccountProxy,
+  input: {
+    code: string;
+    twoFactorSessionId: string;
+    kek: Uint8Array;
+  },
+): Promise<AccountSession> {
+  const verified = await proxy.verifyTwoFactor({
+    code: input.code,
+    sessionID: input.twoFactorSessionId,
+  });
+  const masterKey = await unwrapMasterKey(verified.keyAttributes, input.kek);
+  const token = await openSealedToken(
+    verified.encryptedToken,
+    verified.keyAttributes,
+    masterKey,
+  );
+  return {
+    email: "", // filled by the caller from the login attempt
+    userId: verified.id,
+    token,
+    masterKeyB64: bytesToBase64(masterKey),
+    keyAttributes: verified.keyAttributes,
+  };
+}
+
+// --- The account store (sessionStorage, reactive) -------------------------
+
+const ACCOUNT_STORE_KEY = "ente:account";
+
+type Listener = () => void;
+const listeners = new Set<Listener>();
+// Initialized once at module load; replaced only on emit, so
+// useSyncExternalStore's getSnapshot stays referentially stable.
+let snapshot: AccountSession | null = storedAccount();
+
+function storedAccount(): AccountSession | null {
+  let raw: string | null = null;
+  try {
+    raw = sessionStorage.getItem(ACCOUNT_STORE_KEY);
+  } catch {
+    return null;
+  }
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<AccountSession>;
+    if (
+      typeof parsed.email !== "string" ||
+      typeof parsed.token !== "string" ||
+      typeof parsed.masterKeyB64 !== "string" ||
+      typeof parsed.userId !== "number" ||
+      !parsed.keyAttributes
+    ) {
+      return null;
+    }
+    return parsed as AccountSession;
+  } catch {
+    return null;
+  }
+}
+
+function emitAccountChange(): void {
+  snapshot = storedAccount();
+  for (const listener of [...listeners]) listener();
+}
+
+export function subscribeAccount(listener: Listener): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function accountSnapshot(): AccountSession | null {
+  return snapshot;
+}
+
+/** Persist the signed-in account for this tab (sessionStorage only). */
+export function saveAccountSession(session: AccountSession): void {
+  try {
+    sessionStorage.setItem(ACCOUNT_STORE_KEY, JSON.stringify(session));
+  } catch {
+    // Storage unavailable: the account works for this page load only.
+  }
+  emitAccountChange();
+}
+
+/** Sign out of Ente in this tab. */
+export function clearAccountSession(): void {
+  try {
+    sessionStorage.removeItem(ACCOUNT_STORE_KEY);
+  } catch {
+    // Nothing persisted anyway.
+  }
+  emitAccountChange();
+}

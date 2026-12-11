@@ -46,6 +46,20 @@ MUSEUM_DIFF = "/public-collection/diff"
 MUSEUM_PREVIEW = "/public-collection/files/preview/{file_id}"
 MUSEUM_DOWNLOAD = "/public-collection/files/download/{file_id}"
 
+# Account mode (phase 2a): museum mounts authenticated routes at the root and
+# authorizes them with `X-Auth-Token` — a bearer credential the BROWSER holds
+# and supplies per request; this server forwards it and stores nothing
+# (docs/ente-integration.md § custody model). The SRP/2FA routes carry no
+# token at all: their payloads are handshake math, never a password.
+MUSEUM_SRP_ATTRIBUTES = "/users/srp/attributes"
+MUSEUM_SRP_CREATE_SESSION = "/users/srp/create-session"
+MUSEUM_SRP_VERIFY_SESSION = "/users/srp/verify-session"
+MUSEUM_TWO_FACTOR_VERIFY = "/users/two-factor/verify"
+MUSEUM_COLLECTIONS = "/collections/v2"
+MUSEUM_COLLECTION_DIFF = "/collections/v2/diff"
+MUSEUM_ACCOUNT_PREVIEW = "/files/preview/{file_id}"
+MUSEUM_ACCOUNT_DOWNLOAD = "/files/download/{file_id}"
+
 _clients: LoopClients = {}
 _clients_guard = threading.Lock()
 
@@ -219,3 +233,96 @@ async def fetch_file_bytes(
         await response.aclose()
         raise EnteUpstreamError(status, f"Ente {kind} answered {status}")
     return response
+
+
+# --- Account mode (phase 2a) -----------------------------------------------
+
+
+async def _museum_account_request(
+    base_url: str,
+    token: Optional[str],
+    method: str,
+    path: str,
+    *,
+    params: Optional[Dict[str, Any]] = None,
+    json_body: Optional[Dict[str, Any]] = None,
+    stream: bool = False,
+) -> httpx.Response:
+    """
+    One museum request in account mode. `token` (the browser's X-Auth-Token)
+    is None only for the login handshake routes, whose payloads are pure
+    SRP math — museum itself treats them as unauthenticated.
+    """
+    if not base_url.startswith(("http://", "https://")):
+        raise ValueError("Base URL must start with http:// or https://")
+    headers: Dict[str, str] = {}
+    if token:
+        headers["X-Auth-Token"] = token
+    allowed_url = httpx.URL(base_url)
+    client = _get_client()
+    request = client.build_request(
+        method,
+        f"{base_url}{path}",
+        params=params,
+        json=json_body,
+        headers=headers,
+        extensions={
+            ALLOWED_HOST_EXTENSION: allowed_url.host,
+            ALLOWED_SCHEME_EXTENSION: allowed_url.scheme,
+        },
+    )
+    return await client.send(request, stream=stream)
+
+
+async def account_json(
+    base_url: str,
+    token: Optional[str],
+    method: str,
+    path: str,
+    *,
+    params: Optional[Dict[str, Any]] = None,
+    json_body: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """One account-mode JSON passthrough (login handshake or collection list)."""
+    response = await _museum_account_request(
+        base_url, token, method, path, params=params, json_body=json_body
+    )
+    try:
+        if response.status_code != 200:
+            raise EnteUpstreamError(
+                response.status_code, f"Ente answered {response.status_code}"
+            )
+        return response.json()
+    finally:
+        await response.aclose()
+
+
+def account_file_bytes(
+    base_url: str, token: str, kind: str, file_id: int
+) -> Any:
+    """
+    Coroutine returning a streamed account-mode file payload
+    (preview = thumbnail, download = original). Same contract as
+    fetch_file_bytes: the caller MUST close the response, the bytes are
+    ciphertext, and the browser decrypts with the per-file key it derived
+    from the collection key it unwrapped under its master key.
+    """
+    if kind not in ("preview", "download"):
+        raise ValueError(f"unknown ente file kind: {kind}")
+    if not isinstance(file_id, int) or file_id <= 0:
+        raise ValueError("invalid file id")
+    path = (
+        MUSEUM_ACCOUNT_PREVIEW if kind == "preview" else MUSEUM_ACCOUNT_DOWNLOAD
+    ).format(file_id=file_id)
+
+    async def _stream() -> httpx.Response:
+        response = await _museum_account_request(
+            base_url, token, "GET", path, stream=True
+        )
+        if response.status_code != 200:
+            status = response.status_code
+            await response.aclose()
+            raise EnteUpstreamError(status, f"Ente {kind} answered {status}")
+        return response
+
+    return _stream()

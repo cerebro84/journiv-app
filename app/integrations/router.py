@@ -932,6 +932,292 @@ async def ente_download(
     return await _ente_file_stream("download", file_id, current_user)
 
 
+# --- Ente account mode (phase 2a) -------------------------------------------
+#
+# The browser holds the museum account token it earned at SRP login and sends
+# it per request as X-Auth-Token. These endpoints forward it and store
+# nothing: the token never becomes a journiv-side credential, and the KEK /
+# master key / decrypted bytes never appear anywhere in this code. The SRP
+# and 2FA routes need no token at all — their payloads are handshake math.
+
+async def _ente_base_url() -> str:
+    """The museum API origin for this instance (admin-configurable)."""
+    return settings.ente_base_url
+
+
+def _ente_account_token(
+    x_auth_token: Optional[str],
+) -> str:
+    if not x_auth_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing X-Auth-Token (sign in to the Ente account first)",
+        )
+    return x_auth_token
+
+
+@router.post(
+    "/ente/account/srp-attributes",
+    status_code=status.HTTP_200_OK,
+    responses={
+        400: {"description": "Invalid email or Ente server error"},
+        401: {"description": "Not authenticated"},
+        404: {"description": "No Ente account with that email"},
+        502: {"description": "Ente server error"},
+    },
+)
+async def ente_account_srp_attributes(
+    current_user: Annotated[User, Depends(get_current_user_detached)],
+    body: dict,
+) -> dict:
+    """
+    Fetch the account's SRP attributes for an email. Public upstream route:
+    the payload is salt/params only — no secret crosses either hop.
+    """
+    email = body.get("email") if isinstance(body, dict) else None
+    if not isinstance(email, str) or not email.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="email is required"
+        )
+    try:
+        return await ente.account_json(
+            await _ente_base_url(),
+            None,
+            "GET",
+            ente.MUSEUM_SRP_ATTRIBUTES,
+            params={"email": email.strip()},
+        )
+    except EnteUpstreamError as e:
+        if e.status_code == 404:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="No Ente account exists for that email",
+            ) from None
+        raise _ente_error_response(e) from None
+    except httpx.HTTPError as e:
+        log_error(e, user_id=current_user.id)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Could not reach the Ente server",
+        ) from None
+
+
+@router.post(
+    "/ente/account/create-session",
+    status_code=status.HTTP_200_OK,
+    responses={
+        400: {"description": "Invalid SRP payload"},
+        401: {"description": "Not authenticated"},
+        502: {"description": "Ente server error"},
+    },
+)
+async def ente_account_create_session(
+    current_user: Annotated[User, Depends(get_current_user_detached)],
+    body: dict,
+) -> dict:
+    """Forward the SRP client ephemeral (srpA). Handshake math only."""
+    try:
+        return await ente.account_json(
+            await _ente_base_url(),
+            None,
+            "POST",
+            ente.MUSEUM_SRP_CREATE_SESSION,
+            json_body=body if isinstance(body, dict) else {},
+        )
+    except EnteUpstreamError as e:
+        raise _ente_error_response(e) from None
+
+
+@router.post(
+    "/ente/account/verify-session",
+    status_code=status.HTTP_200_OK,
+    responses={
+        400: {"description": "Invalid SRP payload"},
+        401: {"description": "Not authenticated (journiv or museum SRP failure)"},
+        502: {"description": "Ente server error"},
+    },
+)
+async def ente_account_verify_session(
+    current_user: Annotated[User, Depends(get_current_user_detached)],
+    body: dict,
+) -> dict:
+    """
+    Forward the SRP proof (srpM1). Museum's answer carries the token (or a
+    two-factor challenge) and the account's keyAttributes — all consumed
+    browser-side; this server stores nothing from it.
+    """
+    try:
+        return await ente.account_json(
+            await _ente_base_url(),
+            None,
+            "POST",
+            ente.MUSEUM_SRP_VERIFY_SESSION,
+            json_body=body if isinstance(body, dict) else {},
+        )
+    except EnteUpstreamError as e:
+        raise _ente_error_response(e) from None
+
+
+@router.post(
+    "/ente/account/two-factor-verify",
+    status_code=status.HTTP_200_OK,
+    responses={
+        400: {"description": "Invalid TOTP code"},
+        401: {"description": "Not authenticated"},
+        502: {"description": "Ente server error"},
+    },
+)
+async def ente_account_two_factor_verify(
+    current_user: Annotated[User, Depends(get_current_user_detached)],
+    body: dict,
+) -> dict:
+    """Forward a TOTP code against a pending two-factor session."""
+    try:
+        return await ente.account_json(
+            await _ente_base_url(),
+            None,
+            "POST",
+            ente.MUSEUM_TWO_FACTOR_VERIFY,
+            json_body=body if isinstance(body, dict) else {},
+        )
+    except EnteUpstreamError as e:
+        raise _ente_error_response(e) from None
+
+
+@router.get(
+    "/ente/account/collections",
+    status_code=status.HTTP_200_OK,
+    responses={
+        400: {"description": "Invalid request"},
+        401: {"description": "Not authenticated or museum token rejected"},
+        502: {"description": "Ente server error"},
+    },
+)
+async def ente_account_collections(
+    current_user: Annotated[User, Depends(get_current_user_detached)],
+    x_auth_token: Annotated[Optional[str], Header(alias="X-Auth-Token")] = None,
+    sinceTime: Annotated[int, Query(ge=0)] = 0,
+) -> dict:
+    """
+    One page of the account's owned collections. Rows are encrypted; their
+    keys open only under the master key the browser derived from its KEK.
+    """
+    token = _ente_account_token(x_auth_token)
+    try:
+        return await ente.account_json(
+            await _ente_base_url(),
+            token,
+            "GET",
+            ente.MUSEUM_COLLECTIONS,
+            params={"sinceTime": sinceTime},
+        )
+    except EnteUpstreamError as e:
+        raise _ente_account_error_response(e) from None
+
+
+@router.get(
+    "/ente/account/collection-diff",
+    status_code=status.HTTP_200_OK,
+    responses={
+        400: {"description": "Invalid request"},
+        401: {"description": "Not authenticated or museum token rejected"},
+        502: {"description": "Ente server error"},
+    },
+)
+async def ente_account_collection_diff(
+    current_user: Annotated[User, Depends(get_current_user_detached)],
+    collectionID: Annotated[str, Query()],
+    x_auth_token: Annotated[Optional[str], Header(alias="X-Auth-Token")] = None,
+    sinceTime: Annotated[int, Query(ge=0)] = 0,
+) -> dict:
+    """
+    One page of one owned collection's file diff — the same row shape as the
+    share-link diff, with per-file keys wrapped under that collection's key.
+    """
+    token = _ente_account_token(x_auth_token)
+    try:
+        return await ente.account_json(
+            await _ente_base_url(),
+            token,
+            "GET",
+            ente.MUSEUM_COLLECTION_DIFF,
+            params={"collectionID": collectionID, "sinceTime": sinceTime},
+        )
+    except EnteUpstreamError as e:
+        raise _ente_account_error_response(e) from None
+
+
+def _ente_account_error_response(e: EnteUpstreamError) -> HTTPException:
+    """Like _ente_error_response, but 401 means re-login (no stored token)."""
+    if e.status_code in (401, 403):
+        return HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Ente rejected the account token. Sign in again.",
+        )
+    return _ente_error_response(e)
+
+
+async def _ente_account_file_stream(
+    kind: str, file_id: int, x_auth_token: Optional[str]
+):
+    from fastapi.responses import StreamingResponse
+
+    token = _ente_account_token(x_auth_token)
+    try:
+        response = await ente.account_file_bytes(
+            await _ente_base_url(), token, kind, file_id
+        )
+    except EnteUpstreamError as e:
+        raise _ente_account_error_response(e) from None
+    return StreamingResponse(
+        response.aiter_bytes(),
+        media_type=response.headers.get("content-type", "application/octet-stream"),
+        headers={"Cache-Control": "private, no-store", "X-Provider": "ente"},
+        background=BackgroundTask(_close_httpx_stream, response),
+    )
+
+
+@router.get(
+    "/ente/account/preview/{file_id}",
+    status_code=status.HTTP_200_OK,
+    responses={
+        400: {"description": "Invalid file id"},
+        401: {"description": "Not authenticated or museum token rejected"},
+        404: {"description": "File not found"},
+        502: {"description": "Ente server error"},
+    },
+)
+async def ente_account_preview(
+    current_user: Annotated[User, Depends(get_current_user_detached)],
+    file_id: int,
+    x_auth_token: Annotated[Optional[str], Header(alias="X-Auth-Token")] = None,
+):
+    """Stream an account file's encrypted thumbnail. Ciphertext only."""
+    return await _ente_account_file_stream("preview", file_id, x_auth_token)
+
+
+@router.get(
+    "/ente/account/download/{file_id}",
+    status_code=status.HTTP_200_OK,
+    responses={
+        400: {"description": "Invalid file id"},
+        401: {"description": "Not authenticated or museum token rejected"},
+        404: {"description": "File not found"},
+        502: {"description": "Ente server error"},
+    },
+)
+async def ente_account_download(
+    current_user: Annotated[User, Depends(get_current_user_detached)],
+    file_id: int,
+    x_auth_token: Annotated[Optional[str], Header(alias="X-Auth-Token")] = None,
+):
+    """
+    Stream an account file's encrypted original — the phase-2b surface that
+    removes the thumbnail-only limit. Ciphertext only.
+    """
+    return await _ente_account_file_stream("download", file_id, x_auth_token)
+
+
 # TODO Future: Add admin endpoint to trigger batch sync
 # @router.post("/admin/sync-all")
 # async def admin_sync_all(

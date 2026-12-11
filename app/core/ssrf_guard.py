@@ -38,7 +38,10 @@ _EXTRA_BLOCKED_NETWORKS = (
 # Provider-credential headers that must never follow a redirect to a host
 # other than the one the integration was configured with, or a downgrade
 # from https to plaintext http on that same host.
-_CROSS_HOST_STRIPPED_HEADERS = ("x-api-key", "x-auth-access-token")
+# x-auth-token is phase 2a's account bearer: same treatment as the album
+# token — a redirect that leaves the configured museum host (or downgrades
+# to cleartext) must not carry it to the new destination.
+_CROSS_HOST_STRIPPED_HEADERS = ("x-api-key", "x-auth-access-token", "x-auth-token")
 
 
 class SSRFError(ValueError):

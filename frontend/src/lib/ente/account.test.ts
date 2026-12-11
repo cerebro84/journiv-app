@@ -1,0 +1,404 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { resetSessionForTests, sessionStore } from "../../api/auth/session";
+import {
+  accountSnapshot,
+  clearAccountSession,
+  completeTwoFactor,
+  loginWithPassword,
+  saveAccountSession,
+  type AccountSession,
+} from "./account";
+import { EnteProxyClient } from "./api";
+import { base64ToBytes, bytesToBase64, bytesToBase64UrlSafe } from "./encoding";
+import { loadSodium, sodiumBytes } from "./sodium";
+
+vi.mock("../../api/client/baseUrl", () => ({
+  apiBaseUrl: () => "https://journiv.example",
+}));
+
+/**
+ * Full-stack account-login test: the real EnteProxyClient against a stubbed
+ * fetch, whose fake museum implements the same SRP server role srp.test.ts
+ * uses — but derives the login key from the PASSWORD, exactly as museum
+ * sees it. The Argon2id runs on the main thread through a FakeWorker, since
+ * vitest workers are stubs.
+ */
+
+const N_BYTES = 512;
+const G = 5n;
+const N = BigInt(
+  "0xFFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD129024E08" +
+    "8A67CC74020BBEA63B139B22514A08798E3404DDEF9519B3CD3A431B" +
+    "302B0A6DF25F14374FE1356D6D51C245E485B576625E7EC6F44C42E9" +
+    "A637ED6B0BFF5CB6F406B7EDEE386BFB5A899FA5AE9F24117C4B1FE6" +
+    "49286651ECE45B3DC2007CB8A163BF0598DA48361C55D39A69163FA8" +
+    "FD24CF5F83655D23DCA3AD961C62F356208552BB9ED529077096966D" +
+    "670C354E4ABC9804F1746C08CA18217C32905E462E36CE3BE39E772C" +
+    "180E86039B2783A2EC07A28FB5C55DF06F4C52C9DE2BCBF695581718" +
+    "3995497CEA956AE515D2261898FA051015728E5A8AAAC42DAD33170D" +
+    "04507A33A85521ABDF1CBA64ECFB850458DBEF0A8AEA71575D060C7D" +
+    "B3970F85A6E1E4C7ABF5AE8CDB0933D71E8C94E04A25619DCEE3D226" +
+    "1AD2EE6BF12FFA06D98A0864D87602733EC86A64521F2B18177B200C" +
+    "BBE117577A615D6C770988C0BAD946E208E24FA074E5AB3143DB5BFC" +
+    "E0FD108E4B82D120A93AD2CAFFFFFFFFFFFFFFFF",
+);
+
+function toBig(bytes: Uint8Array): bigint {
+  let out = 0n;
+  for (const b of bytes) out = (out << 8n) | BigInt(b);
+  return out;
+}
+function toBytes(v: bigint, width = N_BYTES): Uint8Array {
+  const out = new Uint8Array(width);
+  let x = v;
+  for (let i = width - 1; i >= 0; i--) {
+    out[i] = Number(x & 0xffn);
+    x >>= 8n;
+  }
+  return out;
+}
+function pad(bytes: Uint8Array): Uint8Array {
+  if (bytes.length >= N_BYTES) return bytes;
+  const out = new Uint8Array(N_BYTES);
+  out.set(bytes, N_BYTES - bytes.length);
+  return out;
+}
+async function sha(...parts: Uint8Array[]): Promise<Uint8Array> {
+  const joined = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let off = 0;
+  for (const p of parts) {
+    joined.set(p, off);
+    off += p.length;
+  }
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", joined));
+}
+function modPow(b: bigint, e: bigint, m: bigint): bigint {
+  let r = 1n;
+  let base = b % m;
+  let exp = e;
+  while (exp > 0n) {
+    if (exp & 1n) r = (r * base) % m;
+    base = (base * base) % m;
+    exp >>= 1n;
+  }
+  return r;
+}
+
+interface RecordedCall {
+  url: string;
+  body: string | undefined;
+  headers: Record<string, string>;
+}
+const calls: RecordedCall[] = [];
+
+const EMAIL = "writer@example.com";
+const PASSWORD = "correct horse battery staple";
+const USER_ID = 4242;
+// A real museum token is opaque bytes; its canonical string form is base64url.
+const TOKEN_BYTES = new Uint8Array(32).map((_, i) => (i * 13 + 7) % 256);
+const TOKEN = bytesToBase64UrlSafe(TOKEN_BYTES);
+
+// Small but valid Argon2id params (museum's real ones are much heavier; the
+// fake museum only needs params sodium accepts).
+const ATTRS = {
+  srpUserID: "1b671a64-40d5-491e-99b0-da01ff1f3341",
+  srpSalt: bytesToBase64(new Uint8Array(16).fill(0x22)),
+  kekSalt: bytesToBase64(new Uint8Array(16).fill(0x77)),
+  opsLimit: 1,
+  memLimit: 8192,
+};
+
+/** The fake museum's view: KEK/login key derived from the password. */
+async function museumKeys() {
+  const sodium = await loadSodium();
+  const kek = sodium.crypto_pwhash(
+    32,
+    PASSWORD,
+    base64ToBytes(ATTRS.kekSalt),
+    ATTRS.opsLimit,
+    ATTRS.memLimit,
+    sodium.crypto_pwhash_ALG_ARGON2ID13,
+  );
+  const loginKey = sodium
+    .crypto_kdf_derive_from_key(32, 1, "loginctx", kek)
+    .slice(0, 16);
+  return { sodium, kek, loginKey };
+}
+
+async function fakeMuseum(body: unknown): Promise<Response> {
+  const { sodium, kek, loginKey } = await museumKeys();
+  const x = toBig(
+    await sha(
+      base64ToBytes(ATTRS.srpSalt),
+      await sha(new TextEncoder().encode(`${ATTRS.srpUserID}:`), loginKey),
+    ),
+  );
+  const v = modPow(G, x, N);
+  const k = toBig(await sha(pad(toBytes(N)), pad(toBytes(G))));
+  const bPrivate = new Uint8Array(32).fill(0x33);
+  const b = toBig(bPrivate);
+  const B = pad(toBytes((k * v + modPow(G, b, N)) % N));
+
+  const masterKey = new Uint8Array(32).map((_, i) => (i * 11 + 3) % 256);
+  const keypair = sodium.crypto_box_keypair();
+  const nonce24 = new Uint8Array(24).fill(9);
+  const keyAttributes = {
+    kekSalt: ATTRS.kekSalt,
+    encryptedKey: bytesToBase64(
+      sodium.crypto_secretbox_easy(masterKey, nonce24, kek),
+    ),
+    keyDecryptionNonce: bytesToBase64(nonce24),
+    publicKey: bytesToBase64(keypair.publicKey),
+    encryptedSecretKey: bytesToBase64(
+      sodium.crypto_secretbox_easy(
+        keypair.privateKey,
+        new Uint8Array(24).fill(5),
+        masterKey,
+      ),
+    ),
+    secretKeyDecryptionNonce: bytesToBase64(new Uint8Array(24).fill(5)),
+    memLimit: ATTRS.memLimit,
+    opsLimit: ATTRS.opsLimit,
+  };
+
+  const record = (body ?? {}) as Record<string, unknown>;
+
+  if (record.srpM1 !== undefined) {
+    // verify-session: museum remembers A from create-session (stored on the
+    // session row); the fake keeps the last one.
+    if (!lastClientA) {
+      return new Response("no session", { status: 400 });
+    }
+    const aPadded = pad(lastClientA);
+    const A = toBig(aPadded);
+    const u = toBig(await sha(aPadded, B));
+    const s = pad(toBytes(modPow(A * modPow(v, u, N), b, N)));
+    const expectedM1 = await sha(aPadded, B, s);
+    if (record.srpM1 !== bytesToBase64(expectedM1)) {
+      return new Response("unauthorized", { status: 401 });
+    }
+    if (TWO_FACTOR) {
+      return new Response(
+        JSON.stringify({ id: USER_ID, twoFactorSessionID: "tf-1" }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    return new Response(
+      JSON.stringify({ id: USER_ID, token: TOKEN, keyAttributes }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    );
+  }
+  // create-session: remember A (museum stores it on the session row) and
+  // reply with the server ephemeral.
+  lastClientA = base64ToBytes(String(record.srpA ?? ""));
+  return new Response(
+    JSON.stringify({ sessionID: "sess-1", srpB: bytesToBase64(B) }),
+    { status: 200, headers: { "Content-Type": "application/json" } },
+  );
+}
+
+/** The client A of the most recent create-session, as museum's row holds it. */
+let lastClientA: Uint8Array | null = null;
+
+let TWO_FACTOR = false;
+
+function stubFetch() {
+  return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const raw = input instanceof Request ? input.url : String(input);
+    const url = new URL(raw, "https://journiv.example");
+    const body =
+      init?.body?.toString() ??
+      (input instanceof Request ? await input.clone().text() : undefined);
+    calls.push({
+      url: url.href,
+      body,
+      headers: Object.fromEntries(
+        new Headers(
+          input instanceof Request ? input.headers : init?.headers,
+        ).entries(),
+      ),
+    });
+    if (url.pathname.endsWith("/account/srp-attributes")) {
+      return new Response(JSON.stringify({ attributes: ATTRS }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    if (
+      url.pathname.endsWith("/account/create-session") ||
+      url.pathname.endsWith("/account/verify-session")
+    ) {
+      return fakeMuseum(JSON.parse(body ?? "{}"));
+    }
+    if (url.pathname.endsWith("/account/two-factor-verify")) {
+      const { sodium, kek } = await museumKeys();
+      const masterKey = new Uint8Array(32).map((_, i) => (i * 11 + 3) % 256);
+      const keypair = sodium.crypto_box_keypair();
+      const nonce24 = new Uint8Array(24).fill(9);
+      const keyAttributes = {
+        kekSalt: ATTRS.kekSalt,
+        encryptedKey: bytesToBase64(
+          sodium.crypto_secretbox_easy(masterKey, nonce24, kek),
+        ),
+        keyDecryptionNonce: bytesToBase64(nonce24),
+        publicKey: bytesToBase64(keypair.publicKey),
+        encryptedSecretKey: bytesToBase64(
+          sodium.crypto_secretbox_easy(
+            keypair.privateKey,
+            new Uint8Array(24).fill(5),
+            masterKey,
+          ),
+        ),
+        secretKeyDecryptionNonce: bytesToBase64(new Uint8Array(24).fill(5)),
+        memLimit: ATTRS.memLimit,
+        opsLimit: ATTRS.opsLimit,
+      };
+      return new Response(
+        JSON.stringify({
+          id: USER_ID,
+          keyAttributes,
+          encryptedToken: bytesToBase64(
+            sodium.crypto_box_seal(
+              await sodiumBytes(TOKEN_BYTES),
+              keypair.publicKey,
+            ),
+          ),
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    return new Response("not found", { status: 404 });
+  });
+}
+
+/** pwhash runs through a Worker; the stub computes it on the main thread. */
+class FakeWorker {
+  private listeners = new Map<string, Set<(e: unknown) => void>>();
+  addEventListener(type: string, fn: (e: unknown) => void) {
+    const set = this.listeners.get(type) ?? new Set();
+    set.add(fn);
+    this.listeners.set(type, set);
+  }
+  removeEventListener(type: string, fn: (e: unknown) => void) {
+    this.listeners.get(type)?.delete(fn);
+  }
+  async postMessage(data: Record<string, unknown>) {
+    // Mirrors the real worker: an op that throws must still reply, or the
+    // caller's promise never settles.
+    try {
+      if (data.kind === "pwhash") {
+        const sodium = await loadSodium();
+        const kek = sodium.crypto_pwhash(
+          32,
+          String(data.password),
+          base64ToBytes(String(data.saltB64)),
+          Number(data.opsLimit),
+          Number(data.memLimit),
+          sodium.crypto_pwhash_ALG_ARGON2ID13,
+        );
+        for (const l of this.listeners.get("message") ?? []) {
+          l({ data: { id: data.id, ok: true, bytes: kek } });
+        }
+        return;
+      }
+      for (const l of this.listeners.get("message") ?? []) {
+        l({ data: { id: data.id, ok: false, message: "no such op" } });
+      }
+    } catch (error) {
+      for (const l of this.listeners.get("message") ?? []) {
+        l({ data: { id: data.id, ok: false, message: String(error) } });
+      }
+    }
+  }
+  terminate() {}
+}
+
+beforeEach(() => {
+  lastClientA = null;
+  calls.length = 0;
+  TWO_FACTOR = false;
+  sessionStorage.clear();
+  resetSessionForTests();
+  sessionStore.adopt({ accessToken: "journiv-jwt-1", userId: "user-1" });
+  vi.stubGlobal("fetch", stubFetch());
+  vi.stubGlobal("Worker", FakeWorker);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  resetSessionForTests();
+});
+
+describe("account login chain", () => {
+  it("logs in end to end: password → KEK → SRP → token + master key", async () => {
+    const session = await loginWithPassword(
+      new EnteProxyClient(),
+      EMAIL,
+      PASSWORD,
+    );
+    expect(session.token).toBe(TOKEN);
+    expect(session.userId).toBe(USER_ID);
+
+    // The master key must be the one the fixture wrapped under the KEK.
+    const { sodium, kek } = await museumKeys();
+    const masterKey = sodium.crypto_secretbox_open_easy(
+      base64ToBytes(session.keyAttributes.encryptedKey),
+      base64ToBytes(session.keyAttributes.keyDecryptionNonce),
+      kek,
+    );
+    expect(session.masterKeyB64).toBe(bytesToBase64(masterKey));
+  });
+
+  it("never sends the password, KEK or master key over the wire", async () => {
+    const { kek } = await museumKeys();
+    await loginWithPassword(new EnteProxyClient(), EMAIL, PASSWORD);
+    const masterKey = new Uint8Array(32).map((_, i) => (i * 11 + 3) % 256);
+    const forbidden = [PASSWORD, bytesToBase64(kek), bytesToBase64(masterKey)];
+    for (const call of calls) {
+      for (const secret of forbidden) {
+        expect(`${call.url} ${call.body ?? ""}`).not.toContain(secret);
+      }
+    }
+  });
+
+  it("completes a two-factor login: sealed token opened with the account keypair", async () => {
+    TWO_FACTOR = true;
+    const proxy = new EnteProxyClient();
+    const { kek } = await museumKeys();
+    await expect(loginWithPassword(proxy, EMAIL, PASSWORD)).rejects.toThrow(
+      /two-factor/,
+    );
+    const session = await completeTwoFactor(proxy, {
+      code: "123456",
+      twoFactorSessionId: "tf-1",
+      kek,
+    });
+    expect(session.token).toBe(TOKEN);
+    const masterKey = new Uint8Array(32).map((_, i) => (i * 11 + 3) % 256);
+    expect(session.masterKeyB64).toBe(bytesToBase64(masterKey));
+  });
+
+  it("the account store round-trips in sessionStorage only", () => {
+    const session: AccountSession = {
+      email: EMAIL,
+      userId: USER_ID,
+      token: TOKEN,
+      masterKeyB64: "aaaa",
+      keyAttributes: {
+        kekSalt: "s",
+        encryptedKey: "e",
+        keyDecryptionNonce: "n",
+        publicKey: "p",
+        encryptedSecretKey: "esk",
+        secretKeyDecryptionNonce: "skn",
+        memLimit: 8192,
+        opsLimit: 1,
+      },
+    };
+    expect(accountSnapshot()).toBeNull();
+    saveAccountSession(session);
+    expect(accountSnapshot()?.token).toBe(TOKEN);
+    clearAccountSession();
+    expect(accountSnapshot()).toBeNull();
+  });
+});
