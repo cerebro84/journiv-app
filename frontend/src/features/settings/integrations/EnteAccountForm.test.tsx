@@ -74,10 +74,14 @@ afterEach(() => {
 
 describe("Ente account form", () => {
   it("persists the remember box's final tick when a sign-in completes", async () => {
-    // A login held open by the test, so the box can be toggled while it is in
-    // flight and the record is written by the completion, not by the render
-    // that started the request. Both logins run in one test so the second
-    // cannot collide with the first's attempt to remember the same account.
+    // HONEST LIMIT: this holds a login open and toggles the box, but the
+    // login then fails, so `finishLogin` never runs. It pins the negative
+    // half (an unticked box writes nothing) and cannot distinguish the fixed
+    // ref read from the old captured-closure read. The positive half needs a
+    // successful SRP + Argon2id login inside a suite that already owns the
+    // account store, and a second login for the same account would collide
+    // with the first's remember record. Until that harness exists, the
+    // completion path is covered by inspection of `finishLogin`, not here.
     let release: () => void = () => {};
     const parked = new Promise<void>((resolve) => {
       release = resolve;

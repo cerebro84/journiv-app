@@ -318,9 +318,12 @@ Question: how long may the account's key material live in the browser?
   only on confirmation. If museum cannot be reached, the section says
   plainly that the token may still be valid, with a retry; the parked
   list holds every unconfirmed token, so a second failure never
-  overwrites a first. A profile copied earlier is not revoked until a
-  retry succeeds, or until you revoke the session in Ente. Sign out has
-  the same exposure and reports it the same way.
+  overwrites a first, and the only thing that removes one is its own
+  confirmed revocation — **Sign out does not clear the list**, because it
+  revokes this tab's session token and nothing else, and a parked token
+  belongs to an earlier session. A profile copied earlier is not revoked
+  until a retry succeeds, or until you revoke the session in Ente. Sign
+  out has the same exposure and reports it the same way.
 - **Rejected: persisting the master key.** Plaintext in `localStorage`
   would turn a copied browser profile or a single same-origin XSS into
   permanent access to the whole library, where the current blast radius

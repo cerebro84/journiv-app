@@ -737,11 +737,59 @@ describe("remembered device (phase 2c)", () => {
     expect(pendingRevocationsSnapshot()).toStrictEqual([TOKEN]);
   });
 
-  it("Sign out drops the parked list with the session", () => {
-    markRevocationPending(TOKEN);
+  it("Sign out keeps a parked token it did not revoke", () => {
+    // Sign out revokes this tab's session token and nothing else: a parked
+    // token belongs to an earlier session nobody has confirmed revoked, and
+    // dropping the list here would lose the only handle on it.
+    markRevocationPending("earlier-session-token");
     clearAccountSession();
-    expect(pendingRevocationsSnapshot()).toStrictEqual([]);
-    expect(sessionStorage.getItem("ente:revocationPending")).toBeNull();
+    expect(pendingRevocationsSnapshot()).toStrictEqual([
+      "earlier-session-token",
+    ]);
+    expect(sessionStorage.getItem("ente:revocationPending")).toBe(
+      JSON.stringify(["earlier-session-token"]),
+    );
+  });
+
+  it("a failed retry with storage refusing writes still keeps the token", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    markRevocationPending(TOKEN);
+    const offline = {
+      accountLogout: vi.fn(async () => {
+        throw new Error("offline");
+      }),
+    };
+    await expect(retryPendingRevocations(offline)).resolves.toStrictEqual([
+      TOKEN,
+    ]);
+    // The retry used to end with a storage re-read and lose the token.
+    expect(pendingRevocationsSnapshot()).toStrictEqual([TOKEN]);
+  });
+
+  it("a second memory-only park does not overwrite the first", () => {
+    vi.restoreAllMocks();
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("quota");
+    });
+    markRevocationPending("token-a");
+    markRevocationPending("token-b");
+    expect(pendingRevocationsSnapshot()).toStrictEqual(["token-a", "token-b"]);
+  });
+
+  it("a retry that parks a token mid-flight reports it, not a stale list", async () => {
+    markRevocationPending("token-a");
+    const client = {
+      accountLogout: vi.fn(async (token: string) => {
+        if (token === "token-a") markRevocationPending("token-b");
+        throw new Error("offline");
+      }),
+    };
+    await expect(retryPendingRevocations(client)).resolves.toStrictEqual([
+      "token-a",
+      "token-b",
+    ]);
   });
 
   it("unlocks a remembered device with the password — no network, same key", async () => {
