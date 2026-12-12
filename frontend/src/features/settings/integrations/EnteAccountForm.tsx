@@ -6,6 +6,7 @@ import {
   completeTwoFactor,
   forgetDevice,
   loginWithPassword,
+  isRevocationDurable,
   markRevocationPending,
   rememberDevice,
   rememberedDeviceSnapshot,
@@ -219,21 +220,29 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
     // disposable: revoke it before dropping the last copy. Signed in, the
     // live session's token is still in use — leave it to Sign out.
     const disposableToken = locked ? (remembered?.token ?? null) : null;
-    if (disposableToken) {
-      // PARK FIRST, then delete. Waiting for the answer before parking loses
-      // the token if the tab dies mid-request, which is exactly when the
-      // museum-side session outlives the record. Parking first makes every
-      // interruption recoverable: the token is dropped only on confirmation.
-      markRevocationPending(disposableToken);
+    if (!disposableToken) {
+      forgetDevice();
+      setPassword("");
+      return;
     }
-    forgetDevice();
+    // Park before deleting, and keep the record when the park did not reach
+    // storage: that record IS the only handle a reload would still have. The
+    // token is dropped from the record only once it is durably parked, or
+    // once its revocation is confirmed.
+    markRevocationPending(disposableToken);
+    const durable = isRevocationDurable(disposableToken);
     setPassword("");
-    if (!disposableToken) return;
     setPending(true);
     try {
       if (await revokeAccountToken(getClient(), disposableToken)) {
         clearPendingRevocation(disposableToken);
+        forgetDevice();
+        return;
       }
+      // Unconfirmed. Durable park: the record's job is done, drop it — the
+      // warning row now carries the retry. Memory-only park: keep the record,
+      // or a reload would leave no copy of a session still open at museum.
+      if (durable) forgetDevice();
     } finally {
       setPending(false);
     }
@@ -264,7 +273,17 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
   };
 
   const signOut = async () => {
-    if (revoking.current) return;
+    // Never gate the LOCAL exit: a user who wants out must get out even while
+    // another revocation is in flight. Only the network call is skipped when
+    // one is already running (it would be a duplicate, and the token it is
+    // revoking may be this very session's).
+    if (revoking.current) {
+      clearAccountSession();
+      setNotice(
+        "Signed out on this device. A revocation was already in flight, so this session's token may still be valid — revoke it in Ente if the device was lost.",
+      );
+      return;
+    }
     revoking.current = true;
     // Not gated on `pending`: an unlock can be several seconds of Argon2id,
     // and a user who wants out must not be told to wait for it.

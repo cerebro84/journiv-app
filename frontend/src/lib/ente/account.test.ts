@@ -7,6 +7,7 @@ import {
   forgetDevice,
   loginWithPassword,
   clearPendingRevocation,
+  isRevocationDurable,
   markRevocationPending,
   pendingRevocationsSnapshot,
   rememberDevice,
@@ -702,16 +703,22 @@ describe("remembered device (phase 2c)", () => {
   });
 
   it("keeps the pending token and the warning when storage refuses to write", () => {
+    // try/finally: a throwing setItem left in place silently turns every
+    // later `rememberDevice` into a no-op and makes unrelated tests pass or
+    // fail for the wrong reason.
     const setItem = vi
       .spyOn(Storage.prototype, "setItem")
       .mockImplementation(() => {
         throw new Error("quota");
       });
-    markRevocationPending(TOKEN);
-    expect(sessionStorage.getItem("ente:revocationPending")).toBeNull();
-    // In memory, so the warning row and the retry still have something to use.
-    expect(pendingRevocationsSnapshot()).toStrictEqual([TOKEN]);
-    setItem.mockRestore();
+    try {
+      markRevocationPending(TOKEN);
+      expect(sessionStorage.getItem("ente:revocationPending")).toBeNull();
+      // In memory, so the warning row and the retry still have something.
+      expect(pendingRevocationsSnapshot()).toStrictEqual([TOKEN]);
+    } finally {
+      setItem.mockRestore();
+    }
   });
 
   it("the pending-revocation store survives a Forget, unlike the record", () => {
@@ -752,30 +759,110 @@ describe("remembered device (phase 2c)", () => {
   });
 
   it("a failed retry with storage refusing writes still keeps the token", async () => {
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new Error("quota");
-    });
-    markRevocationPending(TOKEN);
-    const offline = {
-      accountLogout: vi.fn(async () => {
-        throw new Error("offline");
-      }),
-    };
-    await expect(retryPendingRevocations(offline)).resolves.toStrictEqual([
-      TOKEN,
-    ]);
-    // The retry used to end with a storage re-read and lose the token.
-    expect(pendingRevocationsSnapshot()).toStrictEqual([TOKEN]);
+    const setItem = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new Error("quota");
+      });
+    try {
+      markRevocationPending(TOKEN);
+      const offline = {
+        accountLogout: vi.fn(async () => {
+          throw new Error("offline");
+        }),
+      };
+      await expect(retryPendingRevocations(offline)).resolves.toStrictEqual([
+        TOKEN,
+      ]);
+      // The retry used to end with a storage re-read and lose the token.
+      expect(pendingRevocationsSnapshot()).toStrictEqual([TOKEN]);
+    } finally {
+      setItem.mockRestore();
+    }
   });
 
   it("a second memory-only park does not overwrite the first", () => {
+    const setItem = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new Error("quota");
+      });
+    try {
+      markRevocationPending("token-a");
+      markRevocationPending("token-b");
+      expect(pendingRevocationsSnapshot()).toStrictEqual([
+        "token-a",
+        "token-b",
+      ]);
+    } finally {
+      setItem.mockRestore();
+    }
+  });
+
+  it("reports a memory-only park as not durable, and a written one as durable", () => {
+    // A previous test in this file leaves setItem throwing; this one needs a
+    // working store for its first half.
+    vi.restoreAllMocks();
+    sessionStorage.clear();
+    resetAccountStoresForTests();
+    markRevocationPending(TOKEN);
+    expect(isRevocationDurable(TOKEN)).toBe(true);
+
     vi.restoreAllMocks();
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("quota");
     });
+    markRevocationPending("memory-only");
+    // This is what decides whether the remembered record may be dropped: a
+    // memory-only token would not survive a reload.
+    expect(isRevocationDurable("memory-only")).toBe(false);
+    vi.restoreAllMocks();
+    sessionStorage.clear();
+    resetAccountStoresForTests();
+  });
+
+  it("a confirmed clear that cannot be written does not resurrect the token", async () => {
     markRevocationPending("token-a");
     markRevocationPending("token-b");
-    expect(pendingRevocationsSnapshot()).toStrictEqual(["token-a", "token-b"]);
+    // Storage now refuses writes, leaving the stored list as [a, b].
+    const setItem = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new Error("quota");
+      });
+    try {
+      clearPendingRevocation("token-a");
+      // Without a tombstone, storage ∪ memory would report "a" as pending
+      // again and offer to revoke a token museum already retired.
+      expect(pendingRevocationsSnapshot()).toStrictEqual(["token-b"]);
+    } finally {
+      setItem.mockRestore();
+    }
+  });
+
+  it("clearAccountSession leaves a parked token, and forgetDevice alone clears only the record", () => {
+    rememberDevice({
+      email: EMAIL,
+      userId: USER_ID,
+      token: TOKEN,
+      masterKeyB64: "",
+      keyAttributes: {
+        kekSalt: "s",
+        encryptedKey: "e",
+        keyDecryptionNonce: "n",
+        publicKey: "p",
+        encryptedSecretKey: "esk",
+        secretKeyDecryptionNonce: "skn",
+        memLimit: 8192,
+        opsLimit: 1,
+      },
+    });
+    markRevocationPending("earlier-session-token");
+    clearAccountSession();
+    expect(rememberedDeviceSnapshot()).toBeNull();
+    expect(pendingRevocationsSnapshot()).toStrictEqual([
+      "earlier-session-token",
+    ]);
   });
 
   it("a retry that parks a token mid-flight reports it, not a stale list", async () => {

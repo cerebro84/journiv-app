@@ -293,7 +293,7 @@ describe("Ente account form", () => {
     expect(screen.queryByText("Signed in")).toBeNull();
   });
 
-  it("an unlock still running when the screen closes commits nothing", async () => {
+  it("an unlock torn down by navigation commits nothing", async () => {
     let finish: (session: AccountSession) => void = () => {};
     vi.mocked(unlockRememberedDevice).mockImplementationOnce(
       () =>
@@ -317,6 +317,83 @@ describe("Ente account form", () => {
       finish(SESSION);
     });
     expect(accountSnapshot()).toBeNull();
+  });
+
+  it("keeps the remembered record when the token could not be parked durably", async () => {
+    // Storage refuses the park, so a reload would lose the token unless the
+    // record stays. The revocation is offline, so nothing is confirmed.
+    // Restored in `finally`: a throwing setItem left in place makes every
+    // later test's `rememberDevice` a silent no-op.
+    const setItem = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new Error("quota");
+      });
+    try {
+      vi.spyOn(EnteProxyClient.prototype, "accountLogout").mockRejectedValue(
+        new Error("offline"),
+      );
+      rememberDevice(SESSION);
+      render(<EnteAccountForm museumUrl="https://ente.example" />);
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Forget this device" }),
+      );
+      await waitFor(() =>
+        expect(pendingRevocationsSnapshot()).toStrictEqual([SESSION.token]),
+      );
+      // The record is the only durable handle left: it must still be there.
+      expect(rememberedDeviceSnapshot()?.token).toBe(SESSION.token);
+      expect(localStorage.getItem("ente:device")).not.toBeNull();
+    } finally {
+      setItem.mockRestore();
+    }
+  });
+
+  it("drops the record once the park is durable, even if revocation is unconfirmed", async () => {
+    vi.spyOn(EnteProxyClient.prototype, "accountLogout").mockRejectedValue(
+      new Error("offline"),
+    );
+    rememberDevice(SESSION);
+    render(<EnteAccountForm museumUrl="https://ente.example" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Forget this device" }));
+    await waitFor(() => expect(rememberedDeviceSnapshot()).toBeNull());
+    expect(pendingRevocationsSnapshot()).toStrictEqual([SESSION.token]);
+    expect(screen.getByText(/may still be valid/)).toBeTruthy();
+  });
+
+  it("a failed Forget leaves a retry that can be run twice without diverging", async () => {
+    // Reached from the LOCKED state, which is the only state where Forget
+    // parks a token: the locked footer has no Sign out, so the in-flight
+    // Sign-out path cannot be entered from here at all. What this pins is the
+    // consequence that matters — an offline Forget keeps the warning and a
+    // second attempt neither duplicates nor loses the parked token.
+    let calls = 0;
+    const logout = vi
+      .spyOn(EnteProxyClient.prototype, "accountLogout")
+      .mockImplementation(async () => {
+        calls++;
+        throw new Error("offline");
+      });
+    rememberDevice(SESSION);
+    render(<EnteAccountForm museumUrl="https://ente.example" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Forget this device" }));
+    await waitFor(() =>
+      expect(pendingRevocationsSnapshot()).toStrictEqual([SESSION.token]),
+    );
+    expect(screen.getByText(/may still be valid/)).toBeTruthy();
+    expect(rememberedDeviceSnapshot()).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry revocation" }));
+    await waitFor(() =>
+      expect(screen.getByText(/could not be confirmed revoked/)).toBeTruthy(),
+    );
+    // Still exactly one parked token, after two failed attempts.
+    expect(pendingRevocationsSnapshot()).toStrictEqual([SESSION.token]);
+    expect(logout.mock.calls.length).toBeGreaterThan(1);
+    expect(calls).toBe(logout.mock.calls.length);
   });
 
   it("forget while signed in keeps the tab session", async () => {

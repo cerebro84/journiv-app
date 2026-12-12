@@ -449,11 +449,13 @@ export class WrongPasswordError extends Error {
  * Tokens whose revocation has not been confirmed, oldest first.
  *
  * A parked token is a credential the browser has no other copy of: "Forget
- * this device" deletes the record before it can know the answer, and a tab
+ * this device" removes the record once the park is written, and a tab
  * killed mid-request would otherwise lose the only handle on a session that
  * is still open at museum. So the token is parked BEFORE the request is made
  * and removed only once museum confirms, which makes a crash, a failed call
- * and a silent overwrite all recoverable.
+ * and a silent overwrite all recoverable. When the park itself cannot be
+ * written, the caller keeps the remembered record instead — that record is
+ * then the only handle.
  *
  * It is a LIST because two failures must not collapse into one: a second
  * unrevoked token would be lost by a single-value store. Clear is
@@ -461,22 +463,35 @@ export class WrongPasswordError extends Error {
  * revoked.
  *
  * Tab lifetime (`sessionStorage`): it dies with the tab like the session it
- * belonged to, and "Sign out" clears it, since every Ente session this tab
- * opened is revoked there.
+ * belonged to. "Sign out" deliberately does NOT clear it — it revokes only
+ * this tab's session token, while a parked token belongs to an earlier
+ * session nobody confirmed revoked, so clearing here used to delete the one
+ * handle on a session still open at museum.
  */
 const REVOCATION_STORE_KEY = "ente:revocationPending";
+const REVOCATION_CLEARED_KEY = "ente:revocationCleared";
 /**
- * Tokens parked this page load that storage refused to take (private mode,
- * quota). Layered ON TOP of storage rather than replacing it: every write
- * persists both, every read unions them. A failed `setItem` therefore costs
- * the token its tab lifetime, not its place in the warning.
+ * Tokens parked this page load that the OTHER store may have refused. Layered
+ * ON TOP of `sessionStorage` rather than replacing it: every write persists
+ * both and every read unions them. A failed write therefore costs a token its
+ * lifetime, never its place in the warning.
  */
 let revocationMemory: string[] = [];
+/**
+ * Tokens whose revocation was CONFIRMED but whose removal could not be
+ * written to storage. Without these, `storage ∪ memory` would resurrect a
+ * confirmed token from the stale stored list and offer to revoke it again.
+ * Tombstones are memory-only by construction: they only exist because the
+ * write failed.
+ */
+let revocationCleared: string[] = [];
+/** Tokens parked in THIS PAGE LOAD whose write to storage did not land. */
+let revocationUnsaved: string[] = [];
 const revocationListeners = new Set<Listener>();
 
-function readStoredRevocations(): string[] {
+function readStoredRevocations(key: string): string[] {
   try {
-    const raw = sessionStorage.getItem(REVOCATION_STORE_KEY);
+    const raw = sessionStorage.getItem(key);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     return Array.isArray(parsed)
@@ -490,41 +505,59 @@ function readStoredRevocations(): string[] {
   }
 }
 
-/** Storage ∪ memory, storage order first. The one true snapshot. */
+/** storage ∪ memory − tombstones. The one true snapshot. */
 function readPendingRevocations(): string[] {
-  return [...new Set([...readStoredRevocations(), ...revocationMemory])];
+  const union = [
+    ...new Set([
+      ...readStoredRevocations(REVOCATION_STORE_KEY),
+      ...readStoredRevocations(REVOCATION_CLEARED_KEY),
+      ...revocationMemory,
+    ]),
+  ];
+  return union.filter((token) => !revocationCleared.includes(token));
 }
 
-function writePendingRevocations(tokens: string[]): void {
-  // Memory mirrors the latest write regardless of what storage accepted.
+/** Returns whether the write reached storage. */
+function writePendingRevocations(tokens: string[]): boolean {
+  // Memory mirrors the latest write whatever storage did with it.
   revocationMemory = tokens;
+  revocationUnsaved = revocationUnsaved.filter((token) =>
+    tokens.includes(token),
+  );
   try {
     if (tokens.length === 0) sessionStorage.removeItem(REVOCATION_STORE_KEY);
     else sessionStorage.setItem(REVOCATION_STORE_KEY, JSON.stringify(tokens));
+    sessionStorage.removeItem(REVOCATION_CLEARED_KEY);
+    revocationUnsaved = [];
+    return true;
   } catch {
-    // Storage refused: memory keeps the token for this page load, and only
-    // for this page load. Do not re-read storage here — that is how the
-    // previous version lost it.
+    // Storage refused. Do not mis-report a token that is still only in memory:
+    // ask whether this write's tokens actually reached storage.
+    const stored = readStoredRevocations(REVOCATION_STORE_KEY);
+    revocationUnsaved = tokens.filter((token) => !stored.includes(token));
+    return false;
   }
-}
-
-function emitRevocationChange(): void {
-  for (const listener of [...revocationListeners]) listener();
 }
 
 let pendingSnapshotCache: string[] | null = null;
 
-/**
- * The unrevoked tokens this tab is holding, oldest first. Cached between
- * writes so `useSyncExternalStore` gets a referentially stable snapshot.
- */
+function emitRevocationChange(): void {
+  pendingSnapshotCache = readPendingRevocations();
+  for (const listener of [...revocationListeners]) listener();
+}
+
+/** The unrevoked tokens this tab is holding, oldest first. */
 export function pendingRevocationsSnapshot(): string[] {
   return (pendingSnapshotCache ??= readPendingRevocations());
 }
 
-function refreshPendingSnapshot(): string[] {
-  pendingSnapshotCache = readPendingRevocations();
-  return pendingSnapshotCache;
+/**
+ * Whether a parked token is durable — i.e. would survive a reload. False only
+ * while its write is memory-only, which is the one case where dropping the
+ * remembered record would leave no handle at all.
+ */
+export function isRevocationDurable(token: string): boolean {
+  return !revocationUnsaved.includes(token);
 }
 
 export function subscribeRevocationPending(listener: Listener): () => void {
@@ -534,47 +567,42 @@ export function subscribeRevocationPending(listener: Listener): () => void {
   };
 }
 
-/**
- * Park a token whose revocation is about to be attempted. It stays parked
- * until `clearPendingRevocation` is called with a confirmed revocation —
- * nothing else removes it.
- */
+/** Park a token whose revocation is about to be attempted. */
 export function markRevocationPending(token: string): string[] {
   const next = readPendingRevocations();
   if (!next.includes(token)) next.push(token);
   writePendingRevocations(next);
-  refreshPendingSnapshot();
   emitRevocationChange();
   return next;
 }
 
 /**
  * Remove a token whose revocation museum confirmed. Compare-and-remove: only
- * that token goes, and every other parked token stays parked.
+ * that token goes, and every other parked token stays parked. If the write
+ * fails, the removal is remembered as a tombstone so the union read cannot
+ * resurrect it.
  */
 export function clearPendingRevocation(token: string): void {
   const next = readPendingRevocations().filter((entry) => entry !== token);
-  writePendingRevocations(next);
-  refreshPendingSnapshot();
+  const ok = writePendingRevocations(next);
+  if (!ok) {
+    if (!revocationCleared.includes(token)) revocationCleared.push(token);
+  }
   emitRevocationChange();
 }
 
 /**
  * Retry every parked token. Each is retired only after its own call
- * succeeded; the rest stay parked and are reported back. Returns the tokens
- * museum has not yet confirmed.
+ * succeeded; the rest stay parked and are reported back.
  */
 export async function retryPendingRevocations(client: {
   accountLogout(museumToken: string): Promise<void>;
 }): Promise<string[]> {
   const tokens = readPendingRevocations();
-  const failed: string[] = [];
   for (const token of tokens) {
     if (await revokeAccountToken(client, token)) clearPendingRevocation(token);
-    else failed.push(token);
   }
-  // Re-read rather than reuse `tokens`: a park that landed while the retries
-  // were in flight must be in the answer, not silently dropped.
+  // Re-read: a park that landed mid-flight belongs in the answer too.
   return readPendingRevocations();
 }
 
@@ -803,6 +831,8 @@ export function resetAccountStoresForTests(): void {
   memoryOnlySession = null;
   rememberedSnapshot = storedRememberedDevice();
   revocationMemory = [];
+  revocationCleared = [];
+  revocationUnsaved = [];
   pendingSnapshotCache = null;
 }
 
