@@ -414,12 +414,13 @@ export function clearAccountSession(): void {
 // --- The remembered device (phase 2c) --------------------------------------
 //
 // What persists across tabs and browser restarts: the museum bearer token and
-// the account's keyAttributes. Every keyAttributes field is ciphertext — the
-// master key sealed under the KEK, the account secret key sealed under the
-// master key — so the record is useless without the password. What never
-// reaches durable storage: the password, the KEK, the login key and the
-// master key. (The live session is sessionStorage, as in 2a — tab lifetime,
-// including a browser's own session restore.)
+// the account's keyAttributes. No plaintext key is in there — `encryptedKey`
+// and `encryptedSecretKey` are the master key sealed under the KEK and the
+// account secret key sealed under the master key — while the salt, nonces,
+// public key and Argon2id limits are not secret at all (museum answers those
+// for any address). What never reaches durable storage: the password, the
+// KEK, the login key and the master key. (The live session is sessionStorage,
+// as in 2a — tab lifetime, including a browser's own session restore.)
 //
 // Reopening asks for the password once, re-derives the KEK from the stored
 // (server-issued) Argon2id parameters and unwraps the master key into this
@@ -435,6 +436,77 @@ export class WrongPasswordError extends Error {
     );
     this.name = "WrongPasswordError";
   }
+}
+
+/**
+ * A token "Forget this device" could not revoke. The record is already gone,
+ * so the browser no longer holds its only copy; parking the token here (tab
+ * lifetime, cleared by a retry, by Sign out, or when the tab closes) is what
+ * lets the UI warn and retry instead of claiming a revocation that never
+ * happened.
+ */
+const REVOCATION_STORE_KEY = "ente:revocationPending";
+let revocationSnapshot: string | null | undefined;
+const revocationListeners = new Set<Listener>();
+
+function storedPendingRevocation(): string | null | undefined {
+  try {
+    const raw = sessionStorage.getItem(REVOCATION_STORE_KEY);
+    return typeof raw === "string" && raw.length > 0 ? raw : null;
+  } catch {
+    return undefined;
+  }
+}
+
+function emitRevocationChange(): void {
+  revocationSnapshot = storedPendingRevocation();
+  for (const listener of [...revocationListeners]) listener();
+}
+
+/** True until the store has been read once (a `useSyncExternalStore` gate). */
+export function revocationPendingSnapshot(): string | null | undefined {
+  return revocationSnapshot ?? storedPendingRevocation();
+}
+
+export function subscribeRevocationPending(listener: Listener): () => void {
+  revocationListeners.add(listener);
+  return () => {
+    revocationListeners.delete(listener);
+  };
+}
+
+/** Park a token whose revocation failed, so the UI can say so and retry. */
+export function markRevocationPending(token: string): void {
+  try {
+    sessionStorage.setItem(REVOCATION_STORE_KEY, token);
+  } catch {
+    // No tab storage: the warning still appears in this render, and the tab
+    // closing is the end of the evidence either way.
+  }
+  emitRevocationChange();
+}
+
+/** Retry from the warning row. Returns whether museum confirmed. */
+export async function retryPendingRevocation(client: {
+  accountLogout(museumToken: string): Promise<void>;
+}): Promise<boolean> {
+  const token = storedPendingRevocation();
+  if (!token) {
+    emitRevocationChange();
+    return true;
+  }
+  if (!(await revokeAccountToken(client, token))) return false;
+  clearPendingRevocation();
+  return true;
+}
+
+function clearPendingRevocation(): void {
+  try {
+    sessionStorage.removeItem(REVOCATION_STORE_KEY);
+  } catch {
+    // Nothing persisted anyway.
+  }
+  emitRevocationChange();
 }
 
 const REMEMBERED_STORE_KEY = "ente:device";
@@ -581,6 +653,16 @@ export function forgetDevice(): void {
   emitRememberedChange();
 }
 
+// --- Pending revocation (phase 2c review round 2) --------------------------
+//
+// "Forget this device" on a locked device deletes the record, so the token is
+// about to exist only in the museum session it opened. If the revocation call
+// then fails (offline, museum down, tab closed mid-flight), the token stays
+// valid and the browser no longer holds it to retry — the UI must say so
+// rather than claim the token is gone. Parked in sessionStorage: it is a
+// credential, it dies with the tab like the session it belonged to, and the
+// clearable remembered record is already gone by the time it is written.
+
 /**
  * Best-effort server-side revocation for Sign out: museum's `/users/logout`
  * terminates exactly the session whose token is presented (ente-src
@@ -641,6 +723,7 @@ export function resetAccountStoresForTests(): void {
   snapshot = storedAccount();
   memoryOnlySession = null;
   rememberedSnapshot = storedRememberedDevice();
+  revocationSnapshot = storedPendingRevocation();
 }
 
 // --- Owned collections (the picker's album list) ---------------------------

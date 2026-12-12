@@ -12,6 +12,7 @@ import {
   rememberDevice,
   rememberedDeviceSnapshot,
   resetAccountStoresForTests,
+  revocationPendingSnapshot,
   saveAccountSession,
   unlockRememberedDevice,
   type AccountSession,
@@ -72,6 +73,47 @@ afterEach(() => {
 });
 
 describe("Ente account form", () => {
+  it("an unlock still running when the screen closes commits nothing", async () => {
+    // Hold the login at its first proxy call so the checkbox stays live, then
+    // fail it: only the failure path is exercised, which is all this needs —
+    // the point is that no record is written from the choice captured when
+    // the request started.
+    let release: () => void = () => {};
+    const parked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const login = vi
+      .spyOn(EnteProxyClient.prototype, "srpAttributes")
+      .mockImplementation(async () => {
+        await parked;
+        throw new Error("stop here");
+      });
+    render(<EnteAccountForm museumUrl="https://ente.example" />);
+    fireEvent.change(screen.getByLabelText("Email"), {
+      target: { value: "writer@example.com" },
+    });
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "correct horse battery staple" },
+    });
+    const box = screen.getByRole("checkbox", {
+      name: "Remember this device",
+    });
+    fireEvent.click(box); // ticked at start...
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    await act(async () => {});
+    fireEvent.click(box); // ...unticked before the server answered
+    release();
+    await waitFor(() => expect(screen.getByText("stop here")).toBeTruthy());
+    expect(login).toHaveBeenCalled();
+    expect(rememberedDeviceSnapshot()).toBeNull();
+    expect(localStorage.getItem("ente:device")).toBeNull();
+    expect(
+      screen
+        .getByRole("checkbox", { name: "Remember this device" })
+        .getAttribute("aria-checked"),
+    ).toBe("false");
+  });
+
   it("renders a remembered device locked — only the password is asked for", () => {
     rememberDevice(SESSION);
     render(<EnteAccountForm museumUrl="https://ente.example" />);
@@ -129,9 +171,32 @@ describe("Ente account form", () => {
     fireEvent.click(screen.getByRole("button", { name: "Forget this device" }));
     await waitFor(() => expect(revoke).toHaveBeenCalledWith(SESSION.token));
     expect(rememberedDeviceSnapshot()).toBeNull();
+    expect(screen.queryByText(/may still be valid/)).toBeNull();
   });
 
-  it("a deferred unlock cannot resurrect a session after Forget", async () => {
+  it("says so, and retries, when forgetting cannot reach the server", async () => {
+    const revoke = vi
+      .spyOn(EnteProxyClient.prototype, "accountLogout")
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(undefined);
+    rememberDevice(SESSION);
+    render(<EnteAccountForm museumUrl="https://ente.example" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Forget this device" }));
+    // The record is gone but the token may not be: say so, do not claim it.
+    await waitFor(() =>
+      expect(screen.getByText(/may still be valid/)).toBeTruthy(),
+    );
+    expect(rememberedDeviceSnapshot()).toBeNull();
+    expect(revocationPendingSnapshot()).toBe(SESSION.token);
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry revocation" }));
+    await waitFor(() => expect(revocationPendingSnapshot()).toBeNull());
+    expect(revoke).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText(/may still be valid/)).toBeNull();
+  });
+
+  it("refuses to commit an unlock whose record changed while it ran", async () => {
     let finish: (session: AccountSession) => void = () => {};
     vi.mocked(unlockRememberedDevice).mockImplementationOnce(
       () =>
@@ -146,15 +211,75 @@ describe("Ente account form", () => {
       target: { value: "correct horse battery staple" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Unlock" }));
-    // The record goes away while Argon2id is still running.
+    // Another tab replaced the record while Argon2id was running; the epoch
+    // cannot see that, so the live record is compared at commit time.
+    rememberDevice({ ...SESSION, token: "another-tab-token" });
+    await act(async () => {
+      finish(SESSION);
+    });
+
+    await waitFor(() =>
+      expect(screen.getByText(/remembered sign-in changed/)).toBeTruthy(),
+    );
+    expect(accountSnapshot()).toBeNull();
+    expect(screen.queryByText("Signed in")).toBeNull();
+  });
+
+  it("a deferred unlock cannot resurrect a session after Forget", async () => {
+    let finish: (session: AccountSession) => void = () => {};
+    // Not Once: the form may mount a second time after Forget, and a stub that
+    // was consumed would fall back to the real crypto chain in the stub.
+    vi.mocked(unlockRememberedDevice).mockImplementation(
+      () =>
+        new Promise<AccountSession>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    rememberDevice(SESSION);
+    render(<EnteAccountForm museumUrl="https://ente.example" />);
+
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "correct horse battery staple" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Unlock" }));
+    // The record goes away while Argon2id is still running. Forget awaits its
+    // revocation, so the fresh form only appears once that settles.
     fireEvent.click(screen.getByRole("button", { name: "Forget this device" }));
     await act(async () => {
       finish(SESSION);
     });
 
-    await waitFor(() => expect(screen.getByLabelText("Email")).toBeTruthy());
+    await waitFor(() => expect(screen.queryByText("Unlocking…")).toBeNull(), {
+      timeout: 5000,
+    });
     expect(accountSnapshot()).toBeNull();
     expect(screen.queryByText("Signed in")).toBeNull();
+  });
+
+  it("an unlock still running when the screen closes commits nothing", async () => {
+    let finish: (session: AccountSession) => void = () => {};
+    vi.mocked(unlockRememberedDevice).mockImplementationOnce(
+      () =>
+        new Promise<AccountSession>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    rememberDevice(SESSION);
+    const { unmount } = render(
+      <EnteAccountForm museumUrl="https://ente.example" />,
+    );
+
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "correct horse battery staple" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Unlock" }));
+    // Navigating away rebuilds settings with query defaults, so the form is
+    // torn down rather than hidden — the attempt must die with it.
+    unmount();
+    await act(async () => {
+      finish(SESSION);
+    });
+    expect(accountSnapshot()).toBeNull();
   });
 
   it("forget while signed in keeps the tab session", async () => {

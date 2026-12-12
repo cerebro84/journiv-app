@@ -288,10 +288,13 @@ Question: how long may the account's key material live in the browser?
   default** and clearable at any time from both the signed-in and the
   locked state) writes `{email, userId, token, keyAttributes,
   rememberedAt}` to `localStorage` under `ente:device`.
-  Every `keyAttributes` field is ciphertext — the master key sealed
-  under the KEK, the account secret key sealed under the master key — so
-  the key material is useless without the password. The token in the
-  same record is not ciphertext, and is useful to an attacker: see the
+  `keyAttributes` holds **no plaintext key**: `encryptedKey` and
+  `encryptedSecretKey` are the master key sealed under the KEK and the
+  account secret key sealed under the master key. The other fields are
+  not secret at all — `kekSalt`, the two nonces, the public key and the
+  Argon2id limits (`GET /users/srp/attributes` answers those for any
+  address). So the key material is useless without the password, while
+  the token in the same record is neither encrypted nor public: see the
   cost below.
 - **The password, KEK, login key and master key reach no durable
   storage** (`localStorage`/IndexedDB). Reopening a tab asks for the
@@ -308,8 +311,13 @@ Question: how long may the account's key material live in the browser?
   durable record without touching a live tab session, and is offered in
   both the signed-in and the locked state; when the device is locked
   there is no live session to preserve, so it also asks museum to
-  revoke the record's token (best-effort) — a copy of the profile
-  stops working too.
+  revoke the record's token, **and waits for the answer**. If that
+  fails — offline, museum down — the record is already gone, so the
+  token is parked in this tab as pending and the section says plainly
+  that it may still be valid, with a retry. A profile copied earlier is
+  not revoked until that retry succeeds, or until you revoke the
+  session in Ente. Sign out has the same exposure and reports it the
+  same way.
 - **Rejected: persisting the master key.** Plaintext in `localStorage`
   would turn a copied browser profile or a single same-origin XSS into
   permanent access to the whole library, where the current blast radius

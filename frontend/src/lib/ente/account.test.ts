@@ -6,9 +6,12 @@ import {
   completeTwoFactor,
   forgetDevice,
   loginWithPassword,
+  markRevocationPending,
   rememberDevice,
   rememberedDeviceSnapshot,
   resetAccountStoresForTests,
+  retryPendingRevocation,
+  revocationPendingSnapshot,
   revokeAccountToken,
   saveAccountSession,
   unlockRememberedDevice,
@@ -642,6 +645,55 @@ describe("remembered device (phase 2c)", () => {
       }),
     };
     await expect(revokeAccountToken(offline, "t")).resolves.toBe(false);
+  });
+
+  it("parks a token whose revocation failed, and clears it once a retry succeeds", async () => {
+    markRevocationPending(TOKEN);
+    expect(revocationPendingSnapshot()).toBe(TOKEN);
+    expect(sessionStorage.getItem("ente:revocationPending")).toBe(TOKEN);
+
+    const offline = {
+      accountLogout: vi.fn(async () => {
+        throw new Error("offline");
+      }),
+    };
+    await expect(retryPendingRevocation(offline)).resolves.toBe(false);
+    expect(revocationPendingSnapshot()).toBe(TOKEN);
+
+    const online = {
+      accountLogout: vi.fn(async () => {}),
+    };
+    await expect(retryPendingRevocation(online)).resolves.toBe(true);
+    expect(online.accountLogout).toHaveBeenCalledWith(TOKEN);
+    expect(revocationPendingSnapshot()).toBeNull();
+    expect(sessionStorage.getItem("ente:revocationPending")).toBeNull();
+  });
+
+  it("the pending-revocation store survives a Forget, unlike the record", () => {
+    rememberDevice(
+      JSON.parse(
+        JSON.stringify({
+          email: EMAIL,
+          userId: USER_ID,
+          token: TOKEN,
+          keyAttributes: {
+            kekSalt: "s",
+            encryptedKey: "e",
+            keyDecryptionNonce: "n",
+            publicKey: "p",
+            encryptedSecretKey: "esk",
+            secretKeyDecryptionNonce: "skn",
+            memLimit: 8192,
+            opsLimit: 1,
+          },
+          rememberedAt: 1,
+        }),
+      ),
+    );
+    forgetDevice();
+    markRevocationPending(TOKEN);
+    expect(rememberedDeviceSnapshot()).toBeNull();
+    expect(revocationPendingSnapshot()).toBe(TOKEN);
   });
 
   it("unlocks a remembered device with the password — no network, same key", async () => {
