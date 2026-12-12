@@ -9,6 +9,7 @@ import {
   rememberDevice,
   rememberedDeviceSnapshot,
   resetAccountStoresForTests,
+  revokeAccountToken,
   saveAccountSession,
   unlockRememberedDevice,
   WrongPasswordError,
@@ -560,6 +561,89 @@ describe("remembered device (phase 2c)", () => {
     expect(rememberedDeviceSnapshot()?.token).toBe(TOKEN);
   });
 
+  const KEY_ATTRIBUTE_FIELDS = [
+    "encryptedKey",
+    "encryptedSecretKey",
+    "kekSalt",
+    "keyDecryptionNonce",
+    "memLimit",
+    "opsLimit",
+    "publicKey",
+    "secretKeyDecryptionNonce",
+  ];
+
+  it("allowlists keyAttributes on write — a nested extra field never lands in storage", () => {
+    const session = {
+      email: EMAIL,
+      userId: USER_ID,
+      token: TOKEN,
+      masterKeyB64: "bWFzdGVyLWtleQ==",
+      keyAttributes: {
+        kekSalt: "s",
+        encryptedKey: "e",
+        keyDecryptionNonce: "n",
+        publicKey: "p",
+        encryptedSecretKey: "esk",
+        secretKeyDecryptionNonce: "skn",
+        memLimit: 8192,
+        opsLimit: 1,
+        // A cast models the real boundary: api.ts types museum's response by
+        // a cast, so an extra field survives into AccountSession at runtime.
+        masterKeyB64: "leaked-nested-master-key",
+      },
+    } as unknown as AccountSession;
+    rememberDevice(session);
+    const raw = String(localStorage.getItem("ente:device"));
+    expect(raw).not.toContain("leaked-nested-master-key");
+    const record = JSON.parse(raw) as {
+      keyAttributes: Record<string, unknown>;
+    };
+    expect(Object.keys(record.keyAttributes).sort()).toEqual(
+      KEY_ATTRIBUTE_FIELDS,
+    );
+  });
+
+  it("allowlists keyAttributes on read — a tampered nested field is discarded", () => {
+    localStorage.setItem(
+      "ente:device",
+      JSON.stringify({
+        email: EMAIL,
+        userId: USER_ID,
+        token: TOKEN,
+        rememberedAt: 1,
+        keyAttributes: {
+          kekSalt: "s",
+          encryptedKey: "e",
+          keyDecryptionNonce: "n",
+          publicKey: "p",
+          encryptedSecretKey: "esk",
+          secretKeyDecryptionNonce: "skn",
+          memLimit: 8192,
+          opsLimit: 1,
+          masterKeyB64: "leaked-nested-master-key",
+        },
+      }),
+    );
+    resetAccountStoresForTests();
+    const device = rememberedOrFail();
+    expect(Object.keys(device.keyAttributes).sort()).toEqual(
+      KEY_ATTRIBUTE_FIELDS,
+    );
+    expect(JSON.stringify(device)).not.toContain("leaked-nested-master-key");
+  });
+
+  it("revokeAccountToken reports whether the server confirmed", async () => {
+    const online = { accountLogout: vi.fn(async () => {}) };
+    await expect(revokeAccountToken(online, "t")).resolves.toBe(true);
+    expect(online.accountLogout).toHaveBeenCalledWith("t");
+    const offline = {
+      accountLogout: vi.fn(async () => {
+        throw new Error("offline");
+      }),
+    };
+    await expect(revokeAccountToken(offline, "t")).resolves.toBe(false);
+  });
+
   it("unlocks a remembered device with the password — no network, same key", async () => {
     const session = await signInAndRemember();
     reopenTab();
@@ -598,6 +682,7 @@ describe("remembered device (phase 2c)", () => {
     await signInAndRemember();
     clearAccountSession();
     expect(accountSnapshot()).toBeNull();
+    expect(sessionStorage.getItem("ente:account")).toBeNull();
     expect(localStorage.getItem("ente:device")).toBeNull();
     expect(rememberedDeviceSnapshot()).toBeNull();
   });

@@ -274,8 +274,9 @@ it, do not re-derive it.
 - **2b — full-file decrypt (LANDED, reviewed SOUND):** `download/{id}` +
   a full-screen viewer for ente rows (images; video if the format
   cooperates), removing the phase-1 rendering limits documented above.
-- **2c — persistence (LANDED):** the custody decision below. No key
-  material at rest; a remembered device needs the password to unlock.
+- **2c — persistence (LANDED, review in progress):** the custody decision
+  below. No key material at rest; a remembered device needs the password
+  to unlock, is opt-in, and sign out revokes the session at museum.
 
 ### Phase 2c custody decision (2026-12-12)
 
@@ -283,12 +284,15 @@ Question: how long may the account's key material live in the browser?
 
 **Decision: the token persists, the key does not.**
 
-- "Remember this device" (a checkbox on the sign-in form, on by default
-  and clearable at any time) writes `{email, userId, token,
-  keyAttributes, rememberedAt}` to `localStorage` under `ente:device`.
+- "Remember this device" (a checkbox on the sign-in form, **off by
+  default** and clearable at any time from both the signed-in and the
+  locked state) writes `{email, userId, token, keyAttributes,
+  rememberedAt}` to `localStorage` under `ente:device`.
   Every `keyAttributes` field is ciphertext — the master key sealed
   under the KEK, the account secret key sealed under the master key — so
-  the record is useless without the password.
+  the key material is useless without the password. The token in the
+  same record is not ciphertext, and is useful to an attacker: see the
+  cost below.
 - **The password, KEK, login key and master key reach no durable
   storage** (`localStorage`/IndexedDB). Reopening a tab asks for the
   password once; the KEK is re-derived on the worker from the stored
@@ -297,22 +301,54 @@ Question: how long may the account's key material live in the browser?
   guards issuance of the token the record already holds. The live
   session itself stays `sessionStorage` (2a's policy, tab lifetime —
   including a browser's own session restore).
-- **Sign out clears both stores** (`clearAccountSession` →
-  `forgetDevice`); "Forget this device" drops the durable record and
-  leaves the live tab session alone.
+- **Sign out revokes, then clears.** The form calls museum's
+  `/users/logout` for this session (best-effort: offline, the local
+  sign-out still completes and the UI says the token may still be
+  valid there), then clears both stores. "Forget this device" drops the
+  durable record without touching a live tab session, and is offered in
+  both the signed-in and the locked state; when the device is locked
+  there is no live session to preserve, so it also asks museum to
+  revoke the record's token (best-effort) — a copy of the profile
+  stops working too.
 - **Rejected: persisting the master key.** Plaintext in `localStorage`
   would turn a copied browser profile or a single same-origin XSS into
   permanent access to the whole library, where the current blast radius
   ends when the tab closes. Wrapping it under a device secret (WebAuthn
   PRF) is a real option, but it is its own milestone with its own
   enrollment UX and review — not a flag on this one.
-- **Cost accepted:** a profile copied from disk yields a museum bearer
-  token — album metadata, and no plaintext without the password. Server
-  token revocation or "Forget this device" ends it. Offline guessing of
-  the password is not made cheaper by the record: `kekSalt` and the
-  Argon2id params are already public (`GET /users/srp/attributes?email=`
-  answers for any address), so the record adds the token and the account
-  identity, not a new way to attack the key.
+- **Cost accepted, stated in full:** a copied browser profile gives an
+  attacker two things.
+  1. **The session token** — a general museum session, so it can read
+     and *mutate* the account's files (create, update, trash) until it
+     is revoked server-side. "Sign out" now revokes the live session,
+     but it cannot revoke a copy taken earlier, and ente-src's own
+     `Logout` comment notes a token may stay cached on other instances
+     for up to ~10 minutes. Revoke the device's sessions in Ente if in
+     doubt.
+  2. **An offline password verifier** — `encryptedKey` +
+     `keyDecryptionNonce` + the (public) salt and Argon2id params. A
+     guess can be checked locally: derive the KEK, attempt
+     `secretbox_open`, and a success yields both the password and the
+     master key, with no server throttling and no observation. The salt
+     and params are public on their own (`GET /users/srp/attributes`
+     answers for any address), but the ciphertext is what makes a local
+     guess *checkable*, and the ciphertext is part of this record.
+     Revoking the token ends server access; it does not erase this
+     ciphertext or the guessing surface.
+- **What phase 2c actually changes for that verifier:** before it, the
+  ciphertext sat on the server and a copied profile carried the token,
+  which reached it. 2c moves the existing `encryptedKey` onto the device
+  alongside the token, so one copied profile carries both. The guessing
+  surface is the sealed key that already existed; what changes is where
+  it sits and that a local copy can never be recalled.
+- **Why that is still the chosen trade:** the record holds no plaintext
+  and no unwrapped key; the alternatives are "do not remember" (one
+  click, on the login form) and "wrap the key under a device secret"
+  (WebAuthn PRF, a separate milestone). Offline guessing is bounded by
+  the password's entropy and the account's Argon2id params — the same
+  bound that already applies to the sealed key — and what phase 2c
+  adds is that that ciphertext now sits on a device that may be lost or
+  copied.
 
 Acceptance: sign in, browse all albums, attach a photo, and prove the
 server never receives the password, the KEK, the master key, or a

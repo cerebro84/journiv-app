@@ -427,10 +427,12 @@ export function clearAccountSession(): void {
 // factor are involved: TOTP guards the ISSUANCE of the token, which this
 // record already holds.
 
-/** Raised when a password does not reproduce the remembered KEK. */
+/** Raised when a password and a remembered record do not agree. */
 export class WrongPasswordError extends Error {
   constructor() {
-    super("that password does not unlock this device");
+    super(
+      "that password does not unlock this device — or the remembered data is damaged. Try again, or forget this device and sign in again.",
+    );
     this.name = "WrongPasswordError";
   }
 }
@@ -468,6 +470,26 @@ function isKeyAttributes(value: unknown): value is EnteKeyAttributes {
   );
 }
 
+/**
+ * Allowlist, not a spread: `keyAttributes` arrives from museum's JSON (typed
+ * by a cast in api.ts, so extra response fields survive) and is re-read from
+ * localStorage. Copying the object whole would let any field — including one
+ * a future museum version adds — reach durable storage. Only the eight fields
+ * the login chain consumes are kept, on the write AND the read path.
+ */
+function pickKeyAttributes(value: EnteKeyAttributes): EnteKeyAttributes {
+  return {
+    kekSalt: value.kekSalt,
+    encryptedKey: value.encryptedKey,
+    keyDecryptionNonce: value.keyDecryptionNonce,
+    publicKey: value.publicKey,
+    encryptedSecretKey: value.encryptedSecretKey,
+    secretKeyDecryptionNonce: value.secretKeyDecryptionNonce,
+    memLimit: value.memLimit,
+    opsLimit: value.opsLimit,
+  };
+}
+
 function storedRememberedDevice(): RememberedDevice | null {
   let raw: string | null = null;
   try {
@@ -490,7 +512,7 @@ function storedRememberedDevice(): RememberedDevice | null {
       email: parsed.email,
       userId: parsed.userId,
       token: parsed.token,
-      keyAttributes: parsed.keyAttributes,
+      keyAttributes: pickKeyAttributes(parsed.keyAttributes),
       rememberedAt:
         typeof parsed.rememberedAt === "number" ? parsed.rememberedAt : 0,
     };
@@ -502,6 +524,17 @@ function storedRememberedDevice(): RememberedDevice | null {
 function emitRememberedChange(): void {
   rememberedSnapshot = storedRememberedDevice();
   for (const listener of [...rememberedListeners]) listener();
+}
+
+// Another tab forgetting the device must not leave this one offering an
+// unlock for a record that no longer exists. Only the remembered record is
+// shared; a live session is per-tab and is deliberately untouched.
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key === REMEMBERED_STORE_KEY || event.key === null) {
+      emitRememberedChange();
+    }
+  });
 }
 
 export function subscribeRememberedDevice(listener: Listener): () => void {
@@ -526,7 +559,7 @@ export function rememberDevice(session: AccountSession): void {
     email: session.email,
     userId: session.userId,
     token: session.token,
-    keyAttributes: session.keyAttributes,
+    keyAttributes: pickKeyAttributes(session.keyAttributes),
     rememberedAt: Date.now(),
   };
   try {
@@ -549,6 +582,25 @@ export function forgetDevice(): void {
 }
 
 /**
+ * Best-effort server-side revocation for Sign out: museum's `/users/logout`
+ * terminates exactly the session whose token is presented (ente-src
+ * `UserController.Logout` → `TerminateSession(userID, token)`). Never throws:
+ * a local sign-out has to complete offline, and a token museum already
+ * rejects is already revoked. Returns whether the server confirmed.
+ */
+export async function revokeAccountToken(
+  client: { accountLogout(museumToken: string): Promise<void> },
+  token: string,
+): Promise<boolean> {
+  try {
+    await client.accountLogout(token);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Unlock a remembered device with the account password. Local only: derives
  * the KEK on the worker with the stored Argon2id parameters, unwraps the
  * master key, and returns the session for `saveAccountSession`.
@@ -568,8 +620,9 @@ export async function unlockRememberedDevice(
     masterKey = await unwrapMasterKey(device.keyAttributes, kek);
   } catch {
     // A secretbox authentication failure means this password did not
-    // reproduce the KEK (or the stored record is corrupt). Either way the
-    // only actionable message is the same, and the record can be dropped.
+    // reproduce the KEK, or the stored ciphertext is damaged; the two are
+    // indistinguishable here, so the message names both. Recovery is a
+    // retry or "Forget this device" — this path does not drop the record.
     throw new WrongPasswordError();
   } finally {
     kek.fill(0);

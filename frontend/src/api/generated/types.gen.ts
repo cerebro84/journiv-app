@@ -13899,3 +13899,446 @@ export type GetOembedApiV1OembedGetResponses = {
 };
 
 export type GetOembedApiV1OembedGetResponse = GetOembedApiV1OembedGetResponses[keyof GetOembedApiV1OembedGetResponses];
+
+export type EnteAccountSrpAttributesApiV1IntegrationsEnteAccountSrpAttributesGetData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Email
+         */
+        email: string;
+    };
+    url: '/api/v1/integrations/ente/account/srp-attributes';
+};
+
+export type EnteAccountSrpAttributesApiV1IntegrationsEnteAccountSrpAttributesGetErrors = {
+    /**
+     * Invalid email or Ente server error
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * No Ente account with that email
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Ente server error
+     */
+    502: unknown;
+};
+
+export type EnteAccountSrpAttributesApiV1IntegrationsEnteAccountSrpAttributesGetError = EnteAccountSrpAttributesApiV1IntegrationsEnteAccountSrpAttributesGetErrors[keyof EnteAccountSrpAttributesApiV1IntegrationsEnteAccountSrpAttributesGetErrors];
+
+export type EnteAccountSrpAttributesApiV1IntegrationsEnteAccountSrpAttributesGetResponses = {
+    /**
+     * Response Ente Account Srp Attributes Api V1 Integrations Ente Account Srp Attributes Get
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type EnteAccountSrpAttributesApiV1IntegrationsEnteAccountSrpAttributesGetResponse = EnteAccountSrpAttributesApiV1IntegrationsEnteAccountSrpAttributesGetResponses[keyof EnteAccountSrpAttributesApiV1IntegrationsEnteAccountSrpAttributesGetResponses];
+
+export type EnteAccountCreateSessionApiV1IntegrationsEnteAccountCreateSessionPostData = {
+    /**
+     * Body
+     */
+    body: {
+        [key: string]: unknown;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/integrations/ente/account/create-session';
+};
+
+export type EnteAccountCreateSessionApiV1IntegrationsEnteAccountCreateSessionPostErrors = {
+    /**
+     * Invalid SRP payload
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Ente server error
+     */
+    502: unknown;
+};
+
+export type EnteAccountCreateSessionApiV1IntegrationsEnteAccountCreateSessionPostError = EnteAccountCreateSessionApiV1IntegrationsEnteAccountCreateSessionPostErrors[keyof EnteAccountCreateSessionApiV1IntegrationsEnteAccountCreateSessionPostErrors];
+
+export type EnteAccountCreateSessionApiV1IntegrationsEnteAccountCreateSessionPostResponses = {
+    /**
+     * Response Ente Account Create Session Api V1 Integrations Ente Account Create Session Post
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type EnteAccountCreateSessionApiV1IntegrationsEnteAccountCreateSessionPostResponse = EnteAccountCreateSessionApiV1IntegrationsEnteAccountCreateSessionPostResponses[keyof EnteAccountCreateSessionApiV1IntegrationsEnteAccountCreateSessionPostResponses];
+
+export type EnteAccountVerifySessionApiV1IntegrationsEnteAccountVerifySessionPostData = {
+    /**
+     * Body
+     */
+    body: {
+        [key: string]: unknown;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/integrations/ente/account/verify-session';
+};
+
+export type EnteAccountVerifySessionApiV1IntegrationsEnteAccountVerifySessionPostErrors = {
+    /**
+     * Invalid SRP payload
+     */
+    400: unknown;
+    /**
+     * Not authenticated (journiv or museum SRP failure)
+     */
+    401: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Ente server error
+     */
+    502: unknown;
+};
+
+export type EnteAccountVerifySessionApiV1IntegrationsEnteAccountVerifySessionPostError = EnteAccountVerifySessionApiV1IntegrationsEnteAccountVerifySessionPostErrors[keyof EnteAccountVerifySessionApiV1IntegrationsEnteAccountVerifySessionPostErrors];
+
+export type EnteAccountVerifySessionApiV1IntegrationsEnteAccountVerifySessionPostResponses = {
+    /**
+     * Response Ente Account Verify Session Api V1 Integrations Ente Account Verify Session Post
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type EnteAccountVerifySessionApiV1IntegrationsEnteAccountVerifySessionPostResponse = EnteAccountVerifySessionApiV1IntegrationsEnteAccountVerifySessionPostResponses[keyof EnteAccountVerifySessionApiV1IntegrationsEnteAccountVerifySessionPostResponses];
+
+export type EnteAccountTwoFactorVerifyApiV1IntegrationsEnteAccountTwoFactorVerifyPostData = {
+    /**
+     * Body
+     */
+    body: {
+        [key: string]: unknown;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/integrations/ente/account/two-factor-verify';
+};
+
+export type EnteAccountTwoFactorVerifyApiV1IntegrationsEnteAccountTwoFactorVerifyPostErrors = {
+    /**
+     * Invalid TOTP code
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Ente server error
+     */
+    502: unknown;
+};
+
+export type EnteAccountTwoFactorVerifyApiV1IntegrationsEnteAccountTwoFactorVerifyPostError = EnteAccountTwoFactorVerifyApiV1IntegrationsEnteAccountTwoFactorVerifyPostErrors[keyof EnteAccountTwoFactorVerifyApiV1IntegrationsEnteAccountTwoFactorVerifyPostErrors];
+
+export type EnteAccountTwoFactorVerifyApiV1IntegrationsEnteAccountTwoFactorVerifyPostResponses = {
+    /**
+     * Response Ente Account Two Factor Verify Api V1 Integrations Ente Account Two Factor Verify Post
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type EnteAccountTwoFactorVerifyApiV1IntegrationsEnteAccountTwoFactorVerifyPostResponse = EnteAccountTwoFactorVerifyApiV1IntegrationsEnteAccountTwoFactorVerifyPostResponses[keyof EnteAccountTwoFactorVerifyApiV1IntegrationsEnteAccountTwoFactorVerifyPostResponses];
+
+export type EnteAccountLogoutApiV1IntegrationsEnteAccountLogoutPostData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Auth-Token
+         */
+        'X-Auth-Token'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/integrations/ente/account/logout';
+};
+
+export type EnteAccountLogoutApiV1IntegrationsEnteAccountLogoutPostErrors = {
+    /**
+     * Invalid request
+     */
+    400: unknown;
+    /**
+     * Not authenticated or museum token rejected
+     */
+    401: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Ente server error
+     */
+    502: unknown;
+};
+
+export type EnteAccountLogoutApiV1IntegrationsEnteAccountLogoutPostError = EnteAccountLogoutApiV1IntegrationsEnteAccountLogoutPostErrors[keyof EnteAccountLogoutApiV1IntegrationsEnteAccountLogoutPostErrors];
+
+export type EnteAccountLogoutApiV1IntegrationsEnteAccountLogoutPostResponses = {
+    /**
+     * Response Ente Account Logout Api V1 Integrations Ente Account Logout Post
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type EnteAccountLogoutApiV1IntegrationsEnteAccountLogoutPostResponse = EnteAccountLogoutApiV1IntegrationsEnteAccountLogoutPostResponses[keyof EnteAccountLogoutApiV1IntegrationsEnteAccountLogoutPostResponses];
+
+export type EnteAccountCollectionsApiV1IntegrationsEnteAccountCollectionsGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Auth-Token
+         */
+        'X-Auth-Token'?: string | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * Sincetime
+         */
+        sinceTime?: number;
+    };
+    url: '/api/v1/integrations/ente/account/collections';
+};
+
+export type EnteAccountCollectionsApiV1IntegrationsEnteAccountCollectionsGetErrors = {
+    /**
+     * Invalid request
+     */
+    400: unknown;
+    /**
+     * Not authenticated or museum token rejected
+     */
+    401: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Ente server error
+     */
+    502: unknown;
+};
+
+export type EnteAccountCollectionsApiV1IntegrationsEnteAccountCollectionsGetError = EnteAccountCollectionsApiV1IntegrationsEnteAccountCollectionsGetErrors[keyof EnteAccountCollectionsApiV1IntegrationsEnteAccountCollectionsGetErrors];
+
+export type EnteAccountCollectionsApiV1IntegrationsEnteAccountCollectionsGetResponses = {
+    /**
+     * Response Ente Account Collections Api V1 Integrations Ente Account Collections Get
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type EnteAccountCollectionsApiV1IntegrationsEnteAccountCollectionsGetResponse = EnteAccountCollectionsApiV1IntegrationsEnteAccountCollectionsGetResponses[keyof EnteAccountCollectionsApiV1IntegrationsEnteAccountCollectionsGetResponses];
+
+export type EnteAccountCollectionDiffApiV1IntegrationsEnteAccountCollectionDiffGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Auth-Token
+         */
+        'X-Auth-Token'?: string | null;
+    };
+    path?: never;
+    query: {
+        /**
+         * Collectionid
+         */
+        collectionID: string;
+        /**
+         * Sincetime
+         */
+        sinceTime?: number;
+    };
+    url: '/api/v1/integrations/ente/account/collection-diff';
+};
+
+export type EnteAccountCollectionDiffApiV1IntegrationsEnteAccountCollectionDiffGetErrors = {
+    /**
+     * Invalid request
+     */
+    400: unknown;
+    /**
+     * Not authenticated or museum token rejected
+     */
+    401: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Ente server error
+     */
+    502: unknown;
+};
+
+export type EnteAccountCollectionDiffApiV1IntegrationsEnteAccountCollectionDiffGetError = EnteAccountCollectionDiffApiV1IntegrationsEnteAccountCollectionDiffGetErrors[keyof EnteAccountCollectionDiffApiV1IntegrationsEnteAccountCollectionDiffGetErrors];
+
+export type EnteAccountCollectionDiffApiV1IntegrationsEnteAccountCollectionDiffGetResponses = {
+    /**
+     * Response Ente Account Collection Diff Api V1 Integrations Ente Account Collection Diff Get
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type EnteAccountCollectionDiffApiV1IntegrationsEnteAccountCollectionDiffGetResponse = EnteAccountCollectionDiffApiV1IntegrationsEnteAccountCollectionDiffGetResponses[keyof EnteAccountCollectionDiffApiV1IntegrationsEnteAccountCollectionDiffGetResponses];
+
+export type EnteAccountPreviewApiV1IntegrationsEnteAccountPreviewFileIdGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Auth-Token
+         */
+        'X-Auth-Token'?: string | null;
+    };
+    path: {
+        /**
+         * File Id
+         */
+        file_id: number;
+    };
+    query?: never;
+    url: '/api/v1/integrations/ente/account/preview/{file_id}';
+};
+
+export type EnteAccountPreviewApiV1IntegrationsEnteAccountPreviewFileIdGetErrors = {
+    /**
+     * Invalid file id
+     */
+    400: unknown;
+    /**
+     * Not authenticated or museum token rejected
+     */
+    401: unknown;
+    /**
+     * File not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Ente server error
+     */
+    502: unknown;
+};
+
+export type EnteAccountPreviewApiV1IntegrationsEnteAccountPreviewFileIdGetError = EnteAccountPreviewApiV1IntegrationsEnteAccountPreviewFileIdGetErrors[keyof EnteAccountPreviewApiV1IntegrationsEnteAccountPreviewFileIdGetErrors];
+
+export type EnteAccountPreviewApiV1IntegrationsEnteAccountPreviewFileIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type EnteAccountDownloadApiV1IntegrationsEnteAccountDownloadFileIdGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Auth-Token
+         */
+        'X-Auth-Token'?: string | null;
+    };
+    path: {
+        /**
+         * File Id
+         */
+        file_id: number;
+    };
+    query?: never;
+    url: '/api/v1/integrations/ente/account/download/{file_id}';
+};
+
+export type EnteAccountDownloadApiV1IntegrationsEnteAccountDownloadFileIdGetErrors = {
+    /**
+     * Invalid file id
+     */
+    400: unknown;
+    /**
+     * Not authenticated or museum token rejected
+     */
+    401: unknown;
+    /**
+     * File not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Ente server error
+     */
+    502: unknown;
+};
+
+export type EnteAccountDownloadApiV1IntegrationsEnteAccountDownloadFileIdGetError = EnteAccountDownloadApiV1IntegrationsEnteAccountDownloadFileIdGetErrors[keyof EnteAccountDownloadApiV1IntegrationsEnteAccountDownloadFileIdGetErrors];
+
+export type EnteAccountDownloadApiV1IntegrationsEnteAccountDownloadFileIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};

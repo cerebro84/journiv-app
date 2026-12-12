@@ -31,6 +31,7 @@ from app.core.database import get_session_context
 from app.core.logging_config import log_error, log_info, log_warning
 from app.core.media_signing import is_signature_expired
 from app.core.signing import verify_media_signature
+from app.integrations import ente
 from app.integrations.ente import EnteUpstreamError
 from app.integrations.immich import ImmichAssetNotFoundError
 from app.integrations.schemas import (
@@ -1086,6 +1087,38 @@ async def ente_account_two_factor_verify(
         )
     except EnteUpstreamError as e:
         raise _ente_account_login_error_response(e) from None
+    except httpx.HTTPError as e:
+        raise _ente_reach_error(e, current_user.id) from None
+
+
+@router.post(
+    "/ente/account/logout",
+    status_code=status.HTTP_200_OK,
+    responses={
+        400: {"description": "Invalid request"},
+        401: {"description": "Not authenticated or museum token rejected"},
+        502: {"description": "Ente server error"},
+    },
+)
+async def ente_account_logout(
+    current_user: Annotated[User, Depends(get_current_user_detached)],
+    x_auth_token: Annotated[Optional[str], Header(alias="X-Auth-Token")] = None,
+) -> dict:
+    """
+    Terminate the museum session the presented token belongs to (Sign out).
+
+    Museum revokes exactly that session, so a copied token stops working.
+    The browser calls this best-effort: if the server is unreachable it still
+    forgets the token locally, and this route is not a login route — it needs
+    the token it is retiring.
+    """
+    token = _ente_account_token(x_auth_token)
+    try:
+        return await ente.account_json(
+            await _ente_base_url(), token, "POST", ente.MUSEUM_LOGOUT
+        )
+    except EnteUpstreamError as e:
+        raise _ente_account_error_response(e) from None
     except httpx.HTTPError as e:
         raise _ente_reach_error(e, current_user.id) from None
 

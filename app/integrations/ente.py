@@ -55,6 +55,10 @@ MUSEUM_SRP_ATTRIBUTES = "/users/srp/attributes"
 MUSEUM_SRP_CREATE_SESSION = "/users/srp/create-session"
 MUSEUM_SRP_VERIFY_SESSION = "/users/srp/verify-session"
 MUSEUM_TWO_FACTOR_VERIFY = "/users/two-factor/verify"
+# Sign out: terminates exactly the presented session token (museum's
+# UserController.Logout -> TerminateSession(userID, token)), not the account's
+# other sessions. The browser calls it best-effort before dropping its copy.
+MUSEUM_LOGOUT = "/users/logout"
 MUSEUM_COLLECTIONS = "/collections/v2"
 MUSEUM_COLLECTION_DIFF = "/collections/v2/diff"
 MUSEUM_ACCOUNT_PREVIEW = "/files/preview/{file_id}"

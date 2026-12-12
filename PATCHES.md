@@ -20,7 +20,7 @@ legible instead of being buried in branches.
 | branch | what | upstream |
 |---|---|---|
 | `fix/entrypoint-honour-compose-command` | `docker-entrypoint.sh` discards the compose `command` for `celery-worker` / `celery-beat`, so the worker boots with the entrypoint's defaults | issue #693, PR #694 — open since 2026-10-04, no maintainer response |
-| `feat/ente` | Ente integration, client-side key custody — see [`docs/ente-integration.md`](docs/ente-integration.md). Phase 1: public-album links; browser holds the key, server proxies ciphertext only (`/api/v1/integrations/ente/*`) | none; not proposed upstream |
+| `feat/ente` | Ente integration, client-side key custody — see [`docs/ente-integration.md`](docs/ente-integration.md). Phase 1: public-album links; phase 2a: SRP account sign-in; phase 2b: decrypt in one shared worker; phase 2c: opt-in "remember this device" (token + ciphertext-only keyAttributes on disk, password to unlock) with server-side revocation on sign out — the browser holds the key, the server proxies ciphertext only (`/api/v1/integrations/ente/*`) | none; not proposed upstream |
 
 ## Updating from upstream
 
@@ -103,8 +103,19 @@ set `JOURNIV_APP_IMAGE` to the built image.
   verified client-side (mutual auth). Phase 2b (full-file decrypt +
   self-contained overlay viewer, decrypt-on-demand, session-scoped
   caches) landed and reviewed. Phase 2c landed as the documented custody
-  decision: "remember this device" persists the museum token and the
-  ciphertext-only keyAttributes in `localStorage`; the master key, KEK
-  and password are never stored, and reopening asks for the password
-  once to re-derive the KEK and unwrap the key into that tab.
+  decision: "remember this device" (opt-in) persists the museum token and
+  the ciphertext-only keyAttributes in `localStorage`; the master key,
+  KEK and password never reach durable storage, and reopening asks for
+  the password once to re-derive the KEK and unwrap the key into that
+  tab. Sign out calls museum's `/users/logout` (best-effort) so the
+  session token is revoked server-side before both stores are cleared;
+  forgetting a locked device revokes its recorded token too. A
+  container run of `tests/unit/integrations` then caught a phase-2a bug
+  no test had touched: `app/integrations/router.py` used `ente.*` in
+  every account route without importing the module (`NameError` on the
+  first request). Fixed, with the logout route exercised for real.
 - Backend changes are verified in CI only; the host has no `uv`/`pip`.
+  Import-time bugs an ephemeral run catches are worth its cost: the
+  phase-2a account routes referenced `ente` in `app/integrations/router.py`
+  without importing it, and only a throwaway `python:3.12` container run
+  showed it (`NameError` on the first account request no test made).

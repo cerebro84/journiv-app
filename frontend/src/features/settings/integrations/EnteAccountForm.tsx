@@ -7,6 +7,7 @@ import {
   loginWithPassword,
   rememberDevice,
   rememberedDeviceSnapshot,
+  revokeAccountToken,
   saveAccountSession,
   subscribeAccount,
   subscribeRememberedDevice,
@@ -30,7 +31,8 @@ import { SettingsRow, SettingsSection } from "../SettingsSection";
  *
  * "Remember this device" persists the token and the (ciphertext-only)
  * keyAttributes in localStorage, never the master key: reopening asks for the
- * password once and unwraps the key here. Sign out clears both stores.
+ * password once and unwraps the key here. Sign out asks museum to revoke this
+ * session first (best-effort) and then clears both stores.
  *
  * Two-factor flow: the first login step fails with TwoFactorRequiredError;
  * the KEK is held only in this component's ref until the TOTP step swaps it
@@ -52,10 +54,14 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [totp, setTotp] = useState("");
-  const [rememberOnDevice, setRememberOnDevice] = useState(true);
+  const [rememberOnDevice, setRememberOnDevice] = useState(false);
   const [awaitingTotp, setAwaitingTotp] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  // Bumped by "Forget this device": an unlock already awaiting Argon2id must
+  // not resurrect a session (or post a stale error) after the record is gone.
+  const unlockEpoch = useRef(0);
 
   const locked = !session && remembered !== null;
 
@@ -67,6 +73,7 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
     kekRef.current = null;
     totpSessionIdRef.current = null;
     setPending(false);
+    setNotice(null);
   };
 
   const finishLogin = (next: AccountSession) => {
@@ -118,25 +125,59 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
 
   const unlock = async () => {
     if (!remembered) return;
+    const epoch = ++unlockEpoch.current;
     setError(null);
     setPending(true);
     try {
       const next = await unlockRememberedDevice(remembered, password);
+      if (unlockEpoch.current !== epoch) return; // forgotten mid-flight
       saveAccountSession(next);
       setPassword("");
     } catch (err) {
+      if (unlockEpoch.current !== epoch) return;
       setError(
         err instanceof Error ? err.message : "could not unlock this device",
       );
     } finally {
-      setPending(false);
+      if (unlockEpoch.current === epoch) setPending(false);
     }
   };
 
   const forget = () => {
+    // Anything already awaiting the KDF is now stale.
+    unlockEpoch.current++;
+    // Locked means there is no live session, so the remembered token is
+    // disposable: ask museum to revoke it, best-effort, before dropping it.
+    // Signed in, the live session's token is still in use — leave it to
+    // Sign out.
+    const disposableToken = locked ? (remembered?.token ?? null) : null;
     forgetDevice();
     setPassword("");
     setError(null);
+    setPending(false);
+    if (disposableToken) {
+      void revokeAccountToken(getClient(), disposableToken);
+    }
+  };
+
+  const signOut = async () => {
+    const token = session?.token ?? null;
+    setError(null);
+    setPending(true);
+    let revoked = false;
+    try {
+      // Museum's /users/logout terminates exactly the session whose token is
+      // presented. Best-effort: offline, the local sign-out still completes.
+      if (token) revoked = await revokeAccountToken(getClient(), token);
+    } finally {
+      clearAccountSession();
+      setPending(false);
+    }
+    if (!revoked) {
+      setNotice(
+        "Signed out on this device. Your Ente server could not be reached, so this session's token may still be valid — revoke it in Ente if the device was lost.",
+      );
+    }
   };
 
   return (
@@ -145,9 +186,22 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
       intro="Sign in with your Ente account to browse every album you own — not just shared ones. Your password never leaves this browser: the login is SRP, and only handshake math crosses Journiv's proxy. Account keys stay in this tab."
       footer={
         session ? (
-          <Button variant="ghost" onClick={() => clearAccountSession()}>
-            Sign out
-          </Button>
+          <>
+            {remembered && (
+              <Button variant="ghost" onClick={forget}>
+                Forget this device
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              disabled={pending}
+              onClick={() => {
+                void signOut();
+              }}
+            >
+              {pending ? "Signing out…" : "Sign out"}
+            </Button>
+          </>
         ) : locked ? (
           <Button
             variant="default"
@@ -180,12 +234,22 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
         <p className="jv-settings-row__readonly">{museumUrl}</p>
       </SettingsRow>
       {session ? (
-        <SettingsRow label="Status">
-          <p className="jv-settings-row__readonly">Signed in</p>
-          <p className="jv-caption">
-            {session.email} — account keys kept in this tab only
-          </p>
-        </SettingsRow>
+        <>
+          <SettingsRow label="Status">
+            <p className="jv-settings-row__readonly">Signed in</p>
+            <p className="jv-caption">
+              {session.email} — account keys kept in this tab only
+            </p>
+          </SettingsRow>
+          {remembered && (
+            <SettingsRow label="This device">
+              <p className="jv-settings-row__readonly">Remembered</p>
+              <p className="jv-caption">
+                The sign-in token is kept here; the key is not.
+              </p>
+            </SettingsRow>
+          )}
+        </>
       ) : locked ? (
         <>
           <SettingsRow label="Account">
@@ -219,6 +283,7 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
         </>
       ) : (
         <>
+          {notice && <p className="jv-caption">{notice}</p>}
           <SettingsRow label="Email" htmlFor="ente-account-email">
             <Input
               id="ente-account-email"

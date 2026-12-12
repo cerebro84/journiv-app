@@ -339,6 +339,15 @@ export class EnteProxyClient {
     );
     return new Uint8Array(await response.arrayBuffer());
   }
+
+  /**
+   * Terminate this museum session (Sign out). Museum revokes exactly the
+   * presented token, so a copy taken earlier stops working too. The caller
+   * must not reuse the token afterwards.
+   */
+  async accountLogout(museumToken: string): Promise<void> {
+    await this.accountJson("/logout", museumToken, { method: "POST" });
+  }
 }
 
 /** Strict diff envelope shared by both proxy modes. */
