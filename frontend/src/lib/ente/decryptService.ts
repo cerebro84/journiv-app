@@ -35,6 +35,11 @@ const resultCache = new Map<number, Promise<Uint8Array>>();
 // coexist (the original arrives only when the user asks for it, and the
 // bytes stay resident until the tab closes — same policy as thumbnails).
 const fileResultCache = new Map<number, Promise<Uint8Array>>();
+// One blob URL per decrypted original, for the tab's lifetime. The
+// plaintext bytes sit in fileResultCache; the blob URL is the browser-side
+// handle the <img> needs. Revoking on overlay close would force a
+// re-decrypt of multi-megabyte files on every open.
+const fullBlobUrls = new Map<number, string>();
 // Unique ids for worker messages: a thumbnail and a full file for the same
 // asset can be in flight at once.
 let requestCounter = 0;
@@ -120,6 +125,27 @@ export interface DecryptMode {
 }
 
 /**
+ * The blob URL for a decrypted original, if it has been decrypted this tab.
+ */
+export function getFullBlobUrl(assetId: number): string | null {
+  return fullBlobUrls.get(assetId) ?? null;
+}
+
+/**
+ * Clear every cache that holds decrypted material or its blob handles.
+ * Called when the account session changes (sign-out): a new account (or a
+ * signed-out tab) must not be served plaintext fetched under the previous
+ * session's keys. Asset ids are museum-assigned and can be reused across
+ * museum contexts, so the numeric key alone is not a scope.
+ */
+export function resetDecryptCachesForSessionChange(): void {
+  resultCache.clear();
+  fileResultCache.clear();
+  for (const url of fullBlobUrls.values()) URL.revokeObjectURL(url);
+  fullBlobUrls.clear();
+}
+
+/**
  * Fetch and decrypt one asset's thumbnail through the shared worker.
  * Concurrent calls for the same asset id share one result.
  */
@@ -202,6 +228,20 @@ function decryptShared(
             });
           });
           resolve(plaintext);
+          if (kind === "file") {
+            // The overlay's <img> needs a browser-side handle; the bytes
+            // stay in fileResultCache for the tab's lifetime, so the blob
+            // URL does too (revoked on session change, not on close).
+            const existing = fullBlobUrls.get(asset.id);
+            if (!existing) {
+              fullBlobUrls.set(
+                asset.id,
+                URL.createObjectURL(
+                  new Blob([plaintext.buffer as ArrayBuffer]),
+                ),
+              );
+            }
+          }
         } catch (error) {
           // A stale task must not delete the FRESH service's cache entry for
           // the same id (a new call may have enqueued one after the reset).
@@ -229,6 +269,8 @@ export function resetDecryptServiceForTests(): void {
   epoch++;
   resultCache.clear();
   fileResultCache.clear();
+  for (const url of fullBlobUrls.values()) URL.revokeObjectURL(url);
+  fullBlobUrls.clear();
   const entries = [...pending.entries()];
   pending.clear();
   for (const [, p] of entries) {

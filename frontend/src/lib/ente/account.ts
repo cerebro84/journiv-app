@@ -1,5 +1,6 @@
 import type { EnteAlbumAsset } from "./album";
 import { base64ToBytes, bytesToBase64, bytesToBase64UrlSafe } from "./encoding";
+import { resetDecryptCachesForSessionChange } from "./decryptService";
 import { defineSecret } from "./secrets";
 import { loadSodium } from "./sodium";
 import { createSrpSession } from "./srp";
@@ -382,6 +383,9 @@ export function saveAccountSession(session: AccountSession): void {
     // works for this page load — it just does not survive a reload.
     memoryOnlySession = session;
   }
+  // A new account must not inherit the previous session's decrypted bytes
+  // or blob handles (museum file ids are not scoped to an account).
+  resetDecryptCachesForSessionChange();
   emitAccountChange();
 }
 
@@ -393,6 +397,8 @@ export function clearAccountSession(): void {
     // Nothing persisted anyway.
   }
   memoryOnlySession = null;
+  // Sign-out revokes every decrypted byte and blob handle the session held.
+  resetDecryptCachesForSessionChange();
   emitAccountChange();
 }
 
@@ -433,11 +439,17 @@ export async function loadAccountAssetIndex(
   const albums = await loadAccountAlbums(client, session);
   const index = new Map<number, EnteAlbumAsset>();
   for (const album of albums) {
-    const { assets } = await loadAlbumAssets(client, album.key, (sinceTime) =>
-      client.accountCollectionDiff(session.token, album.id, sinceTime),
-    );
-    for (const asset of assets) {
-      index.set(asset.id, asset);
+    // One broken album must not blank the gallery: a diff that throws (proxy
+    // hiccup, one unreadable collection) costs only its own photos.
+    try {
+      const { assets } = await loadAlbumAssets(client, album.key, (sinceTime) =>
+        client.accountCollectionDiff(session.token, album.id, sinceTime),
+      );
+      for (const asset of assets) {
+        index.set(asset.id, asset);
+      }
+    } catch {
+      // Album skipped; the rest of the index stays usable.
     }
   }
   return index;

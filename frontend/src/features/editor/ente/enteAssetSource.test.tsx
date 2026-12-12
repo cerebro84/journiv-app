@@ -177,9 +177,7 @@ describe("useEnteAssetSource", () => {
     // key. The worker replies carry REQUEST ids (a thumbnail and a full file
     // for one asset must not collide), so the assertion is set-shaped: the
     // posted keys are exactly the album's per-file keys, one each.
-    const postedKeys = workerMessages
-      .map((msg) => String(msg.keyB64))
-      .sort();
+    const postedKeys = workerMessages.map((msg) => String(msg.keyB64)).sort();
     const expectedKeys = album.files
       .map((f) => bytesToBase64(f.fileKey))
       .sort();
@@ -262,7 +260,7 @@ describe("useEnteAssetSource", () => {
                 keyDecryptionNonce: f.keyDecryptionNonce,
                 metadata: f.metadata,
                 thumbnail: f.thumbnail,
-              file: f.file,
+                file: f.file,
                 info: { fileSize: 4096 },
                 updationTime: f.updationTime,
                 isDeleted: f.isDeleted,

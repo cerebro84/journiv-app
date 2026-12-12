@@ -6,14 +6,14 @@ import {
   Lock,
   Paperclip,
   TriangleAlert,
-  X,
 } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import type {
   MomentMediaResponse,
   MomentResponse,
 } from "../../api/generated/types.gen";
 import { cx } from "../../lib/cx";
+import { Dialog, DialogContent, DialogTitle } from "../ui/dialog";
 import { EnteProxyClient } from "../../lib/ente/api";
 import {
   openEnteFullFile,
@@ -304,7 +304,9 @@ function EnteMediaItem({
   frame: { className: string; style?: { aspectRatio?: string } };
   action?: ReactNode;
 }) {
-  const { url, status, asset } = useEnteMediaPreview(item.origin?.external_id);
+  const { url, status, asset, mode } = useEnteMediaPreview(
+    item.origin?.external_id,
+  );
   const clientRef = useRef<EnteProxyClient | null>(null);
   const getClient = () => (clientRef.current ??= new EnteProxyClient());
   const noun = item.media_type === "image" ? "Photo" : "Media";
@@ -319,7 +321,7 @@ function EnteMediaItem({
     if (!asset) return;
     setFull({ state: "loading", url: null });
     try {
-      const fullUrl = await openEnteFullFile(getClient(), asset);
+      const fullUrl = await openEnteFullFile(getClient(), asset, mode);
       setFull({ state: "open", url: fullUrl });
     } catch {
       setFull({ state: "error", url: null });
@@ -422,10 +424,12 @@ function EnteMediaItem({
 }
 
 /**
- * Full-screen overlay for one decrypted Ente original. Self-contained on
- * purpose (see the comment at its call site): Esc/click closes, the image
- * is a `blob:` URL that stays valid for the tab's lifetime. A format the
- * browser cannot render (HEIC, for one) surfaces as an inline error.
+ * Full-screen overlay for one decrypted Ente original, on the app's Radix
+ * dialog primitive — focus trap, focus restore to the opener, and Esc come
+ * from it. Self-contained on purpose (see the comment at its call site):
+ * the shared lightbox is keyed on signed URLs, and an on-demand decrypt
+ * cannot preload a slide list. A format the browser cannot render (HEIC,
+ * for one) surfaces as an inline error.
  */
 function EnteImageViewer({
   src,
@@ -437,44 +441,33 @@ function EnteImageViewer({
   onClose: () => void;
 }) {
   const [broken, setBroken] = useState(false);
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
   return (
-    <div
-      className="jv-ente-viewer"
-      role="dialog"
-      aria-modal="true"
-      aria-label={alt || "Ente photo"}
-      onClick={onClose}
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
     >
-      {broken ? (
-        <span className="jv-media__note">
-          <ImageOff aria-hidden="true" size={16} />
-          This format can’t be displayed in this browser
-        </span>
-      ) : (
-        <img
-          className="jv-ente-viewer__image"
-          src={src}
-          alt={alt}
-          onClick={(event) => event.stopPropagation()}
-          onError={() => setBroken(true)}
-        />
-      )}
-      <button
-        type="button"
-        className="jv-ente-viewer__close"
-        aria-label="Close"
-        onClick={onClose}
+      <DialogContent
+        className="flex h-screen max-h-none w-screen max-w-none items-center justify-center gap-0 border-0 bg-transparent p-0 ring-0"
+        showCloseButton
       >
-        <X aria-hidden="true" size={20} />
-      </button>
-    </div>
+        <DialogTitle className="sr-only">{alt || "Ente photo"}</DialogTitle>
+        {broken ? (
+          <span className="jv-media__note">
+            <ImageOff aria-hidden="true" size={16} />
+            This format can’t be displayed in this browser
+          </span>
+        ) : (
+          <img
+            className="max-h-[96vh] max-w-[96vw] object-contain"
+            src={src}
+            alt={alt}
+            onError={() => setBroken(true)}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 

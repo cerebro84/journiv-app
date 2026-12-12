@@ -165,10 +165,9 @@ describe("decryptService", () => {
   });
 
   it("decrypts the FULL FILE with the content header, cached apart from thumbnails", async () => {
-    const previewCallsBefore =
-      vi.mocked(client.previewBytes).mock.calls.length;
-    const downloadCallsBefore =
-      vi.mocked(client.downloadBytes).mock.calls.length;
+    const previewCallsBefore = vi.mocked(client.previewBytes).mock.calls.length;
+    const downloadCallsBefore = vi.mocked(client.downloadBytes).mock.calls
+      .length;
     const postsBefore = postCount;
 
     const thumb = await decryptThumbnailShared(client, asset(1));

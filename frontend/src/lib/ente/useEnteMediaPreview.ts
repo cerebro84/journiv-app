@@ -11,6 +11,7 @@ import { loadAlbumAssets, type EnteAlbumAsset } from "./album";
 import {
   decryptFileShared,
   decryptThumbnailShared,
+  getFullBlobUrl,
   type DecryptMode,
 } from "./decryptService";
 import {
@@ -41,6 +42,11 @@ export function useEnteMediaPreview(fileId: string | null | undefined): {
   status: EntePreviewStatus;
   /** The resolved asset (key non-enumerable) — the full-file opener needs it. */
   asset: EnteAlbumAsset | undefined;
+  /**
+   * The decrypt mode this row's bytes must be fetched with (account proxy
+   * vs share-link endpoints) — undefined means share-link mode.
+   */
+  mode: DecryptMode | undefined;
 } {
   // Reactive: a re-link in Settings (same tab) updates this without a remount.
   const keys = useSyncExternalStore(subscribeAlbumKeys, albumKeysSnapshot);
@@ -140,31 +146,30 @@ export function useEnteMediaPreview(fileId: string | null | undefined): {
     assetQuery.isError,
   ]);
 
-  return { url: state.url, status: state.status, asset };
+  return {
+    url: state.url,
+    status: state.status,
+    asset,
+    mode: account?.token ? { accountToken: account.token } : undefined,
+  };
 }
 
 // --- Full-file decrypt (phase 2b's viewer input) ---------------------------
 
-// One blob URL per decrypted original, for the tab's lifetime. The plaintext
-// bytes already sit in the shared worker's file cache; the blob URL adds the
-// browser-side handle the <img>/<video> needs. Revoking on close would
-// force a re-decrypt of multi-megabyte files on every open.
-const fullBlobUrls = new Map<number, string>();
-
 /**
  * Decrypt (or reuse) an asset's ORIGINAL and return a `blob:` URL for it.
  * Heavy: multi-megabyte ciphertext through the proxy + worker — call on
- * user intent (a click to open full screen), never speculatively.
+ * user intent (a click to open full screen), never speculatively. The URL
+ * and the decrypted bytes are cached for the tab in the decrypt service and
+ * cleared when the account session changes.
  */
 export async function openEnteFullFile(
   client: EnteProxyClient,
   asset: EnteAlbumAsset,
   mode?: DecryptMode,
 ): Promise<string> {
-  const cached = fullBlobUrls.get(asset.id);
-  if (cached) return cached;
-  const bytes = await decryptFileShared(client, asset, mode);
-  const url = URL.createObjectURL(new Blob([bytes.buffer as ArrayBuffer]));
-  fullBlobUrls.set(asset.id, url);
+  await decryptFileShared(client, asset, mode);
+  const url = getFullBlobUrl(asset.id);
+  if (!url) throw new Error("decrypted original is not available");
   return url;
 }
