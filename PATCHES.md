@@ -101,5 +101,6 @@ set `JOURNIV_APP_IMAGE` to the built image.
   forwards and stores nothing (`/integrations/ente/account/*`), and the
   header joins the SSRF guard's cross-host stripped set. srpM2 is
   verified client-side (mutual auth). Phase 2b (full-file decrypt +
-  viewer) and 2c (persistence) remain open.
+  self-contained overlay viewer, decrypt-on-demand, session-scoped
+  caches) landed and reviewed; 2c (persistence) remains open.
 - Backend changes are verified in CI only; the host has no `uv`/`pip`.
