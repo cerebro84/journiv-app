@@ -43,6 +43,10 @@ const fullBlobUrls = new Map<number, string>();
 // Unique ids for worker messages: a thumbnail and a full file for the same
 // asset can be in flight at once.
 let requestCounter = 0;
+// Bumped by resetDecryptCachesForSessionChange: an in-flight file decrypt
+// that started under the previous session must not publish its blob URL
+// into the fresh session's cache.
+let sessionGeneration = 0;
 // In-flight worker requests, so a fatal worker error can reject them all.
 const pending = new Map<
   number,
@@ -139,6 +143,7 @@ export function getFullBlobUrl(assetId: number): string | null {
  * museum contexts, so the numeric key alone is not a scope.
  */
 export function resetDecryptCachesForSessionChange(): void {
+  sessionGeneration++;
   resultCache.clear();
   fileResultCache.clear();
   for (const url of fullBlobUrls.values()) URL.revokeObjectURL(url);
@@ -189,6 +194,7 @@ function decryptShared(
         // thumbnail and a full file for the same asset can be in flight at
         // once and must not collide.
         const requestId = ++requestCounter;
+        const taskSessionGen = sessionGeneration;
         try {
           const token = mode?.accountToken;
           const ciphertext =
@@ -231,15 +237,19 @@ function decryptShared(
           if (kind === "file") {
             // The overlay's <img> needs a browser-side handle; the bytes
             // stay in fileResultCache for the tab's lifetime, so the blob
-            // URL does too (revoked on session change, not on close).
-            const existing = fullBlobUrls.get(asset.id);
-            if (!existing) {
-              fullBlobUrls.set(
-                asset.id,
-                URL.createObjectURL(
-                  new Blob([plaintext.buffer as ArrayBuffer]),
-                ),
-              );
+            // URL does too (revoked on session change, not on close). An
+            // in-flight decrypt that started under the PREVIOUS session
+            // must not publish into the fresh session's cache.
+            if (taskSessionGen === sessionGeneration) {
+              const existing = fullBlobUrls.get(asset.id);
+              if (!existing) {
+                fullBlobUrls.set(
+                  asset.id,
+                  URL.createObjectURL(
+                    new Blob([plaintext.buffer as ArrayBuffer]),
+                  ),
+                );
+              }
             }
           }
         } catch (error) {
