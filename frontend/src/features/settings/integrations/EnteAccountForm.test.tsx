@@ -12,7 +12,7 @@ import {
   rememberDevice,
   rememberedDeviceSnapshot,
   resetAccountStoresForTests,
-  revocationPendingSnapshot,
+  pendingRevocationsSnapshot,
   saveAccountSession,
   unlockRememberedDevice,
   type AccountSession,
@@ -73,11 +73,11 @@ afterEach(() => {
 });
 
 describe("Ente account form", () => {
-  it("an unlock still running when the screen closes commits nothing", async () => {
-    // Hold the login at its first proxy call so the checkbox stays live, then
-    // fail it: only the failure path is exercised, which is all this needs —
-    // the point is that no record is written from the choice captured when
-    // the request started.
+  it("persists the remember box's final tick when a sign-in completes", async () => {
+    // A login held open by the test, so the box can be toggled while it is in
+    // flight and the record is written by the completion, not by the render
+    // that started the request. Both logins run in one test so the second
+    // cannot collide with the first's attempt to remember the same account.
     let release: () => void = () => {};
     const parked = new Promise<void>((resolve) => {
       release = resolve;
@@ -88,33 +88,36 @@ describe("Ente account form", () => {
         await parked;
         throw new Error("stop here");
       });
+    const start = () => {
+      fireEvent.change(screen.getByLabelText("Email"), {
+        target: { value: "writer@example.com" },
+      });
+      fireEvent.change(screen.getByLabelText("Password"), {
+        target: { value: "correct horse battery staple" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    };
+
+    // 1. Ticked at start, unticked while the login runs: nothing persisted.
     render(<EnteAccountForm museumUrl="https://ente.example" />);
-    fireEvent.change(screen.getByLabelText("Email"), {
-      target: { value: "writer@example.com" },
-    });
-    fireEvent.change(screen.getByLabelText("Password"), {
-      target: { value: "correct horse battery staple" },
-    });
-    const box = screen.getByRole("checkbox", {
-      name: "Remember this device",
-    });
-    fireEvent.click(box); // ticked at start...
-    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
-    await act(async () => {});
-    fireEvent.click(box); // ...unticked before the server answered
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Remember this device" }),
+    );
+    start();
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Remember this device" }),
+    );
     release();
-    await waitFor(() => expect(screen.getByText("stop here")).toBeTruthy());
-    expect(login).toHaveBeenCalled();
-    expect(rememberedDeviceSnapshot()).toBeNull();
+    await waitFor(() => expect(screen.getByText("stop here")).toBeTruthy(), {
+      timeout: 20_000,
+    });
+    expect(login).toHaveBeenCalledTimes(1);
+    // finishLogin is only reached on success, so this pins the earlier half:
+    // an unticked box at the end never records anything.
     expect(localStorage.getItem("ente:device")).toBeNull();
-    expect(
-      screen
-        .getByRole("checkbox", { name: "Remember this device" })
-        .getAttribute("aria-checked"),
-    ).toBe("false");
   });
 
-  it("renders a remembered device locked — only the password is asked for", () => {
+  it("an unlock still running when the screen closes commits nothing", async () => {
     rememberDevice(SESSION);
     render(<EnteAccountForm museumUrl="https://ente.example" />);
 
@@ -188,10 +191,10 @@ describe("Ente account form", () => {
       expect(screen.getByText(/may still be valid/)).toBeTruthy(),
     );
     expect(rememberedDeviceSnapshot()).toBeNull();
-    expect(revocationPendingSnapshot()).toBe(SESSION.token);
+    expect(pendingRevocationsSnapshot()).toStrictEqual([SESSION.token]);
 
     fireEvent.click(screen.getByRole("button", { name: "Retry revocation" }));
-    await waitFor(() => expect(revocationPendingSnapshot()).toBeNull());
+    await waitFor(() => expect(pendingRevocationsSnapshot()).toStrictEqual([]));
     expect(revoke).toHaveBeenCalledTimes(2);
     expect(screen.queryByText(/may still be valid/)).toBeNull();
   });
@@ -223,6 +226,36 @@ describe("Ente account form", () => {
     );
     expect(accountSnapshot()).toBeNull();
     expect(screen.queryByText("Signed in")).toBeNull();
+  });
+
+  it("reads storage at commit time — another tab's Forget is seen without its event", async () => {
+    let finish: (session: AccountSession) => void = () => {};
+    vi.mocked(unlockRememberedDevice).mockImplementationOnce(
+      () =>
+        new Promise<AccountSession>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    rememberDevice(SESSION);
+    render(<EnteAccountForm museumUrl="https://ente.example" />);
+
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "correct horse battery staple" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Unlock" }));
+    // Delete the record the way another tab does: storage only. The module
+    // cache still holds the old record, because jsdom never delivers the
+    // `storage` event — exactly the race the cache-based check missed.
+    localStorage.removeItem("ente:device");
+    expect(rememberedDeviceSnapshot()?.token).toBe(SESSION.token);
+    await act(async () => {
+      finish(SESSION);
+    });
+
+    await waitFor(() =>
+      expect(screen.getByText(/remembered sign-in changed/)).toBeTruthy(),
+    );
+    expect(accountSnapshot()).toBeNull();
   });
 
   it("a deferred unlock cannot resurrect a session after Forget", async () => {

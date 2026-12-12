@@ -19,9 +19,11 @@ import { loadAlbumAssets } from "./album";
  * tab. What crosses journiv's proxy is SRP handshake math and ciphertext.
  * The live session — master key included — is sessionStorage only and dies
  * with the tab, same policy as the album key. Phase 2c adds a second,
- * narrower store for "remember this device": the museum token and the
- * keyAttributes, which are ciphertext throughout (the master key is sealed
- * under the KEK). The master key is never persisted, so reopening a tab asks
+ * narrower store for "remember this device": the museum token plus the
+ * account's keyAttributes, which hold no plaintext key (the master key is
+ * sealed under the KEK, the account secret key under the master key) while
+ * the salt, nonces, public key and Argon2id limits are not secret at all.
+ * The master key is never persisted, so reopening a tab asks
  * for the password once and re-derives the KEK here. See the two stores at
  * the bottom of the login section.
  */
@@ -408,6 +410,16 @@ export function clearAccountSession(): void {
   forgetDevice();
   // Sign-out revokes every decrypted byte and blob handle the session held.
   resetDecryptCachesForSessionChange();
+  // A parked token is one this tab could not revoke. Sign out revokes this
+  // tab's session, so the retry loop has nothing left to answer for; drop the
+  // list with the session rather than carry credentials past the exit.
+  revocationSnapshot = [];
+  try {
+    sessionStorage.removeItem(REVOCATION_STORE_KEY);
+  } catch {
+    // Nothing persisted anyway.
+  }
+  emitRevocationChange();
   emitAccountChange();
 }
 
@@ -439,33 +451,52 @@ export class WrongPasswordError extends Error {
 }
 
 /**
- * A token "Forget this device" could not revoke. The record is already gone,
- * so the browser no longer holds its only copy; parking the token here (tab
- * lifetime, cleared by a retry, by Sign out, or when the tab closes) is what
- * lets the UI warn and retry instead of claiming a revocation that never
- * happened.
+ * Tokens whose revocation has not been confirmed, oldest first.
+ *
+ * A parked token is a credential the browser has no other copy of: "Forget
+ * this device" deletes the record before it can know the answer, and a tab
+ * killed mid-request would otherwise lose the only handle on a session that
+ * is still open at museum. So the token is parked BEFORE the request is made
+ * and removed only once museum confirms, which makes a crash, a failed call
+ * and a silent overwrite all recoverable.
+ *
+ * It is a LIST because two failures must not collapse into one: a second
+ * unrevoked token would be lost by a single-value store. Clear is
+ * compare-and-remove, so a retry can only retire the token it actually
+ * revoked.
+ *
+ * Tab lifetime (`sessionStorage`): it dies with the tab like the session it
+ * belonged to, and "Sign out" clears it, since every Ente session this tab
+ * opened is revoked there.
  */
 const REVOCATION_STORE_KEY = "ente:revocationPending";
-let revocationSnapshot: string | null | undefined;
+let revocationSnapshot: string[] | undefined;
 const revocationListeners = new Set<Listener>();
 
-function storedPendingRevocation(): string | null | undefined {
+function storedPendingRevocations(): string[] {
   try {
     const raw = sessionStorage.getItem(REVOCATION_STORE_KEY);
-    return typeof raw === "string" && raw.length > 0 ? raw : null;
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter(
+          (value): value is string =>
+            typeof value === "string" && value.length > 0,
+        )
+      : [];
   } catch {
-    return undefined;
+    return [];
   }
 }
 
 function emitRevocationChange(): void {
-  revocationSnapshot = storedPendingRevocation();
+  revocationSnapshot = storedPendingRevocations();
   for (const listener of [...revocationListeners]) listener();
 }
 
-/** True until the store has been read once (a `useSyncExternalStore` gate). */
-export function revocationPendingSnapshot(): string | null | undefined {
-  return revocationSnapshot ?? storedPendingRevocation();
+/** The unrevoked tokens this tab is holding, in the order they were parked. */
+export function pendingRevocationsSnapshot(): string[] {
+  return revocationSnapshot ?? storedPendingRevocations();
 }
 
 export function subscribeRevocationPending(listener: Listener): () => void {
@@ -475,38 +506,60 @@ export function subscribeRevocationPending(listener: Listener): () => void {
   };
 }
 
-/** Park a token whose revocation failed, so the UI can say so and retry. */
-export function markRevocationPending(token: string): void {
+/**
+ * Park a token whose revocation is about to be attempted. Returns the full
+ * pending list; the caller removes the token once museum confirms.
+ */
+export function markRevocationPending(token: string): string[] {
+  const next = storedPendingRevocations();
+  if (!next.includes(token)) next.push(token);
   try {
-    sessionStorage.setItem(REVOCATION_STORE_KEY, token);
-  } catch {
-    // No tab storage: the warning still appears in this render, and the tab
-    // closing is the end of the evidence either way.
-  }
-  emitRevocationChange();
-}
-
-/** Retry from the warning row. Returns whether museum confirmed. */
-export async function retryPendingRevocation(client: {
-  accountLogout(museumToken: string): Promise<void>;
-}): Promise<boolean> {
-  const token = storedPendingRevocation();
-  if (!token) {
+    // A LIST, not one value: two failed revocations must both survive.
+    sessionStorage.setItem(REVOCATION_STORE_KEY, JSON.stringify(next));
     emitRevocationChange();
-    return true;
+    return next;
+  } catch {
+    // Storage unavailable (private mode, quota): keep it in memory for this
+    // page load so the warning and the retry still work. It cannot outlive
+    // the render, and the comment above must not pretend otherwise.
+    revocationSnapshot = next;
+    for (const listener of [...revocationListeners]) listener();
+    return next;
   }
-  if (!(await revokeAccountToken(client, token))) return false;
-  clearPendingRevocation();
-  return true;
 }
 
-function clearPendingRevocation(): void {
+/** Remove a token whose revocation museum confirmed. */
+export function clearPendingRevocation(token: string): void {
+  // Read the in-memory copy too: when storage is unavailable that is the only
+  // place the token lives, and a re-read of storage would erase it.
+  const current = revocationSnapshot ?? storedPendingRevocations();
+  const next = current.filter((entry) => entry !== token);
+  revocationSnapshot = next;
   try {
-    sessionStorage.removeItem(REVOCATION_STORE_KEY);
+    if (next.length === 0) sessionStorage.removeItem(REVOCATION_STORE_KEY);
+    else sessionStorage.setItem(REVOCATION_STORE_KEY, JSON.stringify(next));
   } catch {
-    // Nothing persisted anyway.
+    // Nothing persisted anyway; the in-memory copy is what the UI sees.
+  }
+  for (const listener of [...revocationListeners]) listener();
+}
+
+/**
+ * Retry every parked token. Compare-and-clear: a token is retired only after
+ * its own call succeeded, so a failure cannot discard another token's record.
+ * Returns the tokens museum still has not confirmed.
+ */
+export async function retryPendingRevocations(client: {
+  accountLogout(museumToken: string): Promise<void>;
+}): Promise<string[]> {
+  const tokens = pendingRevocationsSnapshot();
+  const failed: string[] = [];
+  for (const token of tokens) {
+    if (!(await revokeAccountToken(client, token))) failed.push(token);
+    else clearPendingRevocation(token);
   }
   emitRevocationChange();
+  return failed;
 }
 
 const REMEMBERED_STORE_KEY = "ente:device";
@@ -516,7 +569,7 @@ export interface RememberedDevice {
   userId: number;
   /** Museum bearer token — the only live credential this record holds. */
   token: string;
-  /** All ciphertext; the master key in here is sealed under the password. */
+  /** No plaintext key: the master key sealed under the password's KEK. */
   keyAttributes: EnteKeyAttributes;
   /** ms since epoch, so the UI can say how old the record is. */
   rememberedAt: number;
@@ -618,6 +671,16 @@ export function subscribeRememberedDevice(listener: Listener): () => void {
 
 export function rememberedDeviceSnapshot(): RememberedDevice | null {
   return rememberedSnapshot;
+}
+
+/**
+ * The record as it is on disk right now, not the cached snapshot. A commit
+ * that has been awaiting Argon2id must not trust the cache: another tab's
+ * Forget reaches it only when the `storage` event is delivered, which can be
+ * after the KDF finishes. Reading storage is synchronous and cheap here.
+ */
+export function readRememberedDeviceFromStorage(): RememberedDevice | null {
+  return storedRememberedDevice();
 }
 
 /**
@@ -723,7 +786,7 @@ export function resetAccountStoresForTests(): void {
   snapshot = storedAccount();
   memoryOnlySession = null;
   rememberedSnapshot = storedRememberedDevice();
-  revocationSnapshot = storedPendingRevocation();
+  revocationSnapshot = storedPendingRevocations();
 }
 
 // --- Owned collections (the picker's album list) ---------------------------

@@ -6,12 +6,13 @@ import {
   completeTwoFactor,
   forgetDevice,
   loginWithPassword,
+  clearPendingRevocation,
   markRevocationPending,
+  pendingRevocationsSnapshot,
   rememberDevice,
   rememberedDeviceSnapshot,
   resetAccountStoresForTests,
-  retryPendingRevocation,
-  revocationPendingSnapshot,
+  retryPendingRevocations,
   revokeAccountToken,
   saveAccountSession,
   unlockRememberedDevice,
@@ -647,53 +648,100 @@ describe("remembered device (phase 2c)", () => {
     await expect(revokeAccountToken(offline, "t")).resolves.toBe(false);
   });
 
-  it("parks a token whose revocation failed, and clears it once a retry succeeds", async () => {
+  it("parks every unrevoked token, and retires only the ones a retry confirms", async () => {
     markRevocationPending(TOKEN);
-    expect(revocationPendingSnapshot()).toBe(TOKEN);
-    expect(sessionStorage.getItem("ente:revocationPending")).toBe(TOKEN);
+    expect(pendingRevocationsSnapshot()).toStrictEqual([TOKEN]);
+    expect(sessionStorage.getItem("ente:revocationPending")).toBe(
+      JSON.stringify([TOKEN]),
+    );
 
     const offline = {
       accountLogout: vi.fn(async () => {
         throw new Error("offline");
       }),
     };
-    await expect(retryPendingRevocation(offline)).resolves.toBe(false);
-    expect(revocationPendingSnapshot()).toBe(TOKEN);
+    await expect(retryPendingRevocations(offline)).resolves.toStrictEqual([
+      TOKEN,
+    ]);
+    expect(pendingRevocationsSnapshot()).toStrictEqual([TOKEN]);
 
     const online = {
       accountLogout: vi.fn(async () => {}),
     };
-    await expect(retryPendingRevocation(online)).resolves.toBe(true);
+    await expect(retryPendingRevocations(online)).resolves.toStrictEqual([]);
     expect(online.accountLogout).toHaveBeenCalledWith(TOKEN);
-    expect(revocationPendingSnapshot()).toBeNull();
+    expect(pendingRevocationsSnapshot()).toStrictEqual([]);
     expect(sessionStorage.getItem("ente:revocationPending")).toBeNull();
   });
 
-  it("the pending-revocation store survives a Forget, unlike the record", () => {
-    rememberDevice(
-      JSON.parse(
-        JSON.stringify({
-          email: EMAIL,
-          userId: USER_ID,
-          token: TOKEN,
-          keyAttributes: {
-            kekSalt: "s",
-            encryptedKey: "e",
-            keyDecryptionNonce: "n",
-            publicKey: "p",
-            encryptedSecretKey: "esk",
-            secretKeyDecryptionNonce: "skn",
-            memLimit: 8192,
-            opsLimit: 1,
-          },
-          rememberedAt: 1,
-        }),
-      ),
+  it("keeps a second unrevolked token — one failure never overwrites another", async () => {
+    markRevocationPending("token-a");
+    markRevocationPending("token-b");
+    expect(pendingRevocationsSnapshot()).toStrictEqual(["token-a", "token-b"]);
+
+    // A retry that confirms only B must leave A parked.
+    const onlyB = {
+      accountLogout: vi.fn(async (token: string) => {
+        if (token !== "token-b") throw new Error("offline");
+      }),
+    };
+    await expect(retryPendingRevocations(onlyB)).resolves.toStrictEqual([
+      "token-a",
+    ]);
+    expect(pendingRevocationsSnapshot()).toStrictEqual(["token-a"]);
+  });
+
+  it("compares-and-clears one token without touching the others", () => {
+    markRevocationPending("token-a");
+    markRevocationPending("token-b");
+    clearPendingRevocation("token-a");
+    expect(pendingRevocationsSnapshot()).toStrictEqual(["token-b"]);
+    expect(sessionStorage.getItem("ente:revocationPending")).toBe(
+      JSON.stringify(["token-b"]),
     );
+  });
+
+  it("keeps the pending token and the warning when storage refuses to write", () => {
+    const setItem = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new Error("quota");
+      });
+    markRevocationPending(TOKEN);
+    expect(sessionStorage.getItem("ente:revocationPending")).toBeNull();
+    // In memory, so the warning row and the retry still have something to use.
+    expect(pendingRevocationsSnapshot()).toStrictEqual([TOKEN]);
+    setItem.mockRestore();
+  });
+
+  it("the pending-revocation store survives a Forget, unlike the record", () => {
+    rememberDevice({
+      email: EMAIL,
+      userId: USER_ID,
+      token: TOKEN,
+      masterKeyB64: "",
+      keyAttributes: {
+        kekSalt: "s",
+        encryptedKey: "e",
+        keyDecryptionNonce: "n",
+        publicKey: "p",
+        encryptedSecretKey: "esk",
+        secretKeyDecryptionNonce: "skn",
+        memLimit: 8192,
+        opsLimit: 1,
+      },
+    });
     forgetDevice();
     markRevocationPending(TOKEN);
     expect(rememberedDeviceSnapshot()).toBeNull();
-    expect(revocationPendingSnapshot()).toBe(TOKEN);
+    expect(pendingRevocationsSnapshot()).toStrictEqual([TOKEN]);
+  });
+
+  it("Sign out drops the parked list with the session", () => {
+    markRevocationPending(TOKEN);
+    clearAccountSession();
+    expect(pendingRevocationsSnapshot()).toStrictEqual([]);
+    expect(sessionStorage.getItem("ente:revocationPending")).toBeNull();
   });
 
   it("unlocks a remembered device with the password — no network, same key", async () => {

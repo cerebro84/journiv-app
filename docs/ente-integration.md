@@ -285,9 +285,10 @@ Question: how long may the account's key material live in the browser?
 **Decision: the token persists, the key does not.**
 
 - "Remember this device" (a checkbox on the sign-in form, **off by
-  default** and clearable at any time from both the signed-in and the
-  locked state) writes `{email, userId, token, keyAttributes,
-  rememberedAt}` to `localStorage` under `ente:device`.
+  default**, and clearable from both the signed-in and the locked
+  state — the button stays live even while an unlock is running) writes
+  `{email, userId, token, keyAttributes, rememberedAt}` to
+  `localStorage` under `ente:device`.
   `keyAttributes` holds **no plaintext key**: `encryptedKey` and
   `encryptedSecretKey` are the master key sealed under the KEK and the
   account secret key sealed under the master key. The other fields are
@@ -310,14 +311,16 @@ Question: how long may the account's key material live in the browser?
   valid there), then clears both stores. "Forget this device" drops the
   durable record without touching a live tab session, and is offered in
   both the signed-in and the locked state; when the device is locked
-  there is no live session to preserve, so it also asks museum to
-  revoke the record's token, **and waits for the answer**. If that
-  fails — offline, museum down — the record is already gone, so the
-  token is parked in this tab as pending and the section says plainly
-  that it may still be valid, with a retry. A profile copied earlier is
-  not revoked until that retry succeeds, or until you revoke the
-  session in Ente. Sign out has the same exposure and reports it the
-  same way.
+  there is no live session to preserve, so it also revokes the record's
+  token at museum, **and waits for the answer**. The token is parked in
+  this tab *before* the request (a tab killed mid-request would otherwise
+  lose the only handle on a session still open at museum) and removed
+  only on confirmation. If museum cannot be reached, the section says
+  plainly that the token may still be valid, with a retry; the parked
+  list holds every unconfirmed token, so a second failure never
+  overwrites a first. A profile copied earlier is not revoked until a
+  retry succeeds, or until you revoke the session in Ente. Sign out has
+  the same exposure and reports it the same way.
 - **Rejected: persisting the master key.** Plaintext in `localStorage`
   would turn a copied browser profile or a single same-origin XSS into
   permanent access to the whole library, where the current blast radius
@@ -329,10 +332,12 @@ Question: how long may the account's key material live in the browser?
   1. **The session token** — a general museum session, so it can read
      and *mutate* the account's files (create, update, trash) until it
      is revoked server-side. "Sign out" now revokes the live session,
-     but it cannot revoke a copy taken earlier, and ente-src's own
-     `Logout` comment notes a token may stay cached on other instances
-     for up to ~10 minutes. Revoke the device's sessions in Ente if in
-     doubt.
+     so a *copied value of that same token* stops working too once the
+     revocation lands — subject to ente-src's own note that a token may
+     stay cached on other instances for up to ~10 minutes. What
+     revocation cannot recall is the copy itself, or the ciphertext
+     below: a profile copied before the revocation keeps both. Revoke
+     the device's sessions in Ente if in doubt.
   2. **An offline password verifier** — `encryptedKey` +
      `keyDecryptionNonce` + the (public) salt and Argon2id params. A
      guess can be checked locally: derive the KEK, attempt

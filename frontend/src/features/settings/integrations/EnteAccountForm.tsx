@@ -2,14 +2,16 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   accountSnapshot,
   clearAccountSession,
+  clearPendingRevocation,
   completeTwoFactor,
   forgetDevice,
   loginWithPassword,
   markRevocationPending,
   rememberDevice,
   rememberedDeviceSnapshot,
-  retryPendingRevocation,
-  revocationPendingSnapshot,
+  readRememberedDeviceFromStorage,
+  retryPendingRevocations,
+  pendingRevocationsSnapshot,
   revokeAccountToken,
   saveAccountSession,
   subscribeAccount,
@@ -51,10 +53,11 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
     subscribeRememberedDevice,
     rememberedDeviceSnapshot,
   );
-  // A token whose revocation failed: shown, and retryable, until it succeeds.
-  const pendingRevocation = useSyncExternalStore(
+  // Tokens this tab could not revoke yet: shown, and retryable, until they
+  // succeed.
+  const pendingRevocations = useSyncExternalStore(
     subscribeRevocationPending,
-    revocationPendingSnapshot,
+    pendingRevocationsSnapshot,
   );
   const clientRef = useRef<EnteProxyClient | null>(null);
   const getClient = () => (clientRef.current ??= new EnteProxyClient());
@@ -159,9 +162,17 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
       if (unlockEpoch.current !== epoch) return; // forgotten or unmounted
       // The record must still be the one this attempt started with: another
       // tab may have forgotten or replaced it while Argon2id ran. The epoch
-      // cannot see that, so compare the live record.
-      const live = rememberedDeviceSnapshot();
-      if (live === null || live.token !== device.token) {
+      // cannot see that, and the `storage` event that updates the cache can
+      // arrive after the KDF finishes — so read storage itself, and compare
+      // the account as well as the token (a re-remembered record with the
+      // same token but another account is still a different record).
+      const live = readRememberedDeviceFromStorage();
+      if (
+        live === null ||
+        live.token !== device.token ||
+        live.userId !== device.userId ||
+        live.email !== device.email
+      ) {
         setPassword("");
         setError(
           "this device's remembered sign-in changed while unlocking — sign in again",
@@ -180,27 +191,51 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
     }
   };
 
+  // One in flight at a time: a second Forget while the first is still
+  // revoking would read a record the first has already deleted.
+  const forgetting = useRef(false);
+  // Likewise for a second Sign out or Retry — duplicate requests would only
+  // produce a false "could not reach the server" notice.
+  const signingOut = useRef(false);
+  const retrying = useRef(false);
+
   const forget = async () => {
+    if (forgetting.current) return;
+    forgetting.current = true;
     // Anything already awaiting the KDF is now stale.
     unlockEpoch.current++;
+    setError(null);
+    try {
+      await attemptForget();
+    } finally {
+      forgetting.current = false;
+    }
+  };
+
+  /** Revoke the remembered token (locked only), then drop the record. */
+  const attemptForget = async (): Promise<void> => {
     // Locked means there is no live session, so the remembered token is
     // disposable: revoke it before dropping the last copy. Signed in, the
     // live session's token is still in use — leave it to Sign out.
     const disposableToken = locked ? (remembered?.token ?? null) : null;
+    if (disposableToken) {
+      // PARK FIRST, then delete. Waiting for the answer before parking loses
+      // the token if the tab dies mid-request, which is exactly when the
+      // museum-side session outlives the record. Parking first makes every
+      // interruption recoverable: the token is dropped only on confirmation.
+      markRevocationPending(disposableToken);
+    }
     forgetDevice();
     setPassword("");
-    setError(null);
-    if (!disposableToken) {
-      setPending(false);
-      return;
-    }
+    if (!disposableToken) return;
     setPending(true);
     setNotice(null);
     try {
-      if (!(await revokeAccountToken(getClient(), disposableToken))) {
-        // The record is gone, so this token now exists only on the museum
-        // side — park it so the warning can name it and the retry can find it.
-        markRevocationPending(disposableToken);
+      if (await revokeAccountToken(getClient(), disposableToken)) {
+        clearPendingRevocation(disposableToken);
+      } else {
+        // Still parked: the warning row names it and offers the retry.
+        setNotice(null);
       }
     } finally {
       setPending(false);
@@ -208,21 +243,29 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
   };
 
   const retryRevocation = async () => {
+    if (retrying.current) return;
+    retrying.current = true;
     setPending(true);
     setNotice(null);
     try {
-      const revoked = await retryPendingRevocation(getClient());
-      if (!revoked) {
+      const failed = await retryPendingRevocations(getClient());
+      if (failed.length > 0) {
+        const count = failed.length === 1 ? "token" : `${failed.length} tokens`;
         setNotice(
-          "Your Ente server is still unreachable. The sign-in token is kept in this tab and retried when you ask.",
+          `Your Ente server is still unreachable, so the sign-in ${count} could not be revoked. ${
+            failed.length === 1 ? "It is" : "They are"
+          } kept in this tab and retried when you ask.`,
         );
       }
     } finally {
+      retrying.current = false;
       setPending(false);
     }
   };
 
   const signOut = async () => {
+    if (signingOut.current) return;
+    signingOut.current = true;
     // Not gated on `pending`: an unlock can be several seconds of Argon2id,
     // and a user who wants out must not be told to wait for it.
     const token = session?.token ?? null;
@@ -234,6 +277,7 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
       // presented. Best-effort: offline, the local sign-out still completes.
       if (token) revoked = await revokeAccountToken(getClient(), token);
     } finally {
+      signingOut.current = false;
       clearAccountSession();
       setPending(false);
     }
@@ -254,7 +298,6 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
             {remembered && (
               <Button
                 variant="ghost"
-                disabled={pending}
                 onClick={() => {
                   void forget();
                 }}
@@ -302,17 +345,18 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
       <SettingsRow label="Server">
         <p className="jv-settings-row__readonly">{museumUrl}</p>
       </SettingsRow>
-      {pendingRevocation && (
+      {pendingRevocations.length > 0 && (
         <SettingsRow label="Sign-in token">
           <p className="jv-caption" role="alert">
-            This token may still be valid: your Ente server could not be reached
-            when this device was forgotten. Retry once it is reachable — or
-            revoke the session in Ente if the device was lost. The token is kept
-            in this tab until then, and forgotten when the tab closes.
+            {pendingRevocations.length === 1
+              ? "A sign-in token from this tab may still be valid: your Ente server could not be reached when this device was forgotten."
+              : `${pendingRevocations.length} sign-in tokens from this tab may still be valid: your Ente server could not be reached when they were forgotten.`}{" "}
+            Retry once it is reachable — or revoke the session in Ente if the
+            device was lost. They are kept in this tab until then, and forgotten
+            when the tab closes.
           </p>
           <Button
             variant="ghost"
-            disabled={pending}
             onClick={() => {
               void retryRevocation();
             }}

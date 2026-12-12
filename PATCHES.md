@@ -109,8 +109,11 @@ set `JOURNIV_APP_IMAGE` to the built image.
   the password once to re-derive the KEK and unwrap the key into that
   tab. Sign out calls museum's `/users/logout` (best-effort) so the
   session token is revoked server-side before both stores are cleared;
-  forgetting a locked device revokes its recorded token too (and says so,
-  with a retry, when the server cannot be reached). A
+  forgetting a locked device revokes its recorded token too: the token is
+  parked in the tab before the request and dropped only once museum
+  confirms, so an unreachable server, a failed call or a tab closed
+  mid-request all leave a warning with a retry rather than a live token
+  nobody can find. A
   container run of `tests/unit/integrations` then caught a phase-2a bug
   no test had touched: `app/integrations/router.py` used `ente.*` in
   every account route without importing the module (`NameError` on the
