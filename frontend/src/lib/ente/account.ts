@@ -1,7 +1,10 @@
+import type { EnteAlbumAsset } from "./album";
 import { base64ToBytes, bytesToBase64, bytesToBase64UrlSafe } from "./encoding";
 import { defineSecret } from "./secrets";
 import { loadSodium } from "./sodium";
 import { createSrpSession } from "./srp";
+import type { EnteProxyClient } from "./api";
+import { loadAlbumAssets } from "./album";
 
 /**
  * Ente account login (phase 2a) — the chain from docs/ente-integration.md:
@@ -401,6 +404,43 @@ export interface AccountAlbum {
   name: string;
   /** Non-enumerable secret (defineSecret) — like the picker's asset keys. */
   key: Uint8Array;
+}
+
+export interface AccountCollectionsClient {
+  accountCollections(
+    museumToken: string,
+    sinceTime?: number,
+  ): Promise<Array<Record<string, unknown>>>;
+  accountCollectionDiff(
+    museumToken: string,
+    collectionId: string,
+    sinceTime?: number,
+  ): Promise<{ files: Array<Record<string, unknown>>; hasMore: boolean }>;
+}
+
+/**
+ * Every asset of every owned album, indexed by museum file id.
+ *
+ * The gallery's media rows carry only `origin.external_id` (the file id) —
+ * no collection id — so account-mode tiles resolve their asset (and its
+ * per-file key) through this index. Keys stay non-enumerable; the index is
+ * built fresh per query and never persisted.
+ */
+export async function loadAccountAssetIndex(
+  client: EnteProxyClient,
+  session: AccountSession,
+): Promise<Map<number, EnteAlbumAsset>> {
+  const albums = await loadAccountAlbums(client, session);
+  const index = new Map<number, EnteAlbumAsset>();
+  for (const album of albums) {
+    const { assets } = await loadAlbumAssets(client, album.key, (sinceTime) =>
+      client.accountCollectionDiff(session.token, album.id, sinceTime),
+    );
+    for (const asset of assets) {
+      index.set(asset.id, asset);
+    }
+  }
+  return index;
 }
 
 /**

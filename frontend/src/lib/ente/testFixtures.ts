@@ -17,6 +17,10 @@ export interface SyntheticAlbumFile {
   metadata: { encryptedData: string; decryptionHeader: string };
   thumbnail: { decryptionHeader: string };
   thumbnailCiphertext: Uint8Array;
+  /** The encrypted ORIGINAL and its header (phase 2b's full-file path). */
+  file: { decryptionHeader: string };
+  fileCiphertext: Uint8Array;
+  filePlaintext: Uint8Array;
   metadataPlaintext: string;
   thumbnailPlaintext: Uint8Array;
   updationTime: number;
@@ -90,6 +94,9 @@ export async function makeSyntheticAlbum(
       fileKey,
     );
     const thumbnail = await encryptBlob(s, spec.thumbnailPlaintext, fileKey);
+    // The "original": phase 2b re-encrypts the thumbnail plaintext as the
+    // file content — the tests' downloads are small stand-ins for originals.
+    const file = await encryptBlob(s, spec.thumbnailPlaintext, fileKey);
 
     files.push({
       id: spec.id,
@@ -102,6 +109,9 @@ export async function makeSyntheticAlbum(
       },
       thumbnail: { decryptionHeader: thumbnail.decryptionHeader },
       thumbnailCiphertext: thumbnail.ciphertext,
+      file: { decryptionHeader: file.decryptionHeader },
+      fileCiphertext: file.ciphertext,
+      filePlaintext: spec.thumbnailPlaintext,
       metadataPlaintext,
       thumbnailPlaintext: spec.thumbnailPlaintext,
       updationTime: spec.updationTime ?? spec.id,

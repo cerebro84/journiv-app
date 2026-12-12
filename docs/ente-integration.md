@@ -136,11 +136,24 @@ and the journiv server never proxies media.
 Rendering limits (phase 1, deliberate): Ente rows carry no signed URLs, so the
 full-screen lightbox (keyed on signed URLs) does not open for them — the
 gallery shows the decrypted thumbnail inline instead. Videos render as their
-decrypted poster thumbnail, not playable; audio as a tile. Full-file decrypt
-(`download/{id}`) is phase 2. The workspace Media grid renders Ente rows the
-same way (decrypted thumbnail via the shared worker, locked tile when the
-album is not linked in that tab); `MediaLibraryItem.origin` carries the
-`ente` marker so the grid can tell them apart from broken signed URLs.
+decrypted poster thumbnail, not playable; audio as a tile. The workspace Media
+grid renders Ente rows the same way (decrypted thumbnail via the shared
+worker, locked tile when the album is not linked in that tab);
+`MediaLibraryItem.origin` carries the `ente` marker so the grid can tell them
+apart from broken signed URLs.
+
+Phase 2b (landed): clicking a ready Ente **image** decrypts the ORIGINAL on
+demand (`download/{id}` + `file.decryptionHeader` + the per-file key — the
+same secretstream scheme as thumbnails) and opens it in a self-contained
+full-screen overlay (`.jv-ente-viewer`), not the shared lightbox — the
+lightbox's slides are keyed on signed URLs, and an on-demand decrypt cannot
+preload a slide list; cross-slide navigation between Ente and signed rows
+stays a future phase. The decrypted original's `blob:` URL lives for the
+tab (the plaintext bytes sit in the shared worker's file cache anyway).
+A format the browser cannot render (HEIC, for one) surfaces as an inline
+error. Videos keep the poster-only rendering for now — the original would
+decrypt identically, but playback support varies by container, and the
+overlay's error path would be the common case for HEIC-derived mov files.
 
 ### Known limitations (state them, do not hide them)
 

@@ -1,5 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../api/client/api";
 import { resetSessionForTests, sessionStore } from "../../api/auth/session";
@@ -137,6 +138,7 @@ beforeEach(async () => {
               keyDecryptionNonce: f.keyDecryptionNonce,
               metadata: f.metadata,
               thumbnail: f.thumbnail,
+              file: f.file,
               info: { fileSize: 4096 },
               updationTime: f.updationTime,
               isDeleted: f.isDeleted,
@@ -149,6 +151,12 @@ beforeEach(async () => {
       if (url.pathname.includes("/preview/")) {
         return new Response(
           album.files[0].thumbnailCiphertext.slice().buffer as ArrayBuffer,
+        );
+      }
+      // Phase 2b: the full original (the overlay's input).
+      if (url.pathname.includes("/download/")) {
+        return new Response(
+          album.files[0].fileCiphertext.slice().buffer as ArrayBuffer,
         );
       }
       return new Response("nf", { status: 404 });
@@ -187,7 +195,7 @@ describe("MomentMediaGallery · Ente rows", () => {
     ).toBeTruthy();
   });
 
-  it("never offers the full-screen open control for a ready Ente row", async () => {
+  it("opens a ready Ente row through its own overlay, not the signed-URL lightbox", async () => {
     const onOpenItem = vi.fn();
     const signedImage = {
       id: "media-1",
@@ -201,23 +209,48 @@ describe("MomentMediaGallery · Ente rows", () => {
       alt_text: "Plain",
       origin: { source: "internal" },
     } as MomentMediaResponse;
-    vi.mocked(api.momentMedia).mockResolvedValue([enteImage("42"), signedImage]);
+    vi.mocked(api.momentMedia).mockResolvedValue([
+      enteImage("42"),
+      signedImage,
+    ]);
     renderMedia(moment(2), onOpenItem);
 
     const enteImg = await screen.findByAltText("Ente sunset");
     await waitFor(() =>
       expect(enteImg.getAttribute("src")).toBe("blob:ente-thumb"),
     );
-    // The Ente tile renders a bare <img> — no open button, ever.
-    expect(enteImg.closest("button")).toBeNull();
+    // Phase 2b: the Ente row DOES open — but through its own overlay
+    // (decrypt-on-demand), not the signed-URL lightbox: no open button
+    // aria-label collides with the lightbox path, and onOpenItem (the
+    // signed-URL viewer's hook) is never called for the Ente row.
     expect(
       screen.queryByRole("button", { name: /View photo: Ente sunset/ }),
-    ).toBeNull();
-    // Control: the signed row beside it DOES get the open button, proving the
-    // spy was wired and the absence on the Ente row is deliberate.
+    ).toBeTruthy();
     expect(
       await screen.findByRole("button", { name: /View photo: Plain/ }),
     ).toBeTruthy();
     expect(onOpenItem).not.toHaveBeenCalled();
+  });
+
+  it("decrypts the original on demand and shows it full screen (phase 2b)", async () => {
+    vi.mocked(api.momentMedia).mockResolvedValue([enteImage("42")]);
+    renderMedia(moment(1), vi.fn());
+
+    const enteImg = await screen.findByAltText("Ente sunset");
+    await waitFor(() =>
+      expect(enteImg.getAttribute("src")).toBe("blob:ente-thumb"),
+    );
+    await userEvent.click(
+      screen.getByRole("button", { name: /View photo: Ente sunset/ }),
+    );
+
+    // The overlay: a dialog with the DECRYPTED original (blob: URL, not a
+    // signed one), closed by its button.
+    const dialog = await screen.findByRole("dialog", { name: "Ente sunset" });
+    const fullImg = dialog.querySelector("img");
+    expect(fullImg?.getAttribute("src")).toMatch(/^blob:/);
+    expect(fullImg?.getAttribute("src")).not.toContain("/api/v1/media/");
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog", { name: "Ente sunset" })).toBeNull();
   });
 });

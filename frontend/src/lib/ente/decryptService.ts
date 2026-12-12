@@ -31,6 +31,13 @@ let epoch = 0;
 const queue: QueueEntry[] = [];
 let active = 0;
 const resultCache = new Map<number, Promise<Uint8Array>>();
+// Full-file results, keyed separately so a thumbnail and its original can
+// coexist (the original arrives only when the user asks for it, and the
+// bytes stay resident until the tab closes — same policy as thumbnails).
+const fileResultCache = new Map<number, Promise<Uint8Array>>();
+// Unique ids for worker messages: a thumbnail and a full file for the same
+// asset can be in flight at once.
+let requestCounter = 0;
 // In-flight worker requests, so a fatal worker error can reject them all.
 const pending = new Map<
   number,
@@ -103,6 +110,15 @@ function enqueue(entry: QueueEntry): void {
   pump();
 }
 
+export interface DecryptMode {
+  /**
+   * Account mode: the browser's museum token routes the byte fetches through
+   * the account proxy (`/account/preview|download/{id}`) instead of the
+   * share-link endpoints (which need the stored album token).
+   */
+  accountToken?: string;
+}
+
 /**
  * Fetch and decrypt one asset's thumbnail through the shared worker.
  * Concurrent calls for the same asset id share one result.
@@ -110,39 +126,78 @@ function enqueue(entry: QueueEntry): void {
 export function decryptThumbnailShared(
   client: EnteProxyClient,
   asset: EnteAlbumAsset,
+  mode?: DecryptMode,
 ): Promise<Uint8Array> {
-  const cached = resultCache.get(asset.id);
+  return decryptShared(client, asset, "thumbnail", mode);
+}
+
+/**
+ * Fetch and decrypt one asset's FULL FILE (the original) through the shared
+ * worker — phase 2b's viewer input. Same per-file key, but the secretstream
+ * header comes from `asset.contentHeader` and the ciphertext from
+ * `download/{id}`; results are cached in their own map.
+ */
+export function decryptFileShared(
+  client: EnteProxyClient,
+  asset: EnteAlbumAsset,
+  mode?: DecryptMode,
+): Promise<Uint8Array> {
+  return decryptShared(client, asset, "file", mode);
+}
+
+function decryptShared(
+  client: EnteProxyClient,
+  asset: EnteAlbumAsset,
+  kind: "thumbnail" | "file",
+  mode?: DecryptMode,
+): Promise<Uint8Array> {
+  const cache = kind === "file" ? fileResultCache : resultCache;
+  const cached = cache.get(asset.id);
   if (cached) return cached;
   const promise = new Promise<Uint8Array>((resolve, reject) => {
     const taskEpoch = epoch;
     enqueue({
       reject,
       run: async () => {
+        // Worker messages are matched by REQUEST id, not asset id: a
+        // thumbnail and a full file for the same asset can be in flight at
+        // once and must not collide.
+        const requestId = ++requestCounter;
         try {
-          const ciphertext = await client.previewBytes(asset.id);
+          const token = mode?.accountToken;
+          const ciphertext =
+            kind === "file"
+              ? token
+                ? await client.accountDownloadBytes(token, asset.id)
+                : await client.downloadBytes(asset.id)
+              : token
+                ? await client.accountPreviewBytes(token, asset.id)
+                : await client.previewBytes(asset.id);
           // A reset while we were fetching must not resurrect a dead worker
           // or post stale work onto the fresh service.
           if (taskEpoch !== epoch) throw new Error("decrypt service reset");
           const w = getWorker();
           const plaintext = await new Promise<Uint8Array>((res, rej) => {
             const onMessage = (event: MessageEvent) => {
-              if (event.data?.id !== asset.id) return;
-              pending.delete(asset.id);
+              if (event.data?.id !== requestId) return;
+              pending.delete(requestId);
               w.removeEventListener("message", onMessage);
               if (event.data.ok) res(event.data.bytes as Uint8Array);
               else rej(new Error(event.data.message));
             };
-            pending.set(asset.id, {
+            pending.set(requestId, {
               worker: w,
               listener: onMessage,
               reject: rej,
             });
             w.addEventListener("message", onMessage);
             w.postMessage({
-              id: asset.id,
+              id: requestId,
               // Per-FILE key — never the collection key.
               keyB64: bytesToBase64(asset.key),
-              headerB64: bytesToBase64(asset.thumbnailHeader),
+              headerB64: bytesToBase64(
+                kind === "file" ? asset.contentHeader : asset.thumbnailHeader,
+              ),
               ciphertextB64: bytesToBase64(ciphertext),
             });
           });
@@ -151,15 +206,15 @@ export function decryptThumbnailShared(
           // A stale task must not delete the FRESH service's cache entry for
           // the same id (a new call may have enqueued one after the reset).
           if (taskEpoch === epoch) {
-            pending.delete(asset.id);
-            resultCache.delete(asset.id);
+            pending.delete(requestId);
+            cache.delete(asset.id);
           }
           reject(error);
         }
       },
     });
   });
-  resultCache.set(asset.id, promise);
+  cache.set(asset.id, promise);
   return promise;
 }
 
@@ -173,6 +228,7 @@ export function decryptThumbnailShared(
 export function resetDecryptServiceForTests(): void {
   epoch++;
   resultCache.clear();
+  fileResultCache.clear();
   const entries = [...pending.entries()];
   pending.clear();
   for (const [, p] of entries) {

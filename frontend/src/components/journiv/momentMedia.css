@@ -267,3 +267,38 @@
   color: var(--muted-foreground);
   font-size: 0.78125rem;
 }
+
+/* Phase 2b: full-screen overlay for one decrypted Ente original. */
+.jv-ente-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* The near-opaque scrim the full-screen media viewer uses. */
+  background: var(--overlay-scrim-strong);
+  cursor: zoom-out;
+}
+
+.jv-ente-viewer__image {
+  max-width: 96vw;
+  max-height: 96vh;
+  object-fit: contain;
+  cursor: default;
+}
+
+.jv-ente-viewer__close {
+  position: absolute;
+  top: var(--space-4);
+  right: var(--space-4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  background: var(--overlay-scrim);
+  color: var(--text-on-overlay);
+  cursor: pointer;
+}

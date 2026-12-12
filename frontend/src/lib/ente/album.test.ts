@@ -170,6 +170,7 @@ describe("ente album loading", () => {
     expect(serialized).not.toContain(bytesToBase58(album.collectionKey));
     expect(serialized).not.toContain("key");
     expect(Object.keys(assets[0]).sort()).toEqual([
+      "contentHeader",
       "createdAtMs",
       "encryptedMetadata",
       "fileType",

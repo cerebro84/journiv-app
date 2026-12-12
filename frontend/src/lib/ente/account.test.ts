@@ -400,8 +400,7 @@ describe("account login chain", () => {
           new URL(
             input instanceof Request ? input.url : String(input),
             "https://journiv.example",
-          ).pathname ===
-          "/api/v1/integrations/ente/account/verify-session";
+          ).pathname === "/api/v1/integrations/ente/account/verify-session";
         if (isVerify && response.ok) {
           const body = (await response.json()) as Record<string, unknown>;
           // Same-length forgery: decode, flip ONE bit, re-encode — exactly

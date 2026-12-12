@@ -23,6 +23,12 @@ export interface EnteAlbumAsset {
   /** Secretstream header of the encrypted thumbnail (from the diff). */
   thumbnailHeader: Uint8Array;
   /**
+   * Secretstream header of the encrypted FILE CONTENT (file.decryptionHeader)
+   * — phase 2b's full-file decrypt uses it with the per-file key over
+   * download/{id}. Empty when the row carries none.
+   */
+  contentHeader: Uint8Array;
+  /**
    * The file key. Non-enumerable: never serialized, never sent, never logged.
    * This is the line that keeps custody client-side.
    */
@@ -158,6 +164,9 @@ export async function loadAlbumAssets(
               updationTime: file.updationTime,
               thumbnailHeader: file.thumbnail?.decryptionHeader
                 ? base64ToBytes(file.thumbnail.decryptionHeader)
+                : new Uint8Array(0),
+              contentHeader: file.file?.decryptionHeader
+                ? base64ToBytes(file.file.decryptionHeader)
                 : new Uint8Array(0),
               encryptedMetadata: encryptedMetadata ?? {
                 encryptedData: "",

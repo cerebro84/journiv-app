@@ -6,14 +6,19 @@ import {
   Lock,
   Paperclip,
   TriangleAlert,
+  X,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import type {
   MomentMediaResponse,
   MomentResponse,
 } from "../../api/generated/types.gen";
 import { cx } from "../../lib/cx";
-import { useEnteMediaPreview } from "../../lib/ente/useEnteMediaPreview";
+import { EnteProxyClient } from "../../lib/ente/api";
+import {
+  openEnteFullFile,
+  useEnteMediaPreview,
+} from "../../lib/ente/useEnteMediaPreview";
 import { mediaPath } from "../../lib/mediaUrl";
 import { Button } from "../ui/button";
 import { Skeleton } from "../ui/skeleton";
@@ -299,8 +304,28 @@ function EnteMediaItem({
   frame: { className: string; style?: { aspectRatio?: string } };
   action?: ReactNode;
 }) {
-  const { url, status } = useEnteMediaPreview(item.origin?.external_id);
+  const { url, status, asset } = useEnteMediaPreview(item.origin?.external_id);
+  const clientRef = useRef<EnteProxyClient | null>(null);
+  const getClient = () => (clientRef.current ??= new EnteProxyClient());
   const noun = item.media_type === "image" ? "Photo" : "Media";
+  // Phase 2b: clicking a ready image decrypts the ORIGINAL (on demand,
+  // multi-megabyte) and opens it full screen in a self-contained overlay.
+  const [full, setFull] = useState<{
+    state: "closed" | "loading" | "open" | "error";
+    url: string | null;
+  }>({ state: "closed", url: null });
+
+  const openFull = async () => {
+    if (!asset) return;
+    setFull({ state: "loading", url: null });
+    try {
+      const fullUrl = await openEnteFullFile(getClient(), asset);
+      setFull({ state: "open", url: fullUrl });
+    } catch {
+      setFull({ state: "error", url: null });
+    }
+  };
+
   const body = (
     <>
       {status === "locked" ? (
@@ -309,15 +334,48 @@ function EnteMediaItem({
           Ente {noun.toLowerCase()} — link the album in this browser tab to view
         </span>
       ) : status === "ready" && url ? (
-        <img
-          className={cx("jv-media__element", "jv-media__element--contain")}
-          src={url}
-          alt={item.alt_text ?? ""}
-          width={item.width ?? undefined}
-          height={item.height ?? undefined}
-          loading="lazy"
-          decoding="async"
-        />
+        item.media_type === "image" ? (
+          <button
+            type="button"
+            className="jv-media__open"
+            onClick={() => {
+              void openFull();
+            }}
+            aria-label={
+              item.alt_text ? `View photo: ${item.alt_text}` : "View photo"
+            }
+            disabled={full.state === "loading"}
+          >
+            <img
+              className={cx("jv-media__element", "jv-media__element--contain")}
+              src={url}
+              alt={item.alt_text ?? ""}
+              width={item.width ?? undefined}
+              height={item.height ?? undefined}
+              loading="lazy"
+              decoding="async"
+            />
+            {full.state === "loading" && (
+              <span className="jv-media__note" role="status">
+                <Loader2 className="jv-spin" aria-hidden="true" size={16} />
+                Decrypting original…
+              </span>
+            )}
+          </button>
+        ) : (
+          /* Video: the original decrypts the same way, but 2b keeps the
+             phase-1 poster-only rendering (format support varies); the
+             decrypted thumbnail still shows inline. */
+          <img
+            className={cx("jv-media__element", "jv-media__element--contain")}
+            src={url}
+            alt={item.alt_text ?? ""}
+            width={item.width ?? undefined}
+            height={item.height ?? undefined}
+            loading="lazy"
+            decoding="async"
+          />
+        )
       ) : status === "error" ? (
         <span className="jv-media__note">
           <ImageOff aria-hidden="true" size={16} />
@@ -334,14 +392,89 @@ function EnteMediaItem({
       )}
     </>
   );
-  // No full-screen expand for Ente rows: the lightbox is keyed on signed
-  // URLs and Ente rows carry none (ciphertext only) — the decrypted
-  // thumbnail renders inline at full content width instead.
-  const wrapped = <div {...frame}>{body}</div>;
+  // Full screen for Ente rows is a self-contained overlay (phase 2b): the
+  // shared lightbox is keyed on signed URLs, and Ente rows carry none —
+  // its slides would need async on-demand decryption. Cross-slide
+  // navigation between Ente and signed rows stays a future phase.
+  const wrapped = (
+    <div {...frame}>
+      {body}
+      {full.state === "open" && full.url && (
+        <EnteImageViewer
+          src={full.url}
+          alt={item.alt_text ?? ""}
+          onClose={() => setFull({ state: "closed", url: null })}
+        />
+      )}
+      {full.state === "error" && (
+        <span className="jv-media__note" role="alert">
+          <ImageOff aria-hidden="true" size={16} />
+          Original couldn’t be decrypted
+        </span>
+      )}
+    </div>
+  );
   return action && status !== "ready" ? (
     <div className="jv-media__item">{wrapped}</div>
   ) : (
     wrapped
+  );
+}
+
+/**
+ * Full-screen overlay for one decrypted Ente original. Self-contained on
+ * purpose (see the comment at its call site): Esc/click closes, the image
+ * is a `blob:` URL that stays valid for the tab's lifetime. A format the
+ * browser cannot render (HEIC, for one) surfaces as an inline error.
+ */
+function EnteImageViewer({
+  src,
+  alt,
+  onClose,
+}: {
+  src: string;
+  alt: string;
+  onClose: () => void;
+}) {
+  const [broken, setBroken] = useState(false);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div
+      className="jv-ente-viewer"
+      role="dialog"
+      aria-modal="true"
+      aria-label={alt || "Ente photo"}
+      onClick={onClose}
+    >
+      {broken ? (
+        <span className="jv-media__note">
+          <ImageOff aria-hidden="true" size={16} />
+          This format can’t be displayed in this browser
+        </span>
+      ) : (
+        <img
+          className="jv-ente-viewer__image"
+          src={src}
+          alt={alt}
+          onClick={(event) => event.stopPropagation()}
+          onError={() => setBroken(true)}
+        />
+      )}
+      <button
+        type="button"
+        className="jv-ente-viewer__close"
+        aria-label="Close"
+        onClick={onClose}
+      >
+        <X aria-hidden="true" size={20} />
+      </button>
+    </div>
   );
 }
 

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EnteAlbumAsset } from "./album";
 import type { EnteProxyClient } from "./api";
 import {
+  decryptFileShared,
   decryptThumbnailShared,
   resetDecryptServiceForTests,
 } from "./decryptService";
@@ -14,12 +15,14 @@ const asset = (id: number): EnteAlbumAsset => ({
   size: 4096,
   updationTime: id,
   thumbnailHeader: new Uint8Array(24),
+  contentHeader: new Uint8Array(24).fill(1),
   key: new Uint8Array(32).fill(7),
   encryptedMetadata: { encryptedData: "", decryptionHeader: "" },
 });
 
 const client = {
   previewBytes: vi.fn(async (_id: number) => new Uint8Array([9, 9, 9])),
+  downloadBytes: vi.fn(async (_id: number) => new Uint8Array([9, 9, 9])),
 } as unknown as EnteProxyClient;
 
 let workerCount = 0;
@@ -159,6 +162,33 @@ describe("decryptService", () => {
     silent = false;
     const after = await decryptThumbnailShared(client, asset(1));
     expect([...after]).toEqual([1, 2, 3]);
+  });
+
+  it("decrypts the FULL FILE with the content header, cached apart from thumbnails", async () => {
+    const previewCallsBefore =
+      vi.mocked(client.previewBytes).mock.calls.length;
+    const downloadCallsBefore =
+      vi.mocked(client.downloadBytes).mock.calls.length;
+    const postsBefore = postCount;
+
+    const thumb = await decryptThumbnailShared(client, asset(1));
+    expect([...thumb]).toEqual([1, 2, 3]);
+    const file = await decryptFileShared(client, asset(1));
+    expect([...file]).toEqual([1, 2, 3]);
+    // Two fetches (preview + download), two worker posts, two cache slots —
+    // a thumbnail and its original coexist for the same asset id. (Call
+    // counts are deltas: earlier tests in this file share the mock.)
+    expect(vi.mocked(client.previewBytes).mock.calls.length).toBe(
+      previewCallsBefore + 1,
+    );
+    expect(vi.mocked(client.downloadBytes).mock.calls.length).toBe(
+      downloadCallsBefore + 1,
+    );
+    expect(postCount).toBe(postsBefore + 2);
+    // A repeat of either hits its own cache.
+    await decryptThumbnailShared(client, asset(1));
+    await decryptFileShared(client, asset(1));
+    expect(postCount).toBe(postsBefore + 2);
   });
 
   it("reset during previewBytes does not resurrect a worker or post stale work", async () => {

@@ -91,6 +91,7 @@ function stubProxy(album: Awaited<ReturnType<typeof makeSyntheticAlbum>>) {
               keyDecryptionNonce: f.keyDecryptionNonce,
               metadata: f.metadata,
               thumbnail: f.thumbnail,
+              file: f.file,
               info: { fileSize: 4096 },
               updationTime: f.updationTime,
               isDeleted: f.isDeleted,
@@ -172,16 +173,19 @@ describe("useEnteAssetSource", () => {
     expect(workerMessages.length).toBe(8);
     expect(workerCount).toBe(1);
 
-    // Each message carries THAT file's per-file key — never the collection key.
-    const byId = new Map(album.files.map((f) => [f.id, f]));
-    for (const msg of workerMessages) {
-      const file = byId.get(Number(msg.id));
-      expect(
-        file,
-        `worker message for unknown id ${String(msg.id)}`,
-      ).toBeTruthy();
-      expect(msg.keyB64).toBe(bytesToBase64(file?.fileKey ?? new Uint8Array()));
-      expect(msg.keyB64).not.toBe(bytesToBase64(album.collectionKey));
+    // Each message carries THAT file's per-file key — never the collection
+    // key. The worker replies carry REQUEST ids (a thumbnail and a full file
+    // for one asset must not collide), so the assertion is set-shaped: the
+    // posted keys are exactly the album's per-file keys, one each.
+    const postedKeys = workerMessages
+      .map((msg) => String(msg.keyB64))
+      .sort();
+    const expectedKeys = album.files
+      .map((f) => bytesToBase64(f.fileKey))
+      .sort();
+    expect(postedKeys).toEqual(expectedKeys);
+    for (const key of postedKeys) {
+      expect(key).not.toBe(bytesToBase64(album.collectionKey));
     }
   });
 
@@ -258,6 +262,7 @@ describe("useEnteAssetSource", () => {
                 keyDecryptionNonce: f.keyDecryptionNonce,
                 metadata: f.metadata,
                 thumbnail: f.thumbnail,
+              file: f.file,
                 info: { fileSize: 4096 },
                 updationTime: f.updationTime,
                 isDeleted: f.isDeleted,

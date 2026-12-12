@@ -35,6 +35,8 @@ export interface EnteRemoteFile {
   id: number;
   encryptedKey?: string;
   keyDecryptionNonce?: string;
+  /** The file CONTENT's secretstream header (file.decryptionHeader). */
+  file?: { decryptionHeader?: string };
   metadata?: { encryptedData?: string; decryptionHeader?: string };
   thumbnail?: { decryptionHeader?: string };
   info?: { fileSize?: number; thumbSize?: number };
@@ -44,6 +46,7 @@ export interface EnteRemoteFile {
 
 function asRemoteFile(raw: unknown): EnteRemoteFile {
   const record = (raw ?? {}) as Record<string, unknown>;
+  const file = record.file as Record<string, unknown> | undefined;
   const metadata = record.metadata as Record<string, unknown> | undefined;
   const thumbnail = record.thumbnail as Record<string, unknown> | undefined;
   const info = record.info as Record<string, unknown> | undefined;
@@ -55,6 +58,14 @@ function asRemoteFile(raw: unknown): EnteRemoteFile {
       typeof record.keyDecryptionNonce === "string"
         ? record.keyDecryptionNonce
         : undefined,
+    file: file
+      ? {
+          decryptionHeader:
+            typeof file.decryptionHeader === "string"
+              ? file.decryptionHeader
+              : undefined,
+        }
+      : undefined,
     metadata: metadata
       ? {
           encryptedData:

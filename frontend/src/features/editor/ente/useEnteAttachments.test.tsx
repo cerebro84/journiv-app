@@ -30,6 +30,7 @@ const asset = (overrides: Partial<EnteAlbumAsset> = {}): EnteAlbumAsset => ({
   updationTime: 30,
   key: new Uint8Array(32),
   thumbnailHeader: new Uint8Array(24),
+  contentHeader: new Uint8Array(24).fill(1),
   encryptedMetadata: { encryptedData: "AAAA", decryptionHeader: "BBBB" },
   ...overrides,
 });
