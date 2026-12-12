@@ -102,5 +102,9 @@ set `JOURNIV_APP_IMAGE` to the built image.
   header joins the SSRF guard's cross-host stripped set. srpM2 is
   verified client-side (mutual auth). Phase 2b (full-file decrypt +
   self-contained overlay viewer, decrypt-on-demand, session-scoped
-  caches) landed and reviewed; 2c (persistence) remains open.
+  caches) landed and reviewed. Phase 2c landed as the documented custody
+  decision: "remember this device" persists the museum token and the
+  ciphertext-only keyAttributes in `localStorage`; the master key, KEK
+  and password are never stored, and reopening asks for the password
+  once to re-derive the KEK and unwrap the key into that tab.
 - Backend changes are verified in CI only; the host has no `uv`/`pip`.

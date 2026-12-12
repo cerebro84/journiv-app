@@ -4,8 +4,14 @@ import {
   accountSnapshot,
   clearAccountSession,
   completeTwoFactor,
+  forgetDevice,
   loginWithPassword,
+  rememberDevice,
+  rememberedDeviceSnapshot,
+  resetAccountStoresForTests,
   saveAccountSession,
+  unlockRememberedDevice,
+  WrongPasswordError,
   type AccountSession,
 } from "./account";
 import { EnteProxyClient } from "./api";
@@ -330,6 +336,8 @@ beforeEach(() => {
   calls.length = 0;
   TWO_FACTOR = false;
   sessionStorage.clear();
+  localStorage.clear();
+  resetAccountStoresForTests();
   resetSessionForTests();
   sessionStore.adopt({ accessToken: "journiv-jwt-1", userId: "user-1" });
   vi.stubGlobal("fetch", stubFetch());
@@ -502,5 +510,104 @@ describe("account login chain", () => {
     expect(accountSnapshot()?.token).toBe(TOKEN);
     clearAccountSession();
     expect(accountSnapshot()).toBeNull();
+  });
+});
+
+describe("remembered device (phase 2c)", () => {
+  async function signInAndRemember(): Promise<AccountSession> {
+    const session = await loginWithPassword(
+      new EnteProxyClient(),
+      EMAIL,
+      PASSWORD,
+    );
+    // The real flow: the tab session is saved, then the device remembered.
+    saveAccountSession(session);
+    rememberDevice(session);
+    return session;
+  }
+
+  /** A new tab: the live session is gone, the durable record is not. */
+  function reopenTab() {
+    sessionStorage.removeItem("ente:account");
+    resetAccountStoresForTests();
+  }
+
+  function rememberedOrFail() {
+    const device = rememberedDeviceSnapshot();
+    if (!device) throw new Error("test setup: no remembered device");
+    return device;
+  }
+
+  it("persists the token and ciphertext keyAttributes — never the master key", async () => {
+    const session = await signInAndRemember();
+    const raw = localStorage.getItem("ente:device");
+    expect(raw).not.toBeNull();
+    const record = JSON.parse(String(raw)) as Record<string, unknown>;
+    // Field-by-field on purpose: masterKeyB64 is not part of the record, so
+    // a future AccountSession field cannot be swept into storage by accident.
+    expect(Object.keys(record).sort()).toEqual([
+      "email",
+      "keyAttributes",
+      "rememberedAt",
+      "token",
+      "userId",
+    ]);
+    expect(String(raw)).not.toContain(session.masterKeyB64);
+    expect(JSON.stringify(record.keyAttributes)).not.toContain(
+      session.masterKeyB64,
+    );
+    expect(rememberedDeviceSnapshot()?.email).toBe(EMAIL);
+    expect(rememberedDeviceSnapshot()?.token).toBe(TOKEN);
+  });
+
+  it("unlocks a remembered device with the password — no network, same key", async () => {
+    const session = await signInAndRemember();
+    reopenTab();
+    expect(accountSnapshot()).toBeNull();
+    expect(rememberedDeviceSnapshot()).not.toBeNull();
+
+    const callsBefore = calls.length;
+    const unlocked = await unlockRememberedDevice(rememberedOrFail(), PASSWORD);
+    expect(calls.length).toBe(callsBefore);
+    expect(unlocked.masterKeyB64).toBe(session.masterKeyB64);
+    expect(unlocked.token).toBe(TOKEN);
+    expect(unlocked.userId).toBe(USER_ID);
+
+    saveAccountSession(unlocked);
+    expect(accountSnapshot()?.masterKeyB64).toBe(session.masterKeyB64);
+    // Unlocking must not widen what is persisted.
+    expect(String(localStorage.getItem("ente:device"))).not.toContain(
+      session.masterKeyB64,
+    );
+  });
+
+  it("rejects a wrong password and stores nothing", async () => {
+    const session = await signInAndRemember();
+    reopenTab();
+    await expect(
+      unlockRememberedDevice(rememberedOrFail(), "not-the-password"),
+    ).rejects.toBeInstanceOf(WrongPasswordError);
+    expect(sessionStorage.getItem("ente:account")).toBeNull();
+    expect(accountSnapshot()).toBeNull();
+    expect(String(localStorage.getItem("ente:device"))).not.toContain(
+      session.masterKeyB64,
+    );
+  });
+
+  it("sign-out forgets the device as well as the tab session", async () => {
+    await signInAndRemember();
+    clearAccountSession();
+    expect(accountSnapshot()).toBeNull();
+    expect(localStorage.getItem("ente:device")).toBeNull();
+    expect(rememberedDeviceSnapshot()).toBeNull();
+  });
+
+  it("forgetting the device leaves no token behind", async () => {
+    await signInAndRemember();
+    forgetDevice();
+    expect(localStorage.getItem("ente:device")).toBeNull();
+    expect(rememberedDeviceSnapshot()).toBeNull();
+    // The live tab session is untouched by the narrower action.
+    expect(accountSnapshot()?.token).toBe(TOKEN);
   });
 });

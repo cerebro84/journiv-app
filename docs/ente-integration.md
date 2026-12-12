@@ -184,9 +184,10 @@ it, do not re-derive it.
 - The museum auth token crosses the proxy on every request (same shape as
   phase 1's album token, different header: `X-Auth-Token`, not
   `X-Auth-Access-Token`). Held in `sessionStorage` like the album key —
-  it dies with the tab, and a reload re-uses it. Persisting it beyond
-  the tab needs the same explicit opt-in question as everything else in
-  this doc; default is not to.
+  it dies with the tab and a reload re-uses it. With "Remember this
+  device" on, the token and the ciphertext `keyAttributes` also persist
+  in `localStorage`; **the master key never does** — see the phase 2c
+  decision below.
 
 ### The wire chain, step by step
 
@@ -270,13 +271,48 @@ it, do not re-derive it.
   `origin.external_id`; the preview path is identical). The wire chain
   above is implemented in `srp.ts` + `account.ts`; the proxy surface is
   `/integrations/ente/account/*`.
-- **2b — full-file decrypt**: `download/{id}` + a full-screen viewer for
-  ente rows (images; video if the format cooperates), removing the
-  phase-1 rendering limits documented above.
-- **2c — persistence** (optional, behind a setting): "remember this
-  account in this tab" is sessionStorage by default; anything stronger
-  (localStorage/IndexedDB) needs an explicit custody decision written
-  down first.
+- **2b — full-file decrypt (LANDED, reviewed SOUND):** `download/{id}` +
+  a full-screen viewer for ente rows (images; video if the format
+  cooperates), removing the phase-1 rendering limits documented above.
+- **2c — persistence (LANDED):** the custody decision below. No key
+  material at rest; a remembered device needs the password to unlock.
+
+### Phase 2c custody decision (2026-12-12)
+
+Question: how long may the account's key material live in the browser?
+
+**Decision: the token persists, the key does not.**
+
+- "Remember this device" (a checkbox on the sign-in form, on by default
+  and clearable at any time) writes `{email, userId, token,
+  keyAttributes, rememberedAt}` to `localStorage` under `ente:device`.
+  Every `keyAttributes` field is ciphertext — the master key sealed
+  under the KEK, the account secret key sealed under the master key — so
+  the record is useless without the password.
+- **The password, KEK, login key and master key reach no durable
+  storage** (`localStorage`/IndexedDB). Reopening a tab asks for the
+  password once; the KEK is re-derived on the worker from the stored
+  Argon2id parameters and unwraps the master key into that tab only,
+  exactly as at login. No SRP round-trip and no TOTP: the second factor
+  guards issuance of the token the record already holds. The live
+  session itself stays `sessionStorage` (2a's policy, tab lifetime —
+  including a browser's own session restore).
+- **Sign out clears both stores** (`clearAccountSession` →
+  `forgetDevice`); "Forget this device" drops the durable record and
+  leaves the live tab session alone.
+- **Rejected: persisting the master key.** Plaintext in `localStorage`
+  would turn a copied browser profile or a single same-origin XSS into
+  permanent access to the whole library, where the current blast radius
+  ends when the tab closes. Wrapping it under a device secret (WebAuthn
+  PRF) is a real option, but it is its own milestone with its own
+  enrollment UX and review — not a flag on this one.
+- **Cost accepted:** a profile copied from disk yields a museum bearer
+  token — album metadata, and no plaintext without the password. Server
+  token revocation or "Forget this device" ends it. Offline guessing of
+  the password is not made cheaper by the record: `kekSalt` and the
+  Argon2id params are already public (`GET /users/srp/attributes?email=`
+  answers for any address), so the record adds the token and the account
+  identity, not a new way to attack the key.
 
 Acceptance: sign in, browse all albums, attach a photo, and prove the
 server never receives the password, the KEK, the master key, or a

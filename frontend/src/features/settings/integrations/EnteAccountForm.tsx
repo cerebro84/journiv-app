@@ -3,32 +3,47 @@ import {
   accountSnapshot,
   clearAccountSession,
   completeTwoFactor,
+  forgetDevice,
   loginWithPassword,
+  rememberDevice,
+  rememberedDeviceSnapshot,
   saveAccountSession,
   subscribeAccount,
+  subscribeRememberedDevice,
   TwoFactorRequiredError,
+  unlockRememberedDevice,
+  type AccountSession,
 } from "../../../lib/ente/account";
 import { EnteProxyClient } from "../../../lib/ente/api";
 import { Button } from "../../../components/ui/button";
+import { Checkbox } from "../../../components/ui/checkbox";
 import { Input } from "../../../components/ui/input";
 import { SettingsRow, SettingsSection } from "../SettingsSection";
 
 /**
- * Sign in to an Ente account (phase 2a).
+ * Sign in to an Ente account (phase 2a), and reopen one (phase 2c).
  *
  * Custody: the password exists only inside the login call — never stored,
  * never persisted, never sent to journiv's database; only SRP proof math
  * crosses the network. The museum token and the account master key live in
- * this tab's sessionStorage and die with it; the server holds nothing
- * (docs/ente-integration.md § phase 2 custody model).
+ * this tab's sessionStorage and die with it.
+ *
+ * "Remember this device" persists the token and the (ciphertext-only)
+ * keyAttributes in localStorage, never the master key: reopening asks for the
+ * password once and unwraps the key here. Sign out clears both stores.
  *
  * Two-factor flow: the first login step fails with TwoFactorRequiredError;
  * the KEK is held only in this component's ref until the TOTP step swaps it
- * for the sealed token.
+ * for the sealed token. Unlock after a remembered sign-in asks for no code —
+ * the token was already issued and TOTP guards its issuance.
  */
 export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
-  // Reactive: the signed-in state appears without a remount.
+  // Reactive: both stores settle without a remount.
   const session = useSyncExternalStore(subscribeAccount, accountSnapshot);
+  const remembered = useSyncExternalStore(
+    subscribeRememberedDevice,
+    rememberedDeviceSnapshot,
+  );
   const clientRef = useRef<EnteProxyClient | null>(null);
   const getClient = () => (clientRef.current ??= new EnteProxyClient());
   const kekRef = useRef<Uint8Array | null>(null);
@@ -37,9 +52,12 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [totp, setTotp] = useState("");
+  const [rememberOnDevice, setRememberOnDevice] = useState(true);
   const [awaitingTotp, setAwaitingTotp] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const locked = !session && remembered !== null;
 
   const reset = () => {
     setEmail("");
@@ -49,6 +67,14 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
     kekRef.current = null;
     totpSessionIdRef.current = null;
     setPending(false);
+  };
+
+  const finishLogin = (next: AccountSession) => {
+    saveAccountSession(next);
+    // A record for a different account must not outlive this sign-in.
+    if (rememberOnDevice) rememberDevice(next);
+    else forgetDevice();
+    reset();
   };
 
   const signIn = async () => {
@@ -61,22 +87,16 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
         if (!kek || !sessionId) {
           throw new Error("the login session expired — start again");
         }
-        const session = await completeTwoFactor(getClient(), {
+        const next = await completeTwoFactor(getClient(), {
           code: totp.trim(),
           twoFactorSessionId: sessionId,
           kek,
         });
-        saveAccountSession({ ...session, email: email.trim() });
-        reset();
+        finishLogin({ ...next, email: email.trim() });
         return;
       }
-      const session = await loginWithPassword(
-        getClient(),
-        email.trim(),
-        password,
-      );
-      saveAccountSession(session);
-      reset();
+      const next = await loginWithPassword(getClient(), email.trim(), password);
+      finishLogin(next);
     } catch (err) {
       if (err instanceof TwoFactorRequiredError) {
         // Keep the KEK and the pending session id only in this component's
@@ -96,6 +116,29 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
     }
   };
 
+  const unlock = async () => {
+    if (!remembered) return;
+    setError(null);
+    setPending(true);
+    try {
+      const next = await unlockRememberedDevice(remembered, password);
+      saveAccountSession(next);
+      setPassword("");
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "could not unlock this device",
+      );
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const forget = () => {
+    forgetDevice();
+    setPassword("");
+    setError(null);
+  };
+
   return (
     <SettingsSection
       title="Ente account"
@@ -104,6 +147,16 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
         session ? (
           <Button variant="ghost" onClick={() => clearAccountSession()}>
             Sign out
+          </Button>
+        ) : locked ? (
+          <Button
+            variant="default"
+            disabled={pending || password.length === 0}
+            onClick={() => {
+              void unlock();
+            }}
+          >
+            {pending ? "Unlocking…" : "Unlock"}
           </Button>
         ) : (
           <Button
@@ -133,6 +186,37 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
             {session.email} — account keys kept in this tab only
           </p>
         </SettingsRow>
+      ) : locked ? (
+        <>
+          <SettingsRow label="Account">
+            <p className="jv-settings-row__readonly">{remembered.email}</p>
+            <p className="jv-caption">
+              Remembered on this device. Only the sign-in token and encrypted
+              key details are stored — unlocking needs your password.
+            </p>
+          </SettingsRow>
+          <SettingsRow
+            label="Password"
+            htmlFor="ente-account-unlock-password"
+            description="Unlocks the account key in this tab. No code is asked for: the sign-in token was issued when you logged in."
+          >
+            <Input
+              id="ente-account-unlock-password"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+            <Button variant="ghost" onClick={forget}>
+              Forget this device
+            </Button>
+          </SettingsRow>
+          {error && (
+            <p className="jv-caption jv-immich-mode__album-error" role="alert">
+              {error}
+            </p>
+          )}
+        </>
       ) : (
         <>
           <SettingsRow label="Email" htmlFor="ente-account-email">
@@ -156,6 +240,17 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
               autoComplete="off"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
+            />
+          </SettingsRow>
+          <SettingsRow
+            label="Remember this device"
+            htmlFor="ente-account-remember"
+            description="Keeps only your sign-in token here. The key is never stored — you type your password once to unlock after reopening."
+          >
+            <Checkbox
+              id="ente-account-remember"
+              checked={rememberOnDevice}
+              onCheckedChange={(on) => setRememberOnDevice(on === true)}
             />
           </SettingsRow>
           {awaitingTotp && (

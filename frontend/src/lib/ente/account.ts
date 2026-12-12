@@ -16,9 +16,14 @@ import { loadAlbumAssets } from "./album";
  *   → [2FA: TOTP code → sealed token, opened with the account keypair]
  *
  * Custody: the password, KEK, login key and master key exist only in this
- * tab. What crosses journiv's proxy is SRP handshake math and ciphertext;
- * what we persist is sessionStorage only (dies with the tab), same policy
- * as the album key. See sessionAccount below for the store.
+ * tab. What crosses journiv's proxy is SRP handshake math and ciphertext.
+ * The live session — master key included — is sessionStorage only and dies
+ * with the tab, same policy as the album key. Phase 2c adds a second,
+ * narrower store for "remember this device": the museum token and the
+ * keyAttributes, which are ciphertext throughout (the master key is sealed
+ * under the KEK). The master key is never persisted, so reopening a tab asks
+ * for the password once and re-derives the KEK here. See the two stores at
+ * the bottom of the login section.
  */
 
 /** Tolerant view of museum's keyAttributes (all fields we consume). */
@@ -397,9 +402,192 @@ export function clearAccountSession(): void {
     // Nothing persisted anyway.
   }
   memoryOnlySession = null;
+  // Signing out is a full exit: the remembered token goes too, or "Sign out"
+  // would leave a live museum credential on the device. Forgetting the
+  // device alone (below) is the narrower action.
+  forgetDevice();
   // Sign-out revokes every decrypted byte and blob handle the session held.
   resetDecryptCachesForSessionChange();
   emitAccountChange();
+}
+
+// --- The remembered device (phase 2c) --------------------------------------
+//
+// What persists across tabs and browser restarts: the museum bearer token and
+// the account's keyAttributes. Every keyAttributes field is ciphertext — the
+// master key sealed under the KEK, the account secret key sealed under the
+// master key — so the record is useless without the password. What never
+// reaches durable storage: the password, the KEK, the login key and the
+// master key. (The live session is sessionStorage, as in 2a — tab lifetime,
+// including a browser's own session restore.)
+//
+// Reopening asks for the password once, re-derives the KEK from the stored
+// (server-issued) Argon2id parameters and unwraps the master key into this
+// tab only — the same unwrap the login does. No SRP round-trip and no second
+// factor are involved: TOTP guards the ISSUANCE of the token, which this
+// record already holds.
+
+/** Raised when a password does not reproduce the remembered KEK. */
+export class WrongPasswordError extends Error {
+  constructor() {
+    super("that password does not unlock this device");
+    this.name = "WrongPasswordError";
+  }
+}
+
+const REMEMBERED_STORE_KEY = "ente:device";
+
+export interface RememberedDevice {
+  email: string;
+  userId: number;
+  /** Museum bearer token — the only live credential this record holds. */
+  token: string;
+  /** All ciphertext; the master key in here is sealed under the password. */
+  keyAttributes: EnteKeyAttributes;
+  /** ms since epoch, so the UI can say how old the record is. */
+  rememberedAt: number;
+}
+
+const rememberedListeners = new Set<Listener>();
+// Read once at module load, like the account snapshot, so
+// useSyncExternalStore's getSnapshot stays referentially stable.
+let rememberedSnapshot: RememberedDevice | null = storedRememberedDevice();
+
+function isKeyAttributes(value: unknown): value is EnteKeyAttributes {
+  if (!value || typeof value !== "object") return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.kekSalt === "string" &&
+    typeof v.encryptedKey === "string" &&
+    typeof v.keyDecryptionNonce === "string" &&
+    typeof v.publicKey === "string" &&
+    typeof v.encryptedSecretKey === "string" &&
+    typeof v.secretKeyDecryptionNonce === "string" &&
+    typeof v.memLimit === "number" &&
+    typeof v.opsLimit === "number"
+  );
+}
+
+function storedRememberedDevice(): RememberedDevice | null {
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(REMEMBERED_STORE_KEY);
+  } catch {
+    return null;
+  }
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<RememberedDevice>;
+    if (
+      typeof parsed.email !== "string" ||
+      typeof parsed.token !== "string" ||
+      typeof parsed.userId !== "number" ||
+      !isKeyAttributes(parsed.keyAttributes)
+    ) {
+      return null;
+    }
+    return {
+      email: parsed.email,
+      userId: parsed.userId,
+      token: parsed.token,
+      keyAttributes: parsed.keyAttributes,
+      rememberedAt:
+        typeof parsed.rememberedAt === "number" ? parsed.rememberedAt : 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function emitRememberedChange(): void {
+  rememberedSnapshot = storedRememberedDevice();
+  for (const listener of [...rememberedListeners]) listener();
+}
+
+export function subscribeRememberedDevice(listener: Listener): () => void {
+  rememberedListeners.add(listener);
+  return () => {
+    rememberedListeners.delete(listener);
+  };
+}
+
+export function rememberedDeviceSnapshot(): RememberedDevice | null {
+  return rememberedSnapshot;
+}
+
+/**
+ * Remember this device: persist the token and keyAttributes so a later tab
+ * needs only the password. The record is built field by field — `masterKeyB64`
+ * is deliberately not part of `RememberedDevice`, so it cannot be swept into
+ * storage by a future field added to `AccountSession`.
+ */
+export function rememberDevice(session: AccountSession): void {
+  const record: RememberedDevice = {
+    email: session.email,
+    userId: session.userId,
+    token: session.token,
+    keyAttributes: session.keyAttributes,
+    rememberedAt: Date.now(),
+  };
+  try {
+    localStorage.setItem(REMEMBERED_STORE_KEY, JSON.stringify(record));
+  } catch {
+    // No durable store (private mode, quota): the sign-in still works in
+    // this tab; it just will not survive closing it.
+  }
+  emitRememberedChange();
+}
+
+/** Drop the remembered token/keyAttributes. The live session is untouched. */
+export function forgetDevice(): void {
+  try {
+    localStorage.removeItem(REMEMBERED_STORE_KEY);
+  } catch {
+    // Nothing persisted anyway.
+  }
+  emitRememberedChange();
+}
+
+/**
+ * Unlock a remembered device with the account password. Local only: derives
+ * the KEK on the worker with the stored Argon2id parameters, unwraps the
+ * master key, and returns the session for `saveAccountSession`.
+ */
+export async function unlockRememberedDevice(
+  device: RememberedDevice,
+  password: string,
+): Promise<AccountSession> {
+  const kek = await deriveKekInWorker(
+    password,
+    device.keyAttributes.kekSalt,
+    device.keyAttributes.opsLimit,
+    device.keyAttributes.memLimit,
+  );
+  let masterKey: Uint8Array;
+  try {
+    masterKey = await unwrapMasterKey(device.keyAttributes, kek);
+  } catch {
+    // A secretbox authentication failure means this password did not
+    // reproduce the KEK (or the stored record is corrupt). Either way the
+    // only actionable message is the same, and the record can be dropped.
+    throw new WrongPasswordError();
+  } finally {
+    kek.fill(0);
+  }
+  return {
+    email: device.email,
+    userId: device.userId,
+    token: device.token,
+    masterKeyB64: bytesToBase64(masterKey),
+    keyAttributes: device.keyAttributes,
+  };
+}
+
+/** Test-only: re-read both stores, as a fresh page load would. */
+export function resetAccountStoresForTests(): void {
+  snapshot = storedAccount();
+  memoryOnlySession = null;
+  rememberedSnapshot = storedRememberedDevice();
 }
 
 // --- Owned collections (the picker's album list) ---------------------------
