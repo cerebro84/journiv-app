@@ -10,6 +10,7 @@ refuse to run without a token.
 """
 from unittest.mock import MagicMock
 
+import httpx
 import pytest
 from fastapi import HTTPException
 
@@ -118,6 +119,30 @@ class TestEnteAccountLogout:
             )
         assert exc.value.status_code == 401
 
+    async def test_a_403_naming_a_dead_token_is_still_not_revoked(self, monkeypatch):
+        """The status check is part of the predicate, not just the body check.
+
+        Museum emits no 403 here; one carrying museum's own dead-token string
+        would be an intermediary echoing it, and must not confirm anything.
+        """
+
+        async def fake_base_url():
+            return "https://museum.example"
+
+        async def fake_account_json(base_url, token, method, path, **kwargs):
+            raise ente.EnteUpstreamError(
+                403, "forbidden", payload={"error": "invalid token"}
+            )
+
+        monkeypatch.setattr(ente_router, "_ente_base_url", fake_base_url)
+        monkeypatch.setattr(ente_router.ente, "account_json", fake_account_json)
+
+        with pytest.raises(HTTPException) as exc:
+            await ente_router.ente_account_logout(
+                current_user=_mock_user(), x_auth_token="museum-token"
+            )
+        assert exc.value.status_code == 401
+
     async def test_a_403_is_not_treated_as_revoked(self, monkeypatch):
         """Only museum's 401 means "already gone".
 
@@ -185,3 +210,46 @@ class TestEnteAccountLogout:
                 current_user=_mock_user(), x_auth_token=None
             )
         assert exc.value.status_code == 401
+
+
+class TestErrorPayloadExtraction:
+    """`_error_payload` is the boundary the route's verdict rests on.
+
+    The route tests inject `payload=` directly, so replacing it with
+    `lambda response: None` would leave them green while every real response
+    became unconfirmed. These exercise the extraction itself.
+    """
+
+    def test_reads_a_museum_error_object(self):
+        response = httpx.Response(401, json={"error": "invalid token"})
+        assert ente._error_payload(response) == {"error": "invalid token"}
+
+    def test_malformed_json_is_none(self):
+        response = httpx.Response(401, content=b"<html>401 Unauthorized</html>")
+        assert ente._error_payload(response) is None
+
+    def test_scalar_json_is_returned_and_then_rejected_by_the_predicate(self):
+        response = httpx.Response(401, json="invalid token")
+        assert ente._error_payload(response) == "invalid token"
+        assert (
+            ente_router._museum_says_token_is_dead(
+                ente.EnteUpstreamError(401, "401", payload="invalid token")
+            )
+            is False
+        )
+
+    def test_an_unhashable_error_value_does_not_raise(self):
+        # Valid JSON, unhashable value: `x in frozenset` would raise TypeError
+        # here, turning a safe "unconfirmed" into an unhandled 500.
+        for payload in (
+            {"error": ["invalid token"]},
+            {"error": {"message": "invalid token"}},
+            {"error": None},
+            {"error": 401},
+        ):
+            assert (
+                ente_router._museum_says_token_is_dead(
+                    ente.EnteUpstreamError(401, "401", payload=payload)
+                )
+                is False
+            )

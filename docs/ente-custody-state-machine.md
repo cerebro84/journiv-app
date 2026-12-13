@@ -93,9 +93,9 @@ when it commits.** The unlock commit does exactly that
 (`readRememberedDeviceFromStorage`) and refuses if the record changed. Forget
 and Sign out work from the reactive snapshot and the session token: they are
 token-named, so a stale snapshot can at worst retry a token that another tab
-already revoked — and museum answers that retry with 401, which the proxy
-reports as `already_revoked` (see §6), so the retry terminates instead of
-hanging. It can never cause a wrong deletion: keys are per token and the
+already revoked — and museum answers that retry with its own dead-token 401,
+which the proxy reports as `already_revoked` (see §6), so the retry terminates
+instead of hanging. It can never cause a wrong deletion: keys are per token and the
 readers validate them.
 
 ## 5. Migration

@@ -1231,7 +1231,11 @@ def _museum_says_token_is_dead(e: EnteUpstreamError) -> bool:
     payload = e.payload
     if not isinstance(payload, dict):
         return False
-    return payload.get("error") in _MUSEUM_DEAD_TOKEN_ERRORS
+    error = payload.get("error")
+    # A string check, not just membership: a body like {"error": ["invalid
+    # token"]} is valid JSON but unhashable, and `x in frozenset` would raise
+    # TypeError — an unhandled 500 where the safe answer is "unconfirmed".
+    return isinstance(error, str) and error in _MUSEUM_DEAD_TOKEN_ERRORS
 
 
 def _ente_account_error_response(e: EnteUpstreamError) -> HTTPException:

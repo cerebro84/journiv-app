@@ -117,8 +117,12 @@ set `JOURNIV_APP_IMAGE` to the built image.
   once the revocation is confirmed): the retry then lives in the parked list,
   which is `sessionStorage`, so closing the tab loses it and the honest advice
   is "revoke that session in Ente". A failed Sign out parks its own token the
-  same way, and a museum 401 on a retry means the token is already dead — the
-  proxy reports that as success, because it is the state the caller wanted. A
+  same way, and a retry answered by museum's own "invalid token"/"token
+  expired" 401 means the token is already dead — the proxy reports that as
+  success, because it is the state the caller wanted. A bare 401 is not
+  enough: museum also says "missing token" when the header was stripped, and a
+  proxy in front of it emits 401s of its own, so only an error body museum
+  itself wrote counts; everything else stays unconfirmed and retryable. A
   container run of `tests/unit/integrations` then caught a phase-2a bug
   no test had touched: `app/integrations/router.py` used `ente.*` in
   every account route without importing the module (`NameError` on the
