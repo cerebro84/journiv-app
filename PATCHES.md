@@ -104,7 +104,9 @@ set `JOURNIV_APP_IMAGE` to the built image.
   verified client-side (mutual auth). Phase 2b (full-file decrypt +
   self-contained overlay viewer, decrypt-on-demand, session-scoped
   caches) landed and reviewed. Phase 2c landed as the documented custody
-  decision: "remember this device" (opt-in) persists the museum token and
+  decision (reviewed SOUND over four revisions — see
+  `docs/ente-integration.md` for what the reviews changed):
+  "remember this device" (opt-in) persists the museum token and
   the ciphertext-only keyAttributes in `localStorage`; the master key,
   KEK and password never reach durable storage, and reopening asks for
   the password once to re-derive the KEK and unwrap the key into that

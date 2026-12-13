@@ -274,9 +274,18 @@ it, do not re-derive it.
 - **2b — full-file decrypt (LANDED, reviewed SOUND):** `download/{id}` +
   a full-screen viewer for ente rows (images; video if the format
   cooperates), removing the phase-1 rendering limits documented above.
-- **2c — persistence (LANDED, review in progress):** the custody decision
+- **2c — persistence (LANDED, reviewed SOUND):** the custody decision
   below. No key material at rest; a remembered device needs the password
   to unlock, is opt-in, and sign out revokes the session at museum.
+  Four reviewing revisions: the two reviews of the first found that museum
+  answers a dead token with 401 (not the zero-row success this file used to
+  claim), which made a retry unable to ever clear itself; the fix that
+  followed had to be narrowed twice — first to museum's own 401 rather than
+  any 401/403, then to the two error bodies museum itself writes (`invalid
+  token`, `token expired`), because the status code alone cannot tell it from
+  a reverse proxy's 401 or from museum's `missing token`. The rule the whole
+  exercise produced: **only a response that names the credential as dead may
+  destroy the local handles; anything else parks and warns.**
 
 ### Phase 2c custody decision (2026-12-12)
 
