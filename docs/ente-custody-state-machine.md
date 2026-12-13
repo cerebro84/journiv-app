@@ -72,6 +72,13 @@ leaving it listed: the handle would go and the session it names would stay
 open. The one record never revoked this way is the token of the session in the
 tab you are using — that one is Sign out's.
 
+**A confirmation clears that token's park wherever it came from.**
+`revokeAccountToken` removes the pending entry on success, so one action's
+success cancels another action's park for the same token (a double-clicked
+Sign out, a Forget racing a Sign out). Without that rule the warning row would
+offer a retry for a token museum has just deleted — and Retry would answer
+`already_revoked`, so the row would vanish only when someone clicked it.
+
 **P4 — a refused write is visible, and a later success is visible again.** A
 park whose `setItem` throws is held in memory for the page load and reported as
 not durable (`isRevocationDurable(token)`), so the UI can say the record is the
@@ -139,5 +146,5 @@ leaves the first on disk, listed and forgettable). `EnteAccountForm.test.tsx`
 drives the same stores through the settings form, including the "Also
 remembered" row that surfaces those other records.
 
-Gates: `tsc -b`, biome, and the ente suite (12 files, 125 tests; 93 of them in
+Gates: `tsc -b`, biome, and the ente suite (12 files, 133 tests; 96 of them in
 `src/lib/ente`).

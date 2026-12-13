@@ -405,6 +405,34 @@ describe("Ente account form", () => {
     expect(calls).toBe(logout.mock.calls.length);
   });
 
+  it("a second Sign out never invents a warning for a token that was revoked", async () => {
+    // The second click cannot revoke — a request is already in flight — so it
+    // parks the token, which is the safe direction. If the in-flight call is
+    // revoking this very token, its confirmation must clear that park, or the
+    // row would tell the user to retry a token museum has just deleted.
+    saveAccountSession(SESSION);
+    // A box, not a plain `let`: TypeScript narrows a `let` to `null` here
+    // because the assignment happens inside a callback it cannot see.
+    const pending: { release: (() => void) | null } = { release: null };
+    vi.spyOn(EnteProxyClient.prototype, "accountLogout").mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          pending.release = resolve;
+        }),
+    );
+    render(<EnteAccountForm museumUrl="https://ente.example" />);
+    const button = screen.getByRole("button", { name: "Sign out" });
+    fireEvent.click(button);
+    fireEvent.click(button);
+
+    await waitFor(() => expect(accountSnapshot()).toBeNull());
+    expect(pendingRevocationsSnapshot()).toStrictEqual([SESSION.token]);
+
+    pending.release?.();
+    await waitFor(() => expect(pendingRevocationsSnapshot()).toStrictEqual([]));
+    expect(screen.queryByText(/may still be valid/)).toBeNull();
+  });
+
   it("keeps the record when the pending store cannot be read", async () => {
     // Fail closed: the retry lives in sessionStorage, and if that store cannot
     // be enumerated the warning may not render. Dropping the record then would

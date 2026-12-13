@@ -291,7 +291,6 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
     setPending(true);
     try {
       if (await revokeAccountToken(getClient(), disposableToken)) {
-        clearPendingRevocation(disposableToken);
         forgetDevice(disposableToken);
         return;
       }
@@ -335,12 +334,13 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
     // one is already running (it would be a duplicate, and the token it is
     // revoking may be this very session's).
     if (revoking.current) {
+      // Park it anyway: this click cannot revoke, so the token is live with
+      // no other handle the moment the session goes. If the in-flight call is
+      // revoking this very token, its confirmation clears the park
+      // (`revokeAccountToken`), so the warning disappears instead of lying.
       const token = session?.token ?? null;
       if (token) markRevocationPending(token);
       clearAccountSession();
-      setNotice(
-        "Signed out on this device. A revocation was already in flight, so this session's token has not been confirmed revoked — retry below, or revoke it in Ente.",
-      );
       return;
     }
     revoking.current = true;

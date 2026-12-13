@@ -667,8 +667,8 @@ export async function retryPendingRevocations(client: {
   accountLogout(museumToken: string): Promise<void>;
 }): Promise<string[]> {
   for (const token of readPendingRevocations()) {
+    // `revokeAccountToken` clears the park on confirmation.
     if (!(await revokeAccountToken(client, token))) continue;
-    clearPendingRevocation(token);
     // The token is dead at museum. A record naming it can no longer unlock
     // anything — it would sit there offering a password that always fails —
     // so the confirmation is also what finishes a revocation that began with
@@ -975,6 +975,12 @@ export async function revokeAccountToken(
 ): Promise<boolean> {
   try {
     await client.accountLogout(token);
+    // A confirmation ends this token's pending state wherever the park came
+    // from: two actions can park the same token (a double-clicked Sign out, a
+    // Forget racing a Sign out), and the one that succeeds must clear what the
+    // other wrote, or the warning row offers a retry for a token that is
+    // already dead. Central here so every success path shares the rule.
+    clearPendingRevocation(token);
     return true;
   } catch {
     return false;
