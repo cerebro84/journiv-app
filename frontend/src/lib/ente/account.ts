@@ -522,7 +522,18 @@ function readPendingRevocations(): string[] {
       if (raw === null) continue;
       try {
         const value: unknown = JSON.parse(raw);
-        if (typeof value === "string" && value.length > 0) tokens.push(value);
+        // Same rule as the record reader: the key must name the token it
+        // holds. An entry stored under the WRONG token would otherwise be
+        // retried forever — `clearPendingRevocation(value)` removes
+        // `ente:pending:<value>`, not the bogus key, and museum answers an
+        // already-dead token with success, so nothing would ever clear it.
+        if (
+          typeof value === "string" &&
+          value.length > 0 &&
+          pendingKey(value) === key
+        ) {
+          tokens.push(value);
+        }
       } catch {
         // An unreadable entry is skipped, not fatal: it can only hide a
         // token, never make a revoked one usable.

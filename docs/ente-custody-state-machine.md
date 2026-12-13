@@ -72,9 +72,13 @@ that flag, because the flag is what decides whether the remembered record is
 kept — leaving it set after a success would keep a record that no longer needs
 keeping and tell the user it is not safely parked when it is.
 
-**P5 — the UI reconciles in the open.** The form re-reads the record before
-every mutation and after it, and a late unlock whose record changed refuses to
-commit (`readRememberedDeviceFromStorage`).
+**P5 — an operation that can be overtaken by another tab re-reads storage
+when it commits.** The unlock commit does exactly that
+(`readRememberedDeviceFromStorage`) and refuses if the record changed. Forget
+and Sign out work from the reactive snapshot and the session token: they are
+token-named, so a stale snapshot can only cause a harmless retry of an
+already-superseded token (museum answers zero rows with success), never a
+wrong deletion — keys are per token and the readers validate them.
 
 ## 5. Migration
 

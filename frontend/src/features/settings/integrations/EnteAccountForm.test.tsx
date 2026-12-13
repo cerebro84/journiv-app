@@ -74,7 +74,7 @@ afterEach(() => {
 });
 
 describe("Ente account form", () => {
-  it("persists the remember box's final tick when a sign-in completes", async () => {
+  it("a failed sign-in with the remember box unticked writes no record", async () => {
     // HONEST LIMIT: this holds a login open and toggles the box, but the
     // login then fails, so `finishLogin` never runs. It pins the negative
     // half (an unticked box writes nothing) and cannot distinguish the fixed
@@ -122,7 +122,7 @@ describe("Ente account form", () => {
     expect(localStorage.getItem(`ente:device:${SESSION.token}`)).toBeNull();
   });
 
-  it("an unlock still running when the screen closes commits nothing", async () => {
+  it("renders a remembered device locked — only the password is asked for", async () => {
     rememberDevice(SESSION);
     render(<EnteAccountForm museumUrl="https://ente.example" />);
 
