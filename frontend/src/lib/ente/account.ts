@@ -791,7 +791,16 @@ function migrateLegacyRememberedDevice(): void {
         rememberedAt:
           typeof parsed.rememberedAt === "number" ? parsed.rememberedAt : 0,
       };
-      localStorage.setItem(rememberedKey(record.token), JSON.stringify(record));
+      // Never overwrite a per-token record that already exists: another tab
+      // may have migrated first, or the user may have deliberately dropped
+      // this token and a later tab must not resurrect it from the stale
+      // legacy key.
+      if (localStorage.getItem(rememberedKey(record.token)) === null) {
+        localStorage.setItem(
+          rememberedKey(record.token),
+          JSON.stringify(record),
+        );
+      }
       localStorage.removeItem(LEGACY_REMEMBERED_KEY);
     }
   } catch {

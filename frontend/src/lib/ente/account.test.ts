@@ -1032,6 +1032,39 @@ describe("remembered device (phase 2c)", () => {
     await import("./account");
   });
 
+  it("migration never overwrites an existing per-token record", async () => {
+    // Two tabs, or a tab that loads after the user forgot the token: the
+    // legacy key must not resurrect or replace what the per-token layout
+    // already holds.
+    const record = (email: string) => ({
+      email,
+      userId: USER_ID,
+      token: TOKEN,
+      rememberedAt: 1,
+      keyAttributes: {
+        kekSalt: "s",
+        encryptedKey: "e",
+        keyDecryptionNonce: "n",
+        publicKey: "p",
+        encryptedSecretKey: "esk",
+        secretKeyDecryptionNonce: "skn",
+        memLimit: 8192,
+        opsLimit: 1,
+      },
+    });
+    localStorage.setItem(`ente:device:${TOKEN}`, JSON.stringify(record("new")));
+    localStorage.setItem("ente:device", JSON.stringify(record("legacy")));
+    vi.resetModules();
+    await import("./account");
+    const kept = JSON.parse(
+      String(localStorage.getItem(`ente:device:${TOKEN}`)),
+    ) as { email: string };
+    expect(kept.email).toBe("new");
+    expect(localStorage.getItem("ente:device")).toBeNull();
+    vi.resetModules();
+    await import("./account");
+  });
+
   it("a record stored under another token's key is ignored, not trusted", () => {
     // A malformed or hand-edited key must not be able to delete a different
     // token's record when it is dropped.
