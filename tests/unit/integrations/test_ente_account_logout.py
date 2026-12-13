@@ -54,20 +54,22 @@ class TestEnteAccountLogout:
         }
         assert result == {}
 
-    async def test_an_already_dead_token_is_a_success(self, monkeypatch):
+    @pytest.mark.parametrize("error", ["invalid token", "token expired"])
+    async def test_an_already_dead_token_is_a_success(self, monkeypatch, error):
         """Museum 401s a token it no longer knows; logout is idempotent.
 
-        The authenticated route group rejects an unknown/deleted token before
-        the controller runs, so the zero-row UPDATE is unreachable. Treating
-        that 401 as a failure would leave the browser retrying a token that is
-        already gone, forever.
+        The authenticated route group rejects an unknown/deleted/expired token
+        before the controller runs, so the zero-row UPDATE is unreachable.
+        Treating that 401 as a failure would leave the browser retrying a token
+        that is already gone, forever. Both of museum's dead-token answers
+        count (`ente-src server/pkg/middleware/auth.go`).
         """
 
         async def fake_base_url():
             return "https://museum.example"
 
         async def fake_account_json(base_url, token, method, path, **kwargs):
-            raise ente.EnteUpstreamError(401, "invalid token")
+            raise ente.EnteUpstreamError(401, "401", payload={"error": error})
 
         monkeypatch.setattr(ente_router, "_ente_base_url", fake_base_url)
         monkeypatch.setattr(ente_router.ente, "account_json", fake_account_json)
@@ -77,6 +79,44 @@ class TestEnteAccountLogout:
         )
 
         assert result == {"status": "ok", "already_revoked": True}
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            # The header was stripped in transit: the session may be live.
+            {"error": "missing token"},
+            # An intermediary's 401, not museum's.
+            {"message": "Unauthorized"},
+            {"error": "invalid credentials"},
+            None,
+            "not a dict",
+        ],
+    )
+    async def test_an_unexplained_401_is_not_treated_as_revoked(
+        self, monkeypatch, payload
+    ):
+        """Only museum saying the token is dead may clear the local handles.
+
+        A bare 401 is not proof: a reverse proxy can produce one, and museum's
+        own "missing token" means the header never arrived rather than that the
+        credential is gone. Treating those as confirmed would drop every handle
+        while the session stayed open.
+        """
+
+        async def fake_base_url():
+            return "https://museum.example"
+
+        async def fake_account_json(base_url, token, method, path, **kwargs):
+            raise ente.EnteUpstreamError(401, "401", payload=payload)
+
+        monkeypatch.setattr(ente_router, "_ente_base_url", fake_base_url)
+        monkeypatch.setattr(ente_router.ente, "account_json", fake_account_json)
+
+        with pytest.raises(HTTPException) as exc:
+            await ente_router.ente_account_logout(
+                current_user=_mock_user(), x_auth_token="museum-token"
+            )
+        assert exc.value.status_code == 401
 
     async def test_a_403_is_not_treated_as_revoked(self, monkeypatch):
         """Only museum's 401 means "already gone".
@@ -91,7 +131,9 @@ class TestEnteAccountLogout:
             return "https://museum.example"
 
         async def fake_account_json(base_url, token, method, path, **kwargs):
-            raise ente.EnteUpstreamError(403, "forbidden by a proxy")
+            raise ente.EnteUpstreamError(
+                403, "forbidden by a proxy", payload={"error": "forbidden"}
+            )
 
         monkeypatch.setattr(ente_router, "_ente_base_url", fake_base_url)
         monkeypatch.setattr(ente_router.ente, "account_json", fake_account_json)
@@ -126,7 +168,7 @@ class TestEnteAccountLogout:
             return "https://museum.example"
 
         async def fake_account_json(base_url, token, method, path, **kwargs):
-            raise ente.EnteUpstreamError(500, "boom")
+            raise ente.EnteUpstreamError(500, "boom", payload={"error": "internal"})
 
         monkeypatch.setattr(ente_router, "_ente_base_url", fake_base_url)
         monkeypatch.setattr(ente_router.ente, "account_json", fake_account_json)

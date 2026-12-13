@@ -311,10 +311,12 @@ Question: how long may the account's key material live in the browser?
   local sign-out still completes, but this session's token is **parked** in
   the tab first, so the warning that it may still be valid survives a
   navigation and carries a retry (the same parked list Forget uses). A museum
-  401 on that retry means the token no longer authenticates — the proxy
-  reports it as success, because that is the desired end state. Only 401:
-  museum produces no 403 on that route, so a 403 would mean something in
-  front of it refused, and that is never "revoked". "Forget this device" drops the
+  retry answered by museum with its own "invalid token" or "token expired" 401
+  means the token no longer authenticates — the proxy reports it as success,
+  because that is the desired end state. Nothing else is: museum's third 401
+  (`missing token`) means the header was stripped in transit, and a proxy in
+  front of museum emits 401s of its own, so both stay unconfirmed (park kept,
+  warning shown) rather than destroy the local handles on a guess. "Forget this device" drops the
   durable record without touching a live tab session, and is offered in
   both the signed-in and the locked state; when the device is locked
   there is no live session to preserve, so it also revokes the record's

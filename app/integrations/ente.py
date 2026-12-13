@@ -69,11 +69,18 @@ _clients_guard = threading.Lock()
 
 
 class EnteUpstreamError(ValueError):
-    """Museum answered with an error; carries the upstream status code."""
+    """Museum answered with an error; carries the upstream status code.
 
-    def __init__(self, status_code: int, message: str):
+    `payload` is the parsed JSON body when museum sent one (its errors are
+    `{"error": "..."}`), and None when the body was absent or not JSON. Keep
+    it: a status code alone cannot tell museum's own "invalid token" apart
+    from a reverse proxy's 401, and one caller must.
+    """
+
+    def __init__(self, status_code: int, message: str, payload: Any = None):
         super().__init__(message)
         self.status_code = status_code
+        self.payload = payload
 
 
 def _create_client() -> httpx.AsyncClient:
@@ -278,6 +285,14 @@ async def _museum_account_request(
     return await client.send(request, stream=stream)
 
 
+def _error_payload(response: httpx.Response) -> Any:
+    """Museum's error body, if it sent a JSON one. Never raises."""
+    try:
+        return response.json()
+    except ValueError:
+        return None
+
+
 async def account_json(
     base_url: str,
     token: Optional[str],
@@ -294,7 +309,9 @@ async def account_json(
     try:
         if response.status_code != 200:
             raise EnteUpstreamError(
-                response.status_code, f"Ente answered {response.status_code}"
+                response.status_code,
+                f"Ente answered {response.status_code}",
+                payload=_error_payload(response),
             )
         return response.json()
     finally:

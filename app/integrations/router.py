@@ -1125,15 +1125,21 @@ async def ente_account_logout(
         # Logout is idempotent by intent: the state we want, "this token does
         # not work", already holds. Reporting it as a failure would leave a
         # retry that can never succeed and a warning that can never clear.
-        # 401 ONLY. Museum cannot answer 403 on this route: its auth
-        # middleware emits 401/500, and the one 403 producer (`RejectAuthApp`)
-        # wraps the storage group, not `privateAPI`. A 403 here therefore comes
-        # from something in front of museum (proxy allowlist, WAF), and
-        # treating it as "revoked" would destroy every handle while the
-        # session stayed open — the single claim this design must never make
-        # falsely. A journiv 401 is raised by the dependency before this
-        # handler, so a 401 reaching here can only be museum's.
-        if e.status_code == 401:
+        #
+        # Provenance matters, though, and a status code alone does not carry
+        # it. Museum's middleware answers three different 401s
+        # (`middleware/auth.go`): "invalid token" and "token expired" mean the
+        # credential is dead, while "missing token" means the header never
+        # arrived — an intermediary stripped it, and the session may be live.
+        # A reverse proxy or WAF in front of museum also emits 401s, with a
+        # body that is not museum's. Only museum's own two dead-token answers
+        # are treated as confirmed `already_revoked`; everything else stays
+        # unconfirmed, because the alternative is destroying every local
+        # handle while the session stays open. 403 is never treated as
+        # revoked: museum emits none on this route (the one 403 producer,
+        # `RejectAuthApp`, wraps the storage group), so a 403 is an
+        # intermediary's and the token is not known to be dead.
+        if _museum_says_token_is_dead(e):
             return {"status": "ok", "already_revoked": True}
         raise _ente_account_error_response(e) from None
     except httpx.HTTPError as e:
@@ -1205,6 +1211,27 @@ async def ente_account_collection_diff(
         raise _ente_account_error_response(e) from None
     except httpx.HTTPError as e:
         raise _ente_reach_error(e, current_user.id) from None
+
+
+# Museum's middleware answers exactly these two when a token no longer
+# authenticates (`ente-src server/pkg/middleware/auth.go`). "missing token" is
+# deliberately absent: it means the header did not arrive, not that the
+# credential is dead.
+_MUSEUM_DEAD_TOKEN_ERRORS = frozenset({"invalid token", "token expired"})
+
+
+def _museum_says_token_is_dead(e: EnteUpstreamError) -> bool:
+    """True only for museum's own 401 naming a dead token.
+
+    Status alone is not enough: a proxy in front of museum can 401 too, and
+    museum itself answers "missing token" when the header was stripped.
+    """
+    if e.status_code != 401:
+        return False
+    payload = e.payload
+    if not isinstance(payload, dict):
+        return False
+    return payload.get("error") in _MUSEUM_DEAD_TOKEN_ERRORS
 
 
 def _ente_account_error_response(e: EnteUpstreamError) -> HTTPException:
