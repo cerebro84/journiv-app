@@ -7,8 +7,10 @@ import {
   forgetDevice,
   loginWithPassword,
   clearPendingRevocation,
+  forgetDevices,
   hasRememberedDeviceOtherThan,
   isRevocationDurable,
+  otherRememberedDevices,
   markRevocationPending,
   rememberedDeviceFor,
   pendingRevocationsSnapshot,
@@ -1192,6 +1194,24 @@ describe("remembered device (phase 2c)", () => {
     expect(localStorage.getItem("ente:device")).toBeNull();
     vi.resetModules();
     await import("./account");
+  });
+
+  it("lists other tokens' records and forgets exactly those", async () => {
+    // Reachable without any failure: remember A, close the tab without
+    // signing out, remember B. A's record stays on disk holding a live token
+    // that no screen shows — this is the API the settings row uses.
+    const first = await signInAndRemember();
+    const second = { ...first, token: "later-sign-in" };
+    rememberDevice(second);
+
+    expect(
+      otherRememberedDevices(second.token).map((r) => r.token),
+    ).toStrictEqual([first.token]);
+    expect(forgetDevices([first.token])).toBe(1);
+    expect(rememberedDeviceFor(first.token)).toBeNull();
+    // The caller's own record survives.
+    expect(rememberedDeviceFor(second.token)?.token).toBe("later-sign-in");
+    expect(otherRememberedDevices(second.token)).toStrictEqual([]);
   });
 
   it("a record stored under another token's key is ignored, not trusted", () => {

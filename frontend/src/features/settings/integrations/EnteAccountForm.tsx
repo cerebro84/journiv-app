@@ -7,7 +7,9 @@ import {
   forgetDevice,
   loginWithPassword,
   isRevocationDurable,
+  forgetDevices,
   markRevocationPending,
+  otherRememberedDevices,
   rememberDevice,
   rememberedDeviceSnapshot,
   readRememberedDeviceFromStorage,
@@ -86,6 +88,13 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
   }, []);
 
   const locked = !session && remembered !== null;
+
+  // Records for OTHER tokens: they hold live museum tokens but no screen
+  // showed them, because only the newest record is displayed. Surfaced here
+  // so the user can find and forget them.
+  const currentToken = session?.token ?? remembered?.token ?? null;
+  const otherRecords =
+    currentToken === null ? [] : otherRememberedDevices(currentToken);
 
   // The choice the user last made, readable from an async completion that
   // closed over an older render (the checkbox stays live while signing in).
@@ -386,6 +395,27 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
             }}
           >
             Retry revocation
+          </Button>
+        </SettingsRow>
+      )}
+      {otherRecords.length > 0 && (
+        <SettingsRow label="Also remembered">
+          <p className="jv-settings-row__readonly">
+            {otherRecords.length === 1
+              ? "1 other sign-in on this device"
+              : `${otherRecords.length} other sign-ins on this device`}
+          </p>
+          <p className="jv-caption">
+            Each holds a sign-in token that is still valid but is not shown
+            anywhere else.
+          </p>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              forgetDevices(otherRecords.map((record) => record.token));
+            }}
+          >
+            Forget them
           </Button>
         </SettingsRow>
       )}

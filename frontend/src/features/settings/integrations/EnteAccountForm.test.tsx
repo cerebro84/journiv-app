@@ -10,6 +10,7 @@ import {
   accountSnapshot,
   clearAccountSession,
   rememberDevice,
+  rememberedDeviceFor,
   rememberedDeviceSnapshot,
   resetAccountStoresForTests,
   pendingRevocationsSnapshot,
@@ -395,6 +396,29 @@ describe("Ente account form", () => {
     expect(pendingRevocationsSnapshot()).toStrictEqual([SESSION.token]);
     expect(logout.mock.calls.length).toBeGreaterThan(1);
     expect(calls).toBe(logout.mock.calls.length);
+  });
+
+  it("surfaces other remembered sign-ins and forgets them on request", async () => {
+    // The locked state is where records most often coexist: sign in with
+    // Remember, close the tab, sign in again elsewhere. The older record
+    // holds a live token that nothing used to show.
+    saveAccountSession(SESSION);
+    rememberDevice(SESSION);
+    const older = {
+      ...SESSION,
+      token: "older-sign-in",
+      email: "older@example.com",
+    };
+    rememberDevice(older);
+    render(<EnteAccountForm museumUrl="https://ente.example" />);
+
+    expect(screen.getByText("1 other sign-in on this device")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Forget them" }));
+
+    await waitFor(() => expect(screen.queryByText(/other sign-in/)).toBeNull());
+    expect(rememberedDeviceFor(older.token)).toBeNull();
+    // The record the user is looking at is not the one forgotten.
+    expect(rememberedDeviceFor(SESSION.token)?.token).toBe(SESSION.token);
   });
 
   it("forget while signed in keeps the tab session", async () => {

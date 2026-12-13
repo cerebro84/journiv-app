@@ -823,6 +823,29 @@ export function hasRememberedDeviceOtherThan(token: string): boolean {
   return storedRememberedDevices().some((record) => record.token !== token);
 }
 
+/**
+ * Remembered records for tokens other than `token`, newest first.
+ *
+ * These accumulate without any failure: signing in with Remember, closing the
+ * tab without signing out, and signing in with Remember again leaves the older
+ * record on disk holding a live museum token that no screen showed. The
+ * settings section surfaces them so they can be forgotten.
+ */
+export function otherRememberedDevices(token: string): RememberedDevice[] {
+  return storedRememberedDevices().filter((record) => record.token !== token);
+}
+
+/** Drop the records for `tokens`, one key each. Returns how many went. */
+export function forgetDevices(tokens: string[]): number {
+  let dropped = 0;
+  for (const token of tokens) {
+    if (rememberedDeviceFor(token) === null) continue;
+    forgetDevice(token);
+    dropped++;
+  }
+  return dropped;
+}
+
 function emitRememberedChange(): void {
   rememberedSnapshot = storedRememberedDevice();
   for (const listener of [...rememberedListeners]) listener();
