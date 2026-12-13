@@ -7,8 +7,10 @@ import {
   forgetDevice,
   loginWithPassword,
   clearPendingRevocation,
+  hasRememberedDeviceOtherThan,
   isRevocationDurable,
   markRevocationPending,
+  rememberedDeviceFor,
   pendingRevocationsSnapshot,
   rememberDevice,
   rememberedDeviceSnapshot,
@@ -538,6 +540,22 @@ describe("remembered device (phase 2c)", () => {
     resetAccountStoresForTests();
   }
 
+  /** Every remembered record's storage key, for layout assertions. */
+  function storedRememberedKeys(): string[] {
+    const keys: string[] = [];
+    // `Object.keys(localStorage)` yields Storage's methods in jsdom.
+    for (let index = 0; index < localStorage.length; index++) {
+      const key = localStorage.key(index);
+      if (key?.startsWith("ente:device:")) keys.push(key);
+    }
+    return keys;
+  }
+
+  /** The per-token pending key for a token (layout under test). */
+  function pendingRaw(token: string): string | null {
+    return sessionStorage.getItem(`ente:pending:${token}`);
+  }
+
   function rememberedOrFail() {
     const device = rememberedDeviceSnapshot();
     if (!device) throw new Error("test setup: no remembered device");
@@ -546,7 +564,7 @@ describe("remembered device (phase 2c)", () => {
 
   it("persists the token and ciphertext keyAttributes — never the master key", async () => {
     const session = await signInAndRemember();
-    const raw = localStorage.getItem("ente:device");
+    const raw = localStorage.getItem(`ente:device:${session.token}`);
     expect(raw).not.toBeNull();
     const record = JSON.parse(String(raw)) as Record<string, unknown>;
     // Field-by-field on purpose: masterKeyB64 is not part of the record, so
@@ -598,7 +616,7 @@ describe("remembered device (phase 2c)", () => {
       },
     } as unknown as AccountSession;
     rememberDevice(session);
-    const raw = String(localStorage.getItem("ente:device"));
+    const raw = String(localStorage.getItem(`ente:device:${TOKEN}`));
     expect(raw).not.toContain("leaked-nested-master-key");
     const record = JSON.parse(raw) as {
       keyAttributes: Record<string, unknown>;
@@ -610,7 +628,7 @@ describe("remembered device (phase 2c)", () => {
 
   it("allowlists keyAttributes on read — a tampered nested field is discarded", () => {
     localStorage.setItem(
-      "ente:device",
+      `ente:device:${TOKEN}`,
       JSON.stringify({
         email: EMAIL,
         userId: USER_ID,
@@ -652,9 +670,8 @@ describe("remembered device (phase 2c)", () => {
   it("parks every unrevoked token, and retires only the ones a retry confirms", async () => {
     markRevocationPending(TOKEN);
     expect(pendingRevocationsSnapshot()).toStrictEqual([TOKEN]);
-    expect(sessionStorage.getItem("ente:revocationPending")).toBe(
-      JSON.stringify([TOKEN]),
-    );
+    // One key per token, holding the token itself.
+    expect(pendingRaw(TOKEN)).toBe(JSON.stringify(TOKEN));
 
     const offline = {
       accountLogout: vi.fn(async () => {
@@ -672,7 +689,7 @@ describe("remembered device (phase 2c)", () => {
     await expect(retryPendingRevocations(online)).resolves.toStrictEqual([]);
     expect(online.accountLogout).toHaveBeenCalledWith(TOKEN);
     expect(pendingRevocationsSnapshot()).toStrictEqual([]);
-    expect(sessionStorage.getItem("ente:revocationPending")).toBeNull();
+    expect(pendingRaw(TOKEN)).toBeNull();
   });
 
   it("keeps a second unrevolked token — one failure never overwrites another", async () => {
@@ -697,9 +714,7 @@ describe("remembered device (phase 2c)", () => {
     markRevocationPending("token-b");
     clearPendingRevocation("token-a");
     expect(pendingRevocationsSnapshot()).toStrictEqual(["token-b"]);
-    expect(sessionStorage.getItem("ente:revocationPending")).toBe(
-      JSON.stringify(["token-b"]),
-    );
+    expect(pendingRaw("token-b")).toBe(JSON.stringify("token-b"));
   });
 
   it("keeps the pending token and the warning when storage refuses to write", () => {
@@ -713,7 +728,7 @@ describe("remembered device (phase 2c)", () => {
       });
     try {
       markRevocationPending(TOKEN);
-      expect(sessionStorage.getItem("ente:revocationPending")).toBeNull();
+      expect(pendingRaw(TOKEN)).toBeNull();
       // In memory, so the warning row and the retry still have something.
       expect(pendingRevocationsSnapshot()).toStrictEqual([TOKEN]);
     } finally {
@@ -738,7 +753,7 @@ describe("remembered device (phase 2c)", () => {
         opsLimit: 1,
       },
     });
-    forgetDevice();
+    forgetDevice(TOKEN);
     markRevocationPending(TOKEN);
     expect(rememberedDeviceSnapshot()).toBeNull();
     expect(pendingRevocationsSnapshot()).toStrictEqual([TOKEN]);
@@ -753,8 +768,8 @@ describe("remembered device (phase 2c)", () => {
     expect(pendingRevocationsSnapshot()).toStrictEqual([
       "earlier-session-token",
     ]);
-    expect(sessionStorage.getItem("ente:revocationPending")).toBe(
-      JSON.stringify(["earlier-session-token"]),
+    expect(pendingRaw("earlier-session-token")).toBe(
+      JSON.stringify("earlier-session-token"),
     );
   });
 
@@ -840,26 +855,18 @@ describe("remembered device (phase 2c)", () => {
     }
   });
 
-  it("clearAccountSession leaves a parked token, and forgetDevice alone clears only the record", () => {
-    rememberDevice({
-      email: EMAIL,
-      userId: USER_ID,
-      token: TOKEN,
-      masterKeyB64: "",
-      keyAttributes: {
-        kekSalt: "s",
-        encryptedKey: "e",
-        keyDecryptionNonce: "n",
-        publicKey: "p",
-        encryptedSecretKey: "esk",
-        secretKeyDecryptionNonce: "skn",
-        memLimit: 8192,
-        opsLimit: 1,
-      },
-    });
+  it("Sign out drops only its own token's record, never another sign-in's", async () => {
+    // Two signs-in remembered side by side (per-token keys). Signing out of
+    // one must leave the other's record — and its parked token — alone.
+    const mine = await signInAndRemember();
+    const other = { ...mine, token: "another-sign-in" };
+    rememberDevice(other);
     markRevocationPending("earlier-session-token");
+
     clearAccountSession();
-    expect(rememberedDeviceSnapshot()).toBeNull();
+
+    expect(rememberedDeviceFor(mine.token)).toBeNull();
+    expect(rememberedDeviceFor(other.token)?.token).toBe("another-sign-in");
     expect(pendingRevocationsSnapshot()).toStrictEqual([
       "earlier-session-token",
     ]);
@@ -895,7 +902,7 @@ describe("remembered device (phase 2c)", () => {
     saveAccountSession(unlocked);
     expect(accountSnapshot()?.masterKeyB64).toBe(session.masterKeyB64);
     // Unlocking must not widen what is persisted.
-    expect(String(localStorage.getItem("ente:device"))).not.toContain(
+    expect(String(localStorage.getItem(`ente:device:${TOKEN}`))).not.toContain(
       session.masterKeyB64,
     );
   });
@@ -908,9 +915,104 @@ describe("remembered device (phase 2c)", () => {
     ).rejects.toBeInstanceOf(WrongPasswordError);
     expect(sessionStorage.getItem("ente:account")).toBeNull();
     expect(accountSnapshot()).toBeNull();
-    expect(String(localStorage.getItem("ente:device"))).not.toContain(
+    expect(String(localStorage.getItem(`ente:device:${TOKEN}`))).not.toContain(
       session.masterKeyB64,
     );
+  });
+
+  it("two tokens are remembered side by side — one key per token", async () => {
+    // The reason for the layout: with one shared `ente:device` value, the
+    // second sign-in silently deleted the first token's record, and a
+    // revocation of the first could then leave nothing to retry.
+    const first = await signInAndRemember();
+    const second = { ...first, token: "another-tab-token" };
+    rememberDevice(second);
+
+    expect(storedRememberedKeys().sort()).toStrictEqual(
+      [`ente:device:${first.token}`, `ente:device:${second.token}`].sort(),
+    );
+    // Per-token lookup answers for each, independently.
+    expect(rememberedDeviceFor(first.token)?.token).toBe(first.token);
+    expect(rememberedDeviceFor(second.token)?.token).toBe(second.token);
+    expect(hasRememberedDeviceOtherThan(first.token)).toBe(true);
+
+    // Forgetting one leaves the other exactly as it was.
+    forgetDevice(first.token);
+    expect(rememberedDeviceFor(first.token)).toBeNull();
+    expect(rememberedDeviceFor(second.token)?.token).toBe(second.token);
+  });
+
+  it("migrates a record written by the single-key layout", async () => {
+    // Upgrading from the pre-per-token build must not look like a sign-out.
+    // Asserted on STORAGE, not on a re-imported module's snapshot: the
+    // migration is a module-load side effect, and a snapshot read across
+    // `vi.resetModules()` depends on import ordering inside the suite.
+    const legacy = {
+      email: EMAIL,
+      userId: USER_ID,
+      token: TOKEN,
+      rememberedAt: 12345,
+      keyAttributes: {
+        kekSalt: "s",
+        encryptedKey: "e",
+        keyDecryptionNonce: "n",
+        publicKey: "p",
+        encryptedSecretKey: "esk",
+        secretKeyDecryptionNonce: "skn",
+        memLimit: 8192,
+        opsLimit: 1,
+      },
+    };
+    localStorage.setItem("ente:device", JSON.stringify(legacy));
+    vi.resetModules();
+    await import("./account");
+    // The old key is gone and the record now lives under its own token.
+    expect(localStorage.getItem("ente:device")).toBeNull();
+    const migrated = JSON.parse(
+      String(localStorage.getItem(`ente:device:${TOKEN}`)),
+    ) as { email: string; token: string; rememberedAt: number };
+    expect(migrated.token).toBe(TOKEN);
+    expect(migrated.email).toBe(EMAIL);
+    expect(migrated.rememberedAt).toBe(12345);
+    vi.resetModules();
+    await import("./account");
+  });
+
+  it("a record stored under another token's key is ignored, not trusted", () => {
+    // A malformed or hand-edited key must not be able to delete a different
+    // token's record when it is dropped.
+    localStorage.setItem(
+      "ente:device:someone-elses-token",
+      JSON.stringify({
+        email: EMAIL,
+        userId: USER_ID,
+        token: TOKEN,
+        rememberedAt: 1,
+        keyAttributes: {
+          kekSalt: "s",
+          encryptedKey: "e",
+          keyDecryptionNonce: "n",
+          publicKey: "p",
+          encryptedSecretKey: "esk",
+          secretKeyDecryptionNonce: "skn",
+          memLimit: 8192,
+          opsLimit: 1,
+        },
+      }),
+    );
+    resetAccountStoresForTests();
+    expect(rememberedDeviceSnapshot()).toBeNull();
+  });
+
+  it("parking two tokens keeps both — one key per token", () => {
+    markRevocationPending("token-a");
+    markRevocationPending("token-b");
+    expect(pendingRevocationsSnapshot().sort()).toStrictEqual([
+      "token-a",
+      "token-b",
+    ]);
+    clearPendingRevocation("token-a");
+    expect(pendingRevocationsSnapshot()).toStrictEqual(["token-b"]);
   });
 
   it("sign-out forgets the device as well as the tab session", async () => {
@@ -918,14 +1020,14 @@ describe("remembered device (phase 2c)", () => {
     clearAccountSession();
     expect(accountSnapshot()).toBeNull();
     expect(sessionStorage.getItem("ente:account")).toBeNull();
-    expect(localStorage.getItem("ente:device")).toBeNull();
+    expect(storedRememberedKeys()).toStrictEqual([]);
     expect(rememberedDeviceSnapshot()).toBeNull();
   });
 
   it("forgetting the device leaves no token behind", async () => {
-    await signInAndRemember();
-    forgetDevice();
-    expect(localStorage.getItem("ente:device")).toBeNull();
+    const session = await signInAndRemember();
+    forgetDevice(session.token);
+    expect(localStorage.getItem(`ente:device:${session.token}`)).toBeNull();
     expect(rememberedDeviceSnapshot()).toBeNull();
     // The live tab session is untouched by the narrower action.
     expect(accountSnapshot()?.token).toBe(TOKEN);

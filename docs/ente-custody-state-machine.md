@@ -1,0 +1,94 @@
+# Ente custody model (phase 2c)
+
+**Status: implemented.** The layout below is what `frontend/src/lib/ente/account.ts`
+does as of the per-token change. Drafts 1–6 of this document specified a shared
+record and were all rejected; the resolution was to remove the shared cell
+rather than keep specifying how to coordinate it.
+
+## 1. The problem drafts 1–6 could not solve
+
+Web Storage has no compare-and-set. With one `ente:device` value:
+
+- two tabs could each read "absent", each write, and each read back their own
+  value — a record vanished with nothing able to notice;
+- the pending list was a JSON array, so two confirmations could both read `[]`
+  and one would overwrite the other's marker.
+
+Every draft answered that with more rules (park first, tombstones, a revoked
+list, a per-token mutex, trust windows). Each new rule was defeated by the
+same primitive. Six review rounds found a fresh instance every time.
+
+## 2. The layout that removes it
+
+| purpose | key | store | holds |
+|---|---|---|---|
+| live session | `ente:account` | `sessionStorage` | one `AccountSession` |
+| remembered record | `ente:device:<token>` | `localStorage` | one record, **per token** |
+| pending revocation | `ente:pending:<token>` | `sessionStorage` | that token, **per token** |
+
+`<token>` is the museum token, used verbatim when it is safe in a storage key
+(standard base64, padding included) and hex-encoded otherwise. A record whose
+key does not name its own token is **ignored on read**, so a hand-edited key
+can never cause a different token's record to be deleted.
+
+There is no shared list and no shared cell. **A write for token A addresses a
+different key than a write for token B**, so the lost-update family is not
+detected after the fact — it is unwritable.
+
+## 3. The promise
+
+> A token that is on disk stays on disk until it is confirmed revoked, or until
+> the user asks for it to be deleted — and every deletion is either
+> confirmed-revoked or said out loud.
+
+It is scoped to the record phase 2c adds. Phase 2a's tab-scoped session is
+unchanged and documented in `docs/ente-integration.md`; a session that is not
+remembered has no disk copy by design.
+
+## 4. Rules the code enforces
+
+**P1 — one key per token.** `rememberDevice`, `forgetDevice(token)`,
+`markRevocationPending`, `clearPendingRevocation` each touch exactly one key.
+
+**P2 — deletion names a token.** There is no "delete the record" call.
+`forgetDevice(token)` drops that token's record and nothing else, so signing
+out of one account cannot delete another tab's remembered sign-in.
+
+**P3 — Sign out drops only its own record.** `clearAccountSession()` reads the
+session token *before* clearing the session, then calls `forgetDevice` for that
+token alone. Another token's record and every pending entry survive.
+
+**P4 — a refused write is visible.** A park whose `setItem` throws is held in
+memory for the page load and reported as not durable
+(`isRevocationDurable(token)`), so the UI can say the record is the surviving
+copy. The pending read unions storage with that memory set, so a refused write
+does not silently lose the retry.
+
+**P5 — the UI reconciles in the open.** The form re-reads the record before
+every mutation and after it, and a late unlock whose record changed refuses to
+commit (`readRememberedDeviceFromStorage`).
+
+## 5. Migration
+
+A device remembered by an older build lives under the old `ente:device` key.
+At module load the record is validated, re-keyed under its own token and the
+old key removed, so upgrading does not look like a sign-out.
+
+## 6. What is still out of scope
+
+- Two tabs retrying the same token both send a request. Museum's
+  `/users/logout` is `UPDATE tokens … WHERE token_hash = ?` — zero rows for a
+  dead token, still a success — so the second is harmless.
+- A tab that closed before its revocation was confirmed keeps no record, by
+  design: parking is `sessionStorage`. The user is told "revoke it in Ente" in
+  that case, which is the honest statement for a tab-scoped token.
+
+## 7. Testing
+
+`frontend/src/lib/ente/account.test.ts` asserts the layout directly:
+two tokens remembered side by side, per-token forget leaving the sibling
+intact, per-token parking, a record under the wrong key ignored, and the
+single-key migration. `EnteAccountForm.test.tsx` drives the same stores through
+the settings form.
+
+Gates: `tsc -b`, biome, and the ente suite (12 files, 117 tests).

@@ -118,7 +118,7 @@ describe("Ente account form", () => {
     expect(login).toHaveBeenCalledTimes(1);
     // finishLogin is only reached on success, so this pins the earlier half:
     // an unticked box at the end never records anything.
-    expect(localStorage.getItem("ente:device")).toBeNull();
+    expect(localStorage.getItem(`ente:device:${SESSION.token}`)).toBeNull();
   });
 
   it("an unlock still running when the screen closes commits nothing", async () => {
@@ -250,7 +250,7 @@ describe("Ente account form", () => {
     // Delete the record the way another tab does: storage only. The module
     // cache still holds the old record, because jsdom never delivers the
     // `storage` event — exactly the race the cache-based check missed.
-    localStorage.removeItem("ente:device");
+    localStorage.removeItem(`ente:device:${SESSION.token}`);
     expect(rememberedDeviceSnapshot()?.token).toBe(SESSION.token);
     await act(async () => {
       finish(SESSION);
@@ -335,7 +335,6 @@ describe("Ente account form", () => {
       );
       rememberDevice(SESSION);
       render(<EnteAccountForm museumUrl="https://ente.example" />);
-
       fireEvent.click(
         screen.getByRole("button", { name: "Forget this device" }),
       );
@@ -344,7 +343,9 @@ describe("Ente account form", () => {
       );
       // The record is the only durable handle left: it must still be there.
       expect(rememberedDeviceSnapshot()?.token).toBe(SESSION.token);
-      expect(localStorage.getItem("ente:device")).not.toBeNull();
+      expect(
+        localStorage.getItem(`ente:device:${SESSION.token}`),
+      ).not.toBeNull();
     } finally {
       setItem.mockRestore();
     }

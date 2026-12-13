@@ -403,11 +403,12 @@ export function clearAccountSession(): void {
   } catch {
     // Nothing persisted anyway.
   }
+  // Drop THIS session's remembered record only. Another token's record
+  // belongs to another sign-in (possibly another account in another tab) and
+  // is not this tab's to delete — round 6's per-token fix.
+  const sessionToken = memoryOnlySession?.token ?? snapshot?.token ?? null;
   memoryOnlySession = null;
-  // Signing out is a full exit: the remembered token goes too, or "Sign out"
-  // would leave a live museum credential on the device. Forgetting the
-  // device alone (below) is the narrower action.
-  forgetDevice();
+  if (sessionToken) forgetDevice(sessionToken);
   // Sign-out revokes every decrypted byte and blob handle the session held.
   resetDecryptCachesForSessionChange();
   // Parked tokens are NOT cleared here. Sign out revokes this tab's session
@@ -468,78 +469,71 @@ export class WrongPasswordError extends Error {
  * session nobody confirmed revoked, so clearing here used to delete the one
  * handle on a session still open at museum.
  */
-const REVOCATION_STORE_KEY = "ente:revocationPending";
-const REVOCATION_CLEARED_KEY = "ente:revocationCleared";
-/**
- * Tokens parked this page load that the OTHER store may have refused. Layered
- * ON TOP of `sessionStorage` rather than replacing it: every write persists
- * both and every read unions them. A failed write therefore costs a token its
- * lifetime, never its place in the warning.
- */
-let revocationMemory: string[] = [];
-/**
- * Tokens whose revocation was CONFIRMED but whose removal could not be
- * written to storage. Without these, `storage ∪ memory` would resurrect a
- * confirmed token from the stale stored list and offer to revoke it again.
- * Tombstones are memory-only by construction: they only exist because the
- * write failed.
- */
-let revocationCleared: string[] = [];
-/** Tokens parked in THIS PAGE LOAD whose write to storage did not land. */
-let revocationUnsaved: string[] = [];
-const revocationListeners = new Set<Listener>();
+// --- Per-token keys (phase 2c, review round 6) ------------------------------
+//
+// Every piece of persisted custody state is keyed by the TOKEN it belongs to,
+// never held in a shared list or cell:
+//
+//   ente:device:<tokenId>     localStorage    the remembered record
+//   ente:pending:<tokenId>    sessionStorage  parked for retry in this tab
+//
+// Why: Web Storage has no compare-and-set. With one `ente:device` value, two
+// tabs could each read "absent", each write, and each read back their own
+// value — a record vanished with nothing able to notice. With one key per
+// token there is nothing to overwrite: a write for token A cannot touch
+// token B's key, so the whole lost-update family is gone by construction
+// rather than detected afterwards.
 
-function readStoredRevocations(key: string): string[] {
-  try {
-    const raw = sessionStorage.getItem(key);
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed)
-      ? parsed.filter(
-          (value): value is string =>
-            typeof value === "string" && value.length > 0,
-        )
-      : [];
-  } catch {
-    return [];
-  }
+/** A token is safe in a storage key: base64url, no separators. */
+function tokenId(token: string): string {
+  // Museum tokens are standard base64 and therefore carry `=` padding — the
+  // character class must allow it, or every real token is hex-encoded and
+  // written under a key no reader computes. Anything genuinely unsafe in a
+  // storage key (slashes, whitespace) is hex-encoded defensively.
+  return /^[A-Za-z0-9_\-+/]+=*$/.test(token)
+    ? token
+    : Array.from(new TextEncoder().encode(token))
+        .map((byte) => byte.toString(16).padStart(2, "0"))
+        .join("");
 }
 
-/** storage ∪ memory − tombstones. The one true snapshot. */
+const PENDING_PREFIX = "ente:pending:";
+
+function pendingKey(token: string): string {
+  return `${PENDING_PREFIX}${tokenId(token)}`;
+}
+
+/** Every parked token this tab holds, oldest first. */
 function readPendingRevocations(): string[] {
-  const union = [
-    ...new Set([
-      ...readStoredRevocations(REVOCATION_STORE_KEY),
-      ...readStoredRevocations(REVOCATION_CLEARED_KEY),
-      ...revocationMemory,
-    ]),
-  ];
-  return union.filter((token) => !revocationCleared.includes(token));
-}
-
-/** Returns whether the write reached storage. */
-function writePendingRevocations(tokens: string[]): boolean {
-  // Memory mirrors the latest write whatever storage did with it.
-  revocationMemory = tokens;
-  revocationUnsaved = revocationUnsaved.filter((token) =>
-    tokens.includes(token),
-  );
+  const tokens: string[] = [];
   try {
-    if (tokens.length === 0) sessionStorage.removeItem(REVOCATION_STORE_KEY);
-    else sessionStorage.setItem(REVOCATION_STORE_KEY, JSON.stringify(tokens));
-    sessionStorage.removeItem(REVOCATION_CLEARED_KEY);
-    revocationUnsaved = [];
-    return true;
+    for (let index = 0; index < sessionStorage.length; index++) {
+      const key = sessionStorage.key(index);
+      if (!key?.startsWith(PENDING_PREFIX)) continue;
+      const raw = sessionStorage.getItem(key);
+      if (raw === null) continue;
+      try {
+        const value: unknown = JSON.parse(raw);
+        if (typeof value === "string" && value.length > 0) tokens.push(value);
+      } catch {
+        // An unreadable entry is skipped, not fatal: it can only hide a
+        // token, never make a revoked one usable.
+      }
+    }
   } catch {
-    // Storage refused. Do not mis-report a token that is still only in memory:
-    // ask whether this write's tokens actually reached storage.
-    const stored = readStoredRevocations(REVOCATION_STORE_KEY);
-    revocationUnsaved = tokens.filter((token) => !stored.includes(token));
-    return false;
+    // A storage read failure hides everything stored, but not what this
+    // page already parked in memory — those are below.
   }
+  // Tokens whose write did not land live only in this page load. Without
+  // them a refused write would silently drop the retry the warning promises.
+  for (const token of memoryOnlyParked) {
+    if (!tokens.includes(token)) tokens.push(token);
+  }
+  return tokens;
 }
 
 let pendingSnapshotCache: string[] | null = null;
+const revocationListeners = new Set<Listener>();
 
 function emitRevocationChange(): void {
   pendingSnapshotCache = readPendingRevocations();
@@ -548,16 +542,10 @@ function emitRevocationChange(): void {
 
 /** The unrevoked tokens this tab is holding, oldest first. */
 export function pendingRevocationsSnapshot(): string[] {
-  return (pendingSnapshotCache ??= readPendingRevocations());
-}
-
-/**
- * Whether a parked token is durable — i.e. would survive a reload. False only
- * while its write is memory-only, which is the one case where dropping the
- * remembered record would leave no handle at all.
- */
-export function isRevocationDurable(token: string): boolean {
-  return !revocationUnsaved.includes(token);
+  if (pendingSnapshotCache === null) {
+    pendingSnapshotCache = readPendingRevocations();
+  }
+  return pendingSnapshotCache;
 }
 
 export function subscribeRevocationPending(listener: Listener): () => void {
@@ -567,28 +555,71 @@ export function subscribeRevocationPending(listener: Listener): () => void {
   };
 }
 
-/** Park a token whose revocation is about to be attempted. */
-export function markRevocationPending(token: string): string[] {
-  const next = readPendingRevocations();
-  if (!next.includes(token)) next.push(token);
-  writePendingRevocations(next);
+/**
+ * Park a token whose revocation is about to be attempted. Writes its own key,
+ * so it cannot disturb any other parked token. Returns whether the write
+ * landed — a memory-only park does not survive a reload, and the caller uses
+ * that to decide whether the remembered record may be dropped.
+ */
+export function markRevocationPending(token: string): boolean {
+  let durable = true;
+  try {
+    sessionStorage.setItem(pendingKey(token), JSON.stringify(token));
+  } catch {
+    durable = false;
+  }
+  // A failed write still shows in this page load: keep a memory copy so the
+  // warning and the retry work until the tab closes.
+  if (!durable) memoryOnlyParked.add(token);
   emitRevocationChange();
-  return next;
+  return durable;
+}
+
+/** Tokens parked in this page load whose write did not land. */
+const memoryOnlyParked = new Set<string>();
+
+/** Whether a parked token would survive a reload. */
+export function isRevocationDurable(token: string): boolean {
+  return !memoryOnlyParked.has(token);
 }
 
 /**
- * Remove a token whose revocation museum confirmed. Compare-and-remove: only
- * that token goes, and every other parked token stays parked. If the write
- * fails, the removal is remembered as a tombstone so the union read cannot
- * resurrect it.
+ * Remove a token whose revocation museum confirmed. Only its own key is
+ * touched, so no other parked token can be affected by the outcome.
  */
 export function clearPendingRevocation(token: string): void {
-  const next = readPendingRevocations().filter((entry) => entry !== token);
-  const ok = writePendingRevocations(next);
-  if (!ok) {
-    if (!revocationCleared.includes(token)) revocationCleared.push(token);
+  memoryOnlyParked.delete(token);
+  try {
+    sessionStorage.removeItem(pendingKey(token));
+  } catch {
+    // Nothing persisted anyway; the memory copy is gone, which is what the
+    // caller asked for.
   }
   emitRevocationChange();
+}
+
+/** Drop every parked token — used by Sign out of the whole tab, never by a
+ *  per-token reconciliation. */
+export function clearAllPendingRevocations(): void {
+  for (const token of readPendingRevocations()) clearPendingRevocation(token);
+  memoryOnlyParked.clear();
+  pendingRevocationUnreadable = false;
+  try {
+    for (let index = sessionStorage.length - 1; index >= 0; index--) {
+      const key = sessionStorage.key(index);
+      if (key?.startsWith(PENDING_PREFIX)) sessionStorage.removeItem(key);
+    }
+  } catch {
+    // Nothing persisted anyway.
+  }
+  emitRevocationChange();
+}
+
+/** False once a storage read has thrown — the UI must then fail closed. */
+let pendingRevocationUnreadable = false;
+
+export function revocationsUnreadable(): boolean {
+  return pendingRevocationUnreadable;
 }
 
 /**
@@ -598,15 +629,21 @@ export function clearPendingRevocation(token: string): void {
 export async function retryPendingRevocations(client: {
   accountLogout(museumToken: string): Promise<void>;
 }): Promise<string[]> {
-  const tokens = readPendingRevocations();
-  for (const token of tokens) {
+  for (const token of readPendingRevocations()) {
     if (await revokeAccountToken(client, token)) clearPendingRevocation(token);
   }
   // Re-read: a park that landed mid-flight belongs in the answer too.
   return readPendingRevocations();
 }
 
-const REMEMBERED_STORE_KEY = "ente:device";
+// One record per TOKEN, never one shared cell: a write for token A cannot
+// touch token B's record, so two tabs signing in as different accounts can
+// both be remembered without either losing the other (review round 6).
+const REMEMBERED_PREFIX = "ente:device:";
+
+function rememberedKey(token: string): string {
+  return `${REMEMBERED_PREFIX}${tokenId(token)}`;
+}
 
 export interface RememberedDevice {
   email: string;
@@ -659,35 +696,116 @@ function pickKeyAttributes(value: EnteKeyAttributes): EnteKeyAttributes {
   };
 }
 
+/** Every valid remembered record, newest first. Unreadable entries skipped. */
+function storedRememberedDevices(): RememberedDevice[] {
+  const records: RememberedDevice[] = [];
+  let keys: string[] = [];
+  try {
+    // `Object.keys(localStorage)` yields the Storage METHODS in jsdom, not
+    // the stored keys; `key(i)` is the only reliable enumeration.
+    for (let index = 0; index < localStorage.length; index++) {
+      const key = localStorage.key(index);
+      if (key?.startsWith(REMEMBERED_PREFIX)) keys.push(key);
+    }
+  } catch {
+    return records;
+  }
+  for (const key of keys) {
+    let raw: string | null = null;
+    try {
+      raw = localStorage.getItem(key);
+    } catch {
+      continue;
+    }
+    if (!raw) continue;
+    try {
+      const parsed = JSON.parse(raw) as Partial<RememberedDevice>;
+      if (
+        typeof parsed.email !== "string" ||
+        typeof parsed.token !== "string" ||
+        typeof parsed.userId !== "number" ||
+        !isKeyAttributes(parsed.keyAttributes) ||
+        // The key must name the token it holds: a record stored under
+        // another token's key would delete the wrong one when dropped.
+        rememberedKey(parsed.token) !== key
+      ) {
+        continue;
+      }
+      records.push({
+        email: parsed.email,
+        userId: parsed.userId,
+        token: parsed.token,
+        keyAttributes: pickKeyAttributes(parsed.keyAttributes),
+        rememberedAt:
+          typeof parsed.rememberedAt === "number" ? parsed.rememberedAt : 0,
+      });
+    } catch {
+      // Unreadable entry: skip it. It can only hide a record, never make a
+      // revoked token usable.
+    }
+  }
+  return records.sort((a, b) => b.rememberedAt - a.rememberedAt);
+}
+
 function storedRememberedDevice(): RememberedDevice | null {
+  return storedRememberedDevices()[0] ?? null;
+}
+
+/** The pre-per-token single record's key. Read once, then migrated. */
+const LEGACY_REMEMBERED_KEY = "ente:device";
+
+/**
+ * One-shot upgrade from the single-record layout: a device remembered by an
+ * earlier build must not silently appear signed out after the upgrade. The
+ * legacy record is validated exactly like a per-token one, re-keyed under its
+ * own token, and the old key is removed. Best effort: if storage refuses, the
+ * user simply signs in again.
+ */
+function migrateLegacyRememberedDevice(): void {
   let raw: string | null = null;
   try {
-    raw = localStorage.getItem(REMEMBERED_STORE_KEY);
+    raw = localStorage.getItem(LEGACY_REMEMBERED_KEY);
   } catch {
-    return null;
+    return;
   }
-  if (!raw) return null;
+  if (!raw) return;
   try {
     const parsed = JSON.parse(raw) as Partial<RememberedDevice>;
     if (
-      typeof parsed.email !== "string" ||
-      typeof parsed.token !== "string" ||
-      typeof parsed.userId !== "number" ||
-      !isKeyAttributes(parsed.keyAttributes)
+      typeof parsed.email === "string" &&
+      typeof parsed.token === "string" &&
+      typeof parsed.userId === "number" &&
+      isKeyAttributes(parsed.keyAttributes)
     ) {
-      return null;
+      const record: RememberedDevice = {
+        email: parsed.email,
+        userId: parsed.userId,
+        token: parsed.token,
+        keyAttributes: pickKeyAttributes(parsed.keyAttributes),
+        rememberedAt:
+          typeof parsed.rememberedAt === "number" ? parsed.rememberedAt : 0,
+      };
+      localStorage.setItem(rememberedKey(record.token), JSON.stringify(record));
+      localStorage.removeItem(LEGACY_REMEMBERED_KEY);
     }
-    return {
-      email: parsed.email,
-      userId: parsed.userId,
-      token: parsed.token,
-      keyAttributes: pickKeyAttributes(parsed.keyAttributes),
-      rememberedAt:
-        typeof parsed.rememberedAt === "number" ? parsed.rememberedAt : 0,
-    };
   } catch {
-    return null;
+    // Malformed or storage refused: leave it; a later sign-in re-creates the
+    // record properly.
   }
+}
+
+migrateLegacyRememberedDevice();
+
+/** The record for exactly this token, if any (per-token lookups). */
+export function rememberedDeviceFor(token: string): RememberedDevice | null {
+  return (
+    storedRememberedDevices().find((record) => record.token === token) ?? null
+  );
+}
+
+/** True when a record exists for a token other than the one given. */
+export function hasRememberedDeviceOtherThan(token: string): boolean {
+  return storedRememberedDevices().some((record) => record.token !== token);
 }
 
 function emitRememberedChange(): void {
@@ -700,7 +818,7 @@ function emitRememberedChange(): void {
 // shared; a live session is per-tab and is deliberately untouched.
 if (typeof window !== "undefined") {
   window.addEventListener("storage", (event) => {
-    if (event.key === REMEMBERED_STORE_KEY || event.key === null) {
+    if (event.key?.startsWith(REMEMBERED_PREFIX) || event.key === null) {
       emitRememberedChange();
     }
   });
@@ -742,7 +860,7 @@ export function rememberDevice(session: AccountSession): void {
     rememberedAt: Date.now(),
   };
   try {
-    localStorage.setItem(REMEMBERED_STORE_KEY, JSON.stringify(record));
+    localStorage.setItem(rememberedKey(session.token), JSON.stringify(record));
   } catch {
     // No durable store (private mode, quota): the sign-in still works in
     // this tab; it just will not survive closing it.
@@ -750,10 +868,13 @@ export function rememberDevice(session: AccountSession): void {
   emitRememberedChange();
 }
 
-/** Drop the remembered token/keyAttributes. The live session is untouched. */
-export function forgetDevice(): void {
+/**
+ * Drop ONE token's remembered record. Other tokens' records are untouched —
+ * a tab forgetting its own sign-in must never delete another tab's.
+ */
+export function forgetDevice(token: string): void {
   try {
-    localStorage.removeItem(REMEMBERED_STORE_KEY);
+    localStorage.removeItem(rememberedKey(token));
   } catch {
     // Nothing persisted anyway.
   }
@@ -830,9 +951,8 @@ export function resetAccountStoresForTests(): void {
   snapshot = storedAccount();
   memoryOnlySession = null;
   rememberedSnapshot = storedRememberedDevice();
-  revocationMemory = [];
-  revocationCleared = [];
-  revocationUnsaved = [];
+  memoryOnlyParked.clear();
+  pendingRevocationUnreadable = false;
   pendingSnapshotCache = null;
 }
 

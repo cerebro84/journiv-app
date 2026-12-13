@@ -108,8 +108,10 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
     // checkbox stays live while the login is in flight, and whichever way it
     // was last set is what the user chose to persist.
     if (rememberChoice.current) rememberDevice(next);
-    // A record for a different account must not outlive this sign-in.
-    else forgetDevice();
+    // A record for a DIFFERENT token is another sign-in's — possibly another
+    // tab's or another account's. Only this token's own record is this
+    // sign-in's to drop (round 6: the shared cell could delete it).
+    else forgetDevice(next.token);
     reset();
   };
 
@@ -221,7 +223,10 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
     // live session's token is still in use — leave it to Sign out.
     const disposableToken = locked ? (remembered?.token ?? null) : null;
     if (!disposableToken) {
-      forgetDevice();
+      // Signed in: the narrow action drops ONLY this session's own record if
+      // one exists for it; another token's record is not ours to delete.
+      const ownToken = session?.token ?? null;
+      if (ownToken) forgetDevice(ownToken);
       setPassword("");
       return;
     }
@@ -236,13 +241,13 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
     try {
       if (await revokeAccountToken(getClient(), disposableToken)) {
         clearPendingRevocation(disposableToken);
-        forgetDevice();
+        forgetDevice(disposableToken);
         return;
       }
       // Unconfirmed. Durable park: the record's job is done, drop it — the
       // warning row now carries the retry. Memory-only park: keep the record,
       // or a reload would leave no copy of a session still open at museum.
-      if (durable) forgetDevice();
+      if (durable) forgetDevice(disposableToken);
     } finally {
       setPending(false);
     }
