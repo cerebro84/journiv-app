@@ -111,9 +111,10 @@ set `JOURNIV_APP_IMAGE` to the built image.
   session token is revoked server-side before both stores are cleared;
   forgetting a locked device revokes its recorded token too: the token is
   parked in the tab before the request and dropped only once museum
-  confirms, so an unreachable server, a failed call or a tab closed
-  mid-request all leave a warning with a retry rather than a live token
-  nobody can find. A
+  confirms, so an unreachable server or a failed call leaves a warning with a
+  retry. Closing the tab is the one case that leaves no warning: the park is
+  `sessionStorage` and dies with it, though a still-on-disk record remains the
+  handle when the revocation had not yet settled. A
   container run of `tests/unit/integrations` then caught a phase-2a bug
   no test had touched: `app/integrations/router.py` used `ente.*` in
   every account route without importing the module (`NameError` on the

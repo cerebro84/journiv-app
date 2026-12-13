@@ -1130,6 +1130,37 @@ describe("remembered device (phase 2c)", () => {
     await import("./account");
   });
 
+  it("a legacy-only load presents the remembered device, not the sign-in form", async () => {
+    // The migration's whole purpose: a browser holding a record under the old
+    // key must come up LOCKED. The snapshot is read before the migration runs,
+    // so unless the migration re-reads it, storage is re-keyed and the form
+    // still shows "sign in" — the one load this code exists for.
+    localStorage.setItem(
+      "ente:device",
+      JSON.stringify({
+        email: EMAIL,
+        userId: USER_ID,
+        token: TOKEN,
+        rememberedAt: 999,
+        keyAttributes: {
+          kekSalt: "s",
+          encryptedKey: "e",
+          keyDecryptionNonce: "n",
+          publicKey: "p",
+          encryptedSecretKey: "esk",
+          secretKeyDecryptionNonce: "skn",
+          memLimit: 8192,
+          opsLimit: 1,
+        },
+      }),
+    );
+    vi.resetModules();
+    const reloaded = await import("./account");
+    expect(reloaded.rememberedDeviceSnapshot()?.token).toBe(TOKEN);
+    vi.resetModules();
+    await import("./account");
+  });
+
   it("migration never overwrites an existing per-token record", async () => {
     // Two tabs, or a tab that loads after the user forgot the token: the
     // legacy key must not resurrect or replace what the per-token layout

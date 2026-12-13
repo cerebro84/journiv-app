@@ -492,9 +492,9 @@ export class WrongPasswordError extends Error {
 function tokenId(token: string): string {
   // Tokens are base64 and therefore carry `=` padding, which must survive.
   // Anything else could contain a separator, unicode, or characters that
-  // collide with the literal form: "ü" and "\u00c3\u00bc" both encode to the
-  // same UTF-8 bytes, and a token that merely LOOKS like hex ("616263") would
-  // collide with the hex form of another. So the encoded form is prefixed,
+  // collide with the literal form: hex("abc") is "616263", which is itself a
+  // valid literal token, so an unprefixed encoding can equal another token's
+  // verbatim form. The encoded form is prefixed,
   // which makes it disjoint from every safe token rather than merely unlikely
   // to collide, and empty is refused rather than becoming a shared key.
   if (/^[A-Za-z0-9_+/-]+=*$/.test(token)) return token;
@@ -517,6 +517,7 @@ function readPendingRevocations(): string[] {
     for (let index = 0; index < sessionStorage.length; index++) {
       const key = sessionStorage.key(index);
       if (!key?.startsWith(PENDING_PREFIX)) continue;
+      pendingRevocationUnreadable = false;
       const raw = sessionStorage.getItem(key);
       if (raw === null) continue;
       try {
@@ -528,8 +529,10 @@ function readPendingRevocations(): string[] {
       }
     }
   } catch {
-    // A storage read failure hides everything stored, but not what this
-    // page already parked in memory — those are below.
+    // A storage read failure hides everything stored, but not what this page
+    // already parked in memory — those are below. Record it, so a caller can
+    // fail closed instead of reading "visible is empty" as "nothing pending".
+    pendingRevocationUnreadable = true;
   }
   // Tokens whose write did not land live only in this page load. Without
   // them a refused write would silently drop the retry the warning promises.
@@ -608,24 +611,11 @@ export function clearPendingRevocation(token: string): void {
   emitRevocationChange();
 }
 
-/** Drop every parked token — used by Sign out of the whole tab, never by a
- *  per-token reconciliation. */
-export function clearAllPendingRevocations(): void {
-  for (const token of readPendingRevocations()) clearPendingRevocation(token);
-  memoryOnlyParked.clear();
-  pendingRevocationUnreadable = false;
-  try {
-    for (let index = sessionStorage.length - 1; index >= 0; index--) {
-      const key = sessionStorage.key(index);
-      if (key?.startsWith(PENDING_PREFIX)) sessionStorage.removeItem(key);
-    }
-  } catch {
-    // Nothing persisted anyway.
-  }
-  emitRevocationChange();
-}
-
-/** False once a storage read has thrown — the UI must then fail closed. */
+/**
+ * True once enumerating `sessionStorage` has thrown in this page load. The
+ * caller must then fail CLOSED: "no pending tokens visible" is not "nothing
+ * is pending" when the read itself failed.
+ */
 let pendingRevocationUnreadable = false;
 
 export function revocationsUnreadable(): boolean {
@@ -710,7 +700,7 @@ function pickKeyAttributes(value: EnteKeyAttributes): EnteKeyAttributes {
 /** Every valid remembered record, newest first. Unreadable entries skipped. */
 function storedRememberedDevices(): RememberedDevice[] {
   const records: RememberedDevice[] = [];
-  let keys: string[] = [];
+  const keys: string[] = [];
   try {
     // `Object.keys(localStorage)` yields the Storage METHODS in jsdom, not
     // the stored keys; `key(i)` is the only reliable enumeration.
@@ -815,6 +805,11 @@ function migrateLegacyRememberedDevice(): void {
 }
 
 migrateLegacyRememberedDevice();
+// The snapshot above was read BEFORE the migration, when a legacy record was
+// invisible (it lives under "ente:device", not "ente:device:<token>"). Without
+// this re-read the first load after an upgrade re-keys storage and still shows
+// the sign-in form — the one load the migration exists for.
+rememberedSnapshot = storedRememberedDevice();
 
 /** The record for exactly this token, if any (per-token lookups). */
 export function rememberedDeviceFor(token: string): RememberedDevice | null {

@@ -288,7 +288,8 @@ Question: how long may the account's key material live in the browser?
   default**, and clearable from both the signed-in and the locked
   state — the button stays live even while an unlock is running) writes
   `{email, userId, token, keyAttributes, rememberedAt}` to
-  `localStorage` under `ente:device`.
+  `localStorage` under **one key per token**, `ente:device:<token>` — there is
+  no shared record any more, so two sign-ins cannot overwrite each other.
   `keyAttributes` holds **no plaintext key**: `encryptedKey` and
   `encryptedSecretKey` are the master key sealed under the KEK and the
   account secret key sealed under the master key. The other fields are

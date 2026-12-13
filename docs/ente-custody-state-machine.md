@@ -29,9 +29,9 @@ same primitive. Six review rounds found a fresh instance every time.
 `<token>` is the museum token, used verbatim when it is safe in a storage key
 (standard base64, padding included). Anything else is hex-encoded **behind an
 `h:` prefix**, because an unprefixed hex form collides with a literal token:
-`ü` and the two characters it becomes when its bytes are read as Latin-1
-encode to the same bytes, and a token that merely looks like hex (`616263`)
-collides with the hex of another. The prefix makes the two forms disjoint
+`hex("abc")` is `616263`, which is itself a perfectly valid literal token, and
+`hex("a/b")` is `612f62`, likewise — so without a prefix the encoded form of
+one token can equal the verbatim form of another. The prefix makes the two forms disjoint
 rather than merely unlikely to meet. A record whose key does not name its own
 token is **ignored on read**, so a hand-edited key can never cause a different
 token's record to be deleted.
