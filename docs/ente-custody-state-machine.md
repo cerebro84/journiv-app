@@ -63,6 +63,15 @@ out of one account cannot delete another tab's remembered sign-in.
 session token *before* clearing the session, then calls `forgetDevice` for that
 token alone. Another token's record and every pending entry survive.
 
+**P3b — every record that is dropped is revoked first, unless it is the live
+one.** Forgetting a *locked* device and forgetting the *other* remembered
+records both park the token, call museum's `/users/logout`, and drop the
+record only on confirmation (or once the park is durable, which hands the
+retry to the warning row). Deleting the record alone would be worse than
+leaving it listed: the handle would go and the session it names would stay
+open. The one record never revoked this way is the token of the session in the
+tab you are using — that one is Sign out's.
+
 **P4 — a refused write is visible, and a later success is visible again.** A
 park whose `setItem` throws is held in memory for the page load and reported as
 not durable (`isRevocationDurable(token)`), so the UI can say the record is the
@@ -94,13 +103,23 @@ old key removed, so upgrading does not look like a sign-out.
 - A tab that closed before its revocation was confirmed keeps no record, by
   design: parking is `sessionStorage`. The user is told "revoke it in Ente" in
   that case, which is the honest statement for a tab-scoped token.
+- **The legacy migration is time-boxed.** It exists so a record written by a
+  build with the shared `ente:device` key is re-keyed instead of stranded with
+  a live token nobody can see. Once every browser that ran such a build has
+  loaded a per-token build once, `ente:device` is absent everywhere and the
+  migration serves nobody: delete it then. It is deliberately not left in
+  place as permanent compatibility, because a permanent second key shape is
+  exactly the shared-cell rule this layout replaced.
 
 ## 7. Testing
 
 `frontend/src/lib/ente/account.test.ts` asserts the layout directly:
 two tokens remembered side by side, per-token forget leaving the sibling
-intact, per-token parking, a record under the wrong key ignored, and the
-single-key migration. `EnteAccountForm.test.tsx` drives the same stores through
-the settings form.
+intact, per-token parking, a record under the wrong key ignored, the
+single-key migration, and the accumulation case (a second remembered sign-in
+leaves the first on disk, listed and forgettable). `EnteAccountForm.test.tsx`
+drives the same stores through the settings form, including the "Also
+remembered" row that surfaces those other records.
 
-Gates: `tsc -b`, biome, and the ente suite (12 files, 117 tests).
+Gates: `tsc -b`, biome, and the ente suite (12 files, 125 tests; 93 of them in
+`src/lib/ente`).

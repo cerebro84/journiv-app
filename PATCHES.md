@@ -69,8 +69,9 @@ set `JOURNIV_APP_IMAGE` to the built image.
 
 - Frontend: `frontend/src/lib/ente/` (link parsing, libsodium crypto, proxy
   client, album loading). Deps `bs58`, `libsodium-wrappers-sumo` pinned
-  `0.7.15` (0.7.16's ESM entry imports a missing wasm module). 31 vitest
-  tests; `tsc`, biome and the design-system check clean.
+  `0.7.15` (0.7.16's ESM entry imports a missing wasm module). 93 vitest
+  tests in `src/lib/ente` (125 across the ente surface); `tsc`, biome and the
+  design-system check clean.
 - Backend: `ENTE = "ente"` in `IntegrationProvider` (the column is free-form
   `String(50)`, no migration), `ENTE_BASE_URL` in settings (museum origin;
   admin-only override as for Immich), `app/integrations/ente.py` plus

@@ -830,10 +830,6 @@ export function rememberedDeviceFor(token: string): RememberedDevice | null {
 }
 
 /** True when a record exists for a token other than the one given. */
-export function hasRememberedDeviceOtherThan(token: string): boolean {
-  return storedRememberedDevices().some((record) => record.token !== token);
-}
-
 /**
  * Remembered records for tokens other than `token`, newest first.
  *
@@ -844,17 +840,6 @@ export function hasRememberedDeviceOtherThan(token: string): boolean {
  */
 export function otherRememberedDevices(token: string): RememberedDevice[] {
   return storedRememberedDevices().filter((record) => record.token !== token);
-}
-
-/** Drop the records for `tokens`, one key each. Returns how many went. */
-export function forgetDevices(tokens: string[]): number {
-  let dropped = 0;
-  for (const token of tokens) {
-    if (rememberedDeviceFor(token) === null) continue;
-    forgetDevice(token);
-    dropped++;
-  }
-  return dropped;
 }
 
 function emitRememberedChange(): void {

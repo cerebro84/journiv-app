@@ -7,8 +7,6 @@ import {
   forgetDevice,
   loginWithPassword,
   clearPendingRevocation,
-  forgetDevices,
-  hasRememberedDeviceOtherThan,
   isRevocationDurable,
   otherRememberedDevices,
   markRevocationPending,
@@ -1041,7 +1039,9 @@ describe("remembered device (phase 2c)", () => {
     // Per-token lookup answers for each, independently.
     expect(rememberedDeviceFor(first.token)?.token).toBe(first.token);
     expect(rememberedDeviceFor(second.token)?.token).toBe(second.token);
-    expect(hasRememberedDeviceOtherThan(first.token)).toBe(true);
+    expect(
+      otherRememberedDevices(first.token).map((r) => r.token),
+    ).toStrictEqual([second.token]);
 
     // Forgetting one leaves the other exactly as it was.
     forgetDevice(first.token);
@@ -1207,7 +1207,7 @@ describe("remembered device (phase 2c)", () => {
     expect(
       otherRememberedDevices(second.token).map((r) => r.token),
     ).toStrictEqual([first.token]);
-    expect(forgetDevices([first.token])).toBe(1);
+    forgetDevice(first.token);
     expect(rememberedDeviceFor(first.token)).toBeNull();
     // The caller's own record survives.
     expect(rememberedDeviceFor(second.token)?.token).toBe("later-sign-in");

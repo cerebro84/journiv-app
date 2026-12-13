@@ -7,7 +7,6 @@ import {
   forgetDevice,
   loginWithPassword,
   isRevocationDurable,
-  forgetDevices,
   markRevocationPending,
   otherRememberedDevices,
   rememberDevice,
@@ -226,6 +225,35 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
   };
 
   /** Revoke the remembered token (locked only), then drop the record. */
+  /**
+   * Forget every remembered record that is not the one on screen.
+   *
+   * These are not the user's current device: nothing depends on their tokens,
+   * so each is parked, revoked at museum, and dropped on confirmation — the
+   * same rule as forgetting a locked device. Dropping the record alone would
+   * be worse than leaving it visible: the handle would go, and the session it
+   * names would stay open and un-revocable.
+   */
+  const attemptForgetOthers = async (tokens: string[]): Promise<void> => {
+    setPending(true);
+    try {
+      for (const token of tokens) {
+        markRevocationPending(token);
+        const durable = isRevocationDurable(token);
+        if (await revokeAccountToken(getClient(), token)) {
+          clearPendingRevocation(token);
+          forgetDevice(token);
+          continue;
+        }
+        // Unconfirmed: a durable park hands the retry to the warning row and
+        // the record can go; a memory-only park is the only copy left.
+        if (durable) forgetDevice(token);
+      }
+    } finally {
+      setPending(false);
+    }
+  };
+
   const attemptForget = async (): Promise<void> => {
     // Locked means there is no live session, so the remembered token is
     // disposable: revoke it before dropping the last copy. Signed in, the
@@ -407,15 +435,18 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
           </p>
           <p className="jv-caption">
             Each holds a sign-in token that is still valid but is not shown
-            anywhere else.
+            anywhere else. Forgetting them signs those sessions out at Ente too.
           </p>
           <Button
             variant="ghost"
+            disabled={pending}
             onClick={() => {
-              forgetDevices(otherRecords.map((record) => record.token));
+              void attemptForgetOthers(
+                otherRecords.map((record) => record.token),
+              );
             }}
           >
-            Forget them
+            {pending ? "Forgetting…" : "Forget them"}
           </Button>
         </SettingsRow>
       )}

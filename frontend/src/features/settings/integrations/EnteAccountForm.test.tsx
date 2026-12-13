@@ -410,15 +410,47 @@ describe("Ente account form", () => {
       email: "older@example.com",
     };
     rememberDevice(older);
+    const logout = vi
+      .spyOn(EnteProxyClient.prototype, "accountLogout")
+      .mockResolvedValue(undefined);
     render(<EnteAccountForm museumUrl="https://ente.example" />);
 
     expect(screen.getByText("1 other sign-in on this device")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Forget them" }));
 
     await waitFor(() => expect(screen.queryByText(/other sign-in/)).toBeNull());
+    // Dropping the record alone would leave that session open at museum with
+    // no handle left to revoke it, so the revocation comes first.
+    expect(logout).toHaveBeenCalledWith("older-sign-in");
     expect(rememberedDeviceFor(older.token)).toBeNull();
+    expect(pendingRevocationsSnapshot()).toStrictEqual([]);
     // The record the user is looking at is not the one forgotten.
     expect(rememberedDeviceFor(SESSION.token)?.token).toBe(SESSION.token);
+  });
+
+  it("an unconfirmed revocation warns instead of losing the handle", async () => {
+    // Museum unreachable: the record must not vanish without a trace while
+    // the session it named is still open.
+    saveAccountSession(SESSION);
+    rememberDevice(SESSION);
+    const older = { ...SESSION, token: "older-sign-in" };
+    rememberDevice(older);
+    vi.spyOn(EnteProxyClient.prototype, "accountLogout").mockRejectedValue(
+      new Error("offline"),
+    );
+    render(<EnteAccountForm museumUrl="https://ente.example" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Forget them" }));
+
+    await waitFor(() =>
+      expect(
+        screen.getByText(/revocation has not been confirmed/),
+      ).toBeTruthy(),
+    );
+    // The park is durable, so the retry lives in the warning row and the
+    // record's job is done.
+    expect(pendingRevocationsSnapshot()).toStrictEqual(["older-sign-in"]);
+    expect(rememberedDeviceFor(older.token)).toBeNull();
   });
 
   it("forget while signed in keeps the tab session", async () => {

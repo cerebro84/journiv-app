@@ -413,8 +413,12 @@ own. Two rules when it happens:
 2. Where the album list lives: a small `ente_album` table (one migration) or a
    JSON column on `Journal`. Recommend the table — the token is a credential and
    belongs in a typed row, not a bag.
-3. "Remember on this device" for the key: IndexedDB or re-paste per session.
-   Default to re-paste; the feature can be added once the flow is proven.
+3. ~~"Remember on this device" for the key: IndexedDB or re-paste per
+   session.~~ **Resolved by phase 2c: neither.** The key is never written at
+   rest — the token is, and the password re-derives the key into the tab.
+   Album-link keys stay `sessionStorage` (phase 1 policy) because a public
+   link has no password to re-derive from, so remembering one would mean
+   persisting the key itself.
 4. Thumbnail caching: memory only in phase 1; if it moves to IndexedDB, that is
    plaintext on disk and needs a decision.
 
