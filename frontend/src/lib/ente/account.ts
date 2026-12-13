@@ -649,7 +649,8 @@ export async function retryPendingRevocations(client: {
 // One record per TOKEN, never one shared cell: a write for token A cannot
 // touch token B's record, so two tabs signing in as different accounts can
 // both be remembered without either losing the other (review round 6).
-const REMEMBERED_PREFIX = "ente:device:";
+const REMEMBERED_KEY_STEM = "ente:device";
+const REMEMBERED_PREFIX = `${REMEMBERED_KEY_STEM}:`;
 
 function rememberedKey(token: string): string {
   return `${REMEMBERED_PREFIX}${tokenId(token)}`;
@@ -837,7 +838,12 @@ function emitRememberedChange(): void {
 // shared; a live session is per-tab and is deliberately untouched.
 if (typeof window !== "undefined") {
   window.addEventListener("storage", (event) => {
-    if (event.key?.startsWith(REMEMBERED_PREFIX) || event.key === null) {
+    // Match the prefix WITHOUT its trailing colon: the legacy key
+    // "ente:device" does not start with "ente:device:", so a migrating tab's
+    // removal of it would otherwise leave other tabs showing a record that no
+    // longer exists. The listener re-reads everything, so a wider match only
+    // costs one redundant read.
+    if (event.key?.startsWith(REMEMBERED_KEY_STEM) || event.key === null) {
       emitRememberedChange();
     }
   });

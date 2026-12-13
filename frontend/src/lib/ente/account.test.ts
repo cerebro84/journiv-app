@@ -14,6 +14,7 @@ import {
   pendingRevocationsSnapshot,
   rememberDevice,
   rememberedDeviceSnapshot,
+  subscribeRememberedDevice,
   resetAccountStoresForTests,
   retryPendingRevocations,
   revokeAccountToken,
@@ -1044,6 +1045,53 @@ describe("remembered device (phase 2c)", () => {
     forgetDevice(first.token);
     expect(rememberedDeviceFor(first.token)).toBeNull();
     expect(rememberedDeviceFor(second.token)?.token).toBe(second.token);
+  });
+
+  it("another tab's change to a record notifies this tab — legacy key included", () => {
+    // The listener re-reads on a `storage` event. Its filter must catch the
+    // legacy key too: "ente:device" does not start with "ente:device:", so a
+    // migrating tab's removal of it would otherwise go unnoticed here.
+    rememberDevice({
+      email: EMAIL,
+      userId: USER_ID,
+      token: TOKEN,
+      masterKeyB64: "",
+      keyAttributes: {
+        kekSalt: "s",
+        encryptedKey: "e",
+        keyDecryptionNonce: "n",
+        publicKey: "p",
+        encryptedSecretKey: "esk",
+        secretKeyDecryptionNonce: "skn",
+        memLimit: 8192,
+        opsLimit: 1,
+      },
+    });
+    expect(rememberedDeviceSnapshot()).not.toBeNull();
+    let notified = 0;
+    const unsubscribe = subscribeRememberedDevice(() => {
+      notified++;
+    });
+    try {
+      // Simulate the other tab: the key is gone, the event fires.
+      localStorage.removeItem(`ente:device:${TOKEN}`);
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: `ente:device:${TOKEN}`,
+          newValue: null,
+        }),
+      );
+      expect(notified).toBeGreaterThan(0);
+      expect(rememberedDeviceSnapshot()).toBeNull();
+
+      const before = notified;
+      window.dispatchEvent(
+        new StorageEvent("storage", { key: "ente:device", newValue: null }),
+      );
+      expect(notified).toBeGreaterThan(before);
+    } finally {
+      unsubscribe();
+    }
   });
 
   it("migrates a record written by the single-key layout", async () => {
