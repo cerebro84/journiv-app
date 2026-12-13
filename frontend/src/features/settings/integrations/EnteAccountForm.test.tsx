@@ -428,6 +428,48 @@ describe("Ente account form", () => {
     expect(rememberedDeviceFor(SESSION.token)?.token).toBe(SESSION.token);
   });
 
+  it("a signed-in session is only 'Remembered' if its own record exists", async () => {
+    // `remembered` is the NEWEST record overall, which belongs to whichever
+    // sign-in happened last. Reading it here claimed "Remembered" for a
+    // session that was not, and offered a Forget that did nothing.
+    saveAccountSession(SESSION);
+    rememberDevice({ ...SESSION, token: "another-sign-in" });
+    render(<EnteAccountForm museumUrl="https://ente.example" />);
+
+    expect(screen.queryByText("Remembered")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Forget this device" }),
+    ).toBeNull();
+    // The other record is still accounted for, with its own action.
+    expect(screen.getByText("1 other sign-in on this device")).toBeTruthy();
+  });
+
+  it("an offline Sign out parks its token, and the warning survives the state change", async () => {
+    // With another record present the form lands on that record's locked
+    // screen, which used to render no warning at all — and the token was not
+    // parked, so nothing could retry it either.
+    saveAccountSession(SESSION);
+    rememberDevice(SESSION);
+    rememberDevice({ ...SESSION, token: "another-sign-in" });
+    vi.spyOn(EnteProxyClient.prototype, "accountLogout").mockRejectedValue(
+      new Error("offline"),
+    );
+    render(<EnteAccountForm museumUrl="https://ente.example" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Forget this device" }),
+      ).toBeTruthy(),
+    );
+    expect(screen.getByText(/could not be revoked yet/)).toBeTruthy();
+    // The parked row carries the retry; the notice only says the local exit
+    // happened.
+    expect(screen.getByText(/may still be valid/)).toBeTruthy();
+    expect(pendingRevocationsSnapshot()).toStrictEqual([SESSION.token]);
+  });
+
   it("an unconfirmed revocation warns instead of losing the handle", async () => {
     // Museum unreachable: the record must not vanish without a trace while
     // the session it named is still open.
@@ -491,6 +533,8 @@ describe("Ente account form", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     await waitFor(() => expect(accountSnapshot()).toBeNull());
     expect(screen.getByLabelText("Email")).toBeTruthy();
-    expect(screen.getByText(/may still be valid/)).toBeTruthy();
+    expect(screen.getByText(/could not be revoked yet/)).toBeTruthy();
+    // Parked, so the warning survives this screen and carries a retry.
+    expect(pendingRevocationsSnapshot()).toStrictEqual([SESSION.token]);
   });
 });

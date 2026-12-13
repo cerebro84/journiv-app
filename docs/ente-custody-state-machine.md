@@ -85,9 +85,11 @@ keeping and tell the user it is not safely parked when it is.
 when it commits.** The unlock commit does exactly that
 (`readRememberedDeviceFromStorage`) and refuses if the record changed. Forget
 and Sign out work from the reactive snapshot and the session token: they are
-token-named, so a stale snapshot can only cause a harmless retry of an
-already-superseded token (museum answers zero rows with success), never a
-wrong deletion — keys are per token and the readers validate them.
+token-named, so a stale snapshot can at worst retry a token that another tab
+already revoked — and museum answers that retry with 401, which the proxy
+reports as `already_revoked` (see §6), so the retry terminates instead of
+hanging. It can never cause a wrong deletion: keys are per token and the
+readers validate them.
 
 ## 5. Migration
 
@@ -97,9 +99,19 @@ old key removed, so upgrading does not look like a sign-out.
 
 ## 6. What is still out of scope
 
-- Two tabs retrying the same token both send a request. Museum's
-  `/users/logout` is `UPDATE tokens … WHERE token_hash = ?` — zero rows for a
-  dead token, still a success — so the second is harmless.
+- Two tabs retrying the same token both send a request, and the second is
+  answered **401**, not 200. `/users/logout` sits in museum's authenticated
+  route group (`cmd/museum/main.go`), and `TokenAuthMiddleware` rejects a
+  deleted or expired token (`middleware/auth.go`, via
+  `authsession.Authenticate`) before `UserController.Logout` can reach the
+  zero-row `UPDATE` — so the zero-row-success path is only reachable while
+  another instance's ≤10-minute auth cache still vouches for the token.
+  The proxy therefore maps a museum 401/403 **on the logout route only** to
+  `{"status": "ok", "already_revoked": true}`: "this token does not
+  authenticate" is exactly the state the caller wanted, and reporting it as a
+  failure left a Retry that could never succeed. A journiv 401 (session
+  expired) is raised by the route's dependency before the handler, so it is
+  never mistaken for this case.
 - A tab that closed before its revocation was confirmed keeps no record, by
   design: parking is `sessionStorage`. The user is told "revoke it in Ente" in
   that case, which is the honest statement for a tab-scoped token.

@@ -497,6 +497,10 @@ function tokenId(token: string): string {
   // verbatim form. The encoded form is prefixed,
   // which makes it disjoint from every safe token rather than merely unlikely
   // to collide, and empty is refused rather than becoming a shared key.
+  // Empty has no safe key: hex("") is "", so it would land on the single key
+  // "ente:device:h:" and be read back as a record for every empty token.
+  // No museum token is empty; refusing it keeps the mapping injective.
+  if (token.length === 0) throw new RangeError("empty token has no key");
   if (/^[A-Za-z0-9_+/-]+=*$/.test(token)) return token;
   const hex = Array.from(new TextEncoder().encode(token))
     .map((byte) => byte.toString(16).padStart(2, "0"))
@@ -517,7 +521,6 @@ function readPendingRevocations(): string[] {
     for (let index = 0; index < sessionStorage.length; index++) {
       const key = sessionStorage.key(index);
       if (!key?.startsWith(PENDING_PREFIX)) continue;
-      pendingRevocationUnreadable = false;
       const raw = sessionStorage.getItem(key);
       if (raw === null) continue;
       try {
@@ -525,8 +528,8 @@ function readPendingRevocations(): string[] {
         // Same rule as the record reader: the key must name the token it
         // holds. An entry stored under the WRONG token would otherwise be
         // retried forever — `clearPendingRevocation(value)` removes
-        // `ente:pending:<value>`, not the bogus key, and museum answers an
-        // already-dead token with success, so nothing would ever clear it.
+        // `ente:pending:<value>`, not the key it was actually found under, so
+        // a confirmed revocation would never remove the entry.
         if (
           typeof value === "string" &&
           value.length > 0 &&
@@ -539,6 +542,10 @@ function readPendingRevocations(): string[] {
         // token, never make a revoked one usable.
       }
     }
+    // The enumeration completed: whatever a previous call saw, the store is
+    // readable now. Resetting this only inside the loop left the flag stuck
+    // true forever once it had been set and the next read found nothing.
+    pendingRevocationUnreadable = false;
   } catch {
     // A storage read failure hides everything stored, but not what this page
     // already parked in memory — those are below. Record it, so a caller can
@@ -602,9 +609,22 @@ export function markRevocationPending(token: string): boolean {
 /** Tokens parked in this page load whose write did not land. */
 const memoryOnlyParked = new Set<string>();
 
-/** Whether a parked token would survive a reload. */
+/**
+ * Whether a parked token would survive a reload.
+ *
+ * Proof by read-back, not by the outcome of the write: `setItem` can return
+ * while a later read of the same store throws, and "the write landed" is not
+ * the question the caller is asking. The caller drops the remembered record
+ * when this is true, so a false positive deletes the last visible handle to a
+ * token that is still live.
+ */
 export function isRevocationDurable(token: string): boolean {
-  return !memoryOnlyParked.has(token);
+  if (memoryOnlyParked.has(token)) return false;
+  try {
+    return sessionStorage.getItem(pendingKey(token)) !== null;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -641,7 +661,13 @@ export async function retryPendingRevocations(client: {
   accountLogout(museumToken: string): Promise<void>;
 }): Promise<string[]> {
   for (const token of readPendingRevocations()) {
-    if (await revokeAccountToken(client, token)) clearPendingRevocation(token);
+    if (!(await revokeAccountToken(client, token))) continue;
+    clearPendingRevocation(token);
+    // The token is dead at museum. A record naming it can no longer unlock
+    // anything — it would sit there offering a password that always fails —
+    // so the confirmation is also what finishes a revocation that began with
+    // a memory-only park (the record was deliberately kept then).
+    forgetDevice(token);
   }
   // Re-read: a park that landed mid-flight belongs in the answer too.
   return readPendingRevocations();

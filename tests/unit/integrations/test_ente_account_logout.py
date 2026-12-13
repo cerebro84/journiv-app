@@ -54,6 +54,46 @@ class TestEnteAccountLogout:
         }
         assert result == {}
 
+    async def test_an_already_dead_token_is_a_success(self, monkeypatch):
+        """Museum 401s a token it no longer knows; logout is idempotent.
+
+        The authenticated route group rejects an unknown/deleted token before
+        the controller runs, so the zero-row UPDATE is unreachable. Treating
+        that 401 as a failure would leave the browser retrying a token that is
+        already gone, forever.
+        """
+
+        async def fake_base_url():
+            return "https://museum.example"
+
+        async def fake_account_json(base_url, token, method, path, **kwargs):
+            raise ente.EnteUpstreamError(401, "invalid token")
+
+        monkeypatch.setattr(ente_router, "_ente_base_url", fake_base_url)
+        monkeypatch.setattr(ente_router.ente, "account_json", fake_account_json)
+
+        result = await ente_router.ente_account_logout(
+            current_user=_mock_user(), x_auth_token="already-revoked"
+        )
+
+        assert result == {"status": "ok", "already_revoked": True}
+
+    async def test_a_museum_failure_is_still_an_error(self, monkeypatch):
+        async def fake_base_url():
+            return "https://museum.example"
+
+        async def fake_account_json(base_url, token, method, path, **kwargs):
+            raise ente.EnteUpstreamError(500, "boom")
+
+        monkeypatch.setattr(ente_router, "_ente_base_url", fake_base_url)
+        monkeypatch.setattr(ente_router.ente, "account_json", fake_account_json)
+
+        with pytest.raises(HTTPException) as exc:
+            await ente_router.ente_account_logout(
+                current_user=_mock_user(), x_auth_token="museum-token"
+            )
+        assert exc.value.status_code == 502
+
     async def test_refuses_without_a_token(self):
         with pytest.raises(HTTPException) as exc:
             await ente_router.ente_account_logout(

@@ -1118,6 +1118,17 @@ async def ente_account_logout(
             await _ente_base_url(), token, "POST", ente.MUSEUM_LOGOUT
         )
     except EnteUpstreamError as e:
+        # Museum answers 401 for a token that no longer authenticates (deleted
+        # by another tab, or expired) — the authenticated route group rejects
+        # it before the controller's zero-row delete is reachable
+        # (ente-src: cmd/museum/main.go privateAPI + middleware/auth.go).
+        # Logout is idempotent by intent: the state we want, "this token does
+        # not work", already holds. Reporting it as a failure would leave a
+        # retry that can never succeed and a warning that can never clear.
+        # A journiv 401 is raised by the dependency before this handler, so a
+        # 401 reaching here can only be museum's.
+        if e.status_code in (401, 403):
+            return {"status": "ok", "already_revoked": True}
         raise _ente_account_error_response(e) from None
     except httpx.HTTPError as e:
         raise _ente_reach_error(e, current_user.id) from None

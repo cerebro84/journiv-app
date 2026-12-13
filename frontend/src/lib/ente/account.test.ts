@@ -693,7 +693,49 @@ describe("remembered device (phase 2c)", () => {
     expect(pendingRaw(TOKEN)).toBeNull();
   });
 
-  it("keeps a second unrevolked token — one failure never overwrites another", async () => {
+  it("a park that cannot be read back is not durable", () => {
+    // The caller drops the remembered record when this is true, so a false
+    // positive deletes the last handle to a token that is still live. The
+    // write landing is not the question: can the handle still be read?
+    const token = "readback-token";
+    markRevocationPending(token);
+    expect(isRevocationDurable(token)).toBe(true);
+
+    const original = Storage.prototype.getItem;
+    const spy = vi
+      .spyOn(Storage.prototype, "getItem")
+      .mockImplementation(function (this: Storage, key: string) {
+        if (key.startsWith("ente:pending:")) throw new Error("unreadable");
+        return original.call(this, key);
+      });
+    try {
+      expect(isRevocationDurable(token)).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("a confirmed retry forgets the record it revokes", async () => {
+    const session = await signInAndRemember();
+    // Memory-only park: the record is deliberately kept, because it is the
+    // only handle left. When the retry later confirms, that record must go —
+    // it names a token museum has just deleted, so unlocking can only fail.
+    const setItem = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(() => {
+        throw new Error("quota");
+      });
+    markRevocationPending(session.token);
+    setItem.mockRestore();
+    expect(isRevocationDurable(session.token)).toBe(false);
+    expect(rememberedDeviceFor(session.token)).not.toBeNull();
+
+    const online = { accountLogout: vi.fn(async () => {}) };
+    await expect(retryPendingRevocations(online)).resolves.toStrictEqual([]);
+    expect(rememberedDeviceFor(session.token)).toBeNull();
+  });
+
+  it("keeps a second unrevoked token — one failure never overwrites another", async () => {
     markRevocationPending("token-a");
     markRevocationPending("token-b");
     expect(pendingRevocationsSnapshot()).toStrictEqual(["token-a", "token-b"]);

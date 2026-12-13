@@ -307,9 +307,12 @@ Question: how long may the account's key material live in the browser?
   session itself stays `sessionStorage` (2a's policy, tab lifetime —
   including a browser's own session restore).
 - **Sign out revokes, then clears.** The form calls museum's
-  `/users/logout` for this session (best-effort: offline, the local
-  sign-out still completes and the UI says the token may still be
-  valid there), then clears both stores. "Forget this device" drops the
+  `/users/logout` for this session, then clears both stores. Offline, the
+  local sign-out still completes, but this session's token is **parked** in
+  the tab first, so the warning that it may still be valid survives a
+  navigation and carries a retry (the same parked list Forget uses). A museum
+  401 on that retry means the token no longer authenticates — the proxy
+  reports it as success, because that is the desired end state. "Forget this device" drops the
   durable record without touching a live tab session, and is offered in
   both the signed-in and the locked state; when the device is locked
   there is no live session to preserve, so it also revokes the record's

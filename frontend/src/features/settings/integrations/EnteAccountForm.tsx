@@ -10,7 +10,9 @@ import {
   markRevocationPending,
   otherRememberedDevices,
   rememberDevice,
+  rememberedDeviceFor,
   rememberedDeviceSnapshot,
+  revocationsUnreadable,
   readRememberedDeviceFromStorage,
   retryPendingRevocations,
   pendingRevocationsSnapshot,
@@ -87,6 +89,13 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
   }, []);
 
   const locked = !session && remembered !== null;
+
+  // The record for the session on screen. `remembered` is the newest record
+  // globally, which belongs to whichever sign-in happened last — a different
+  // token as soon as two records coexist. Using it for a signed-in session
+  // claimed "Remembered" for a device that was not, and offered a Forget that
+  // silently did nothing.
+  const sessionRecord = session ? rememberedDeviceFor(session.token) : null;
 
   // Records for OTHER tokens: they hold live museum tokens but no screen
   // showed them, because only the newest record is displayed. Surfaced here
@@ -235,6 +244,8 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
    * names would stay open and un-revocable.
    */
   const attemptForgetOthers = async (tokens: string[]): Promise<void> => {
+    if (revoking.current) return;
+    revoking.current = true;
     setPending(true);
     try {
       for (const token of tokens) {
@@ -245,11 +256,14 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
           forgetDevice(token);
           continue;
         }
-        // Unconfirmed: a durable park hands the retry to the warning row and
-        // the record can go; a memory-only park is the only copy left.
-        if (durable) forgetDevice(token);
+        // Unconfirmed: a durable, readable park hands the retry to the
+        // warning row and the record can go. A memory-only park — or a store
+        // we cannot read back, in which case the warning may not render
+        // either — is the only copy left, so the record stays.
+        if (durable && !revocationsUnreadable()) forgetDevice(token);
       }
     } finally {
+      revoking.current = false;
       setPending(false);
     }
   };
@@ -281,10 +295,11 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
         forgetDevice(disposableToken);
         return;
       }
-      // Unconfirmed. Durable park: the record's job is done, drop it — the
-      // warning row now carries the retry. Memory-only park: keep the record,
-      // or a reload would leave no copy of a session still open at museum.
-      if (durable) forgetDevice(disposableToken);
+      // Unconfirmed. Durable, readable park: the record's job is done, drop
+      // it — the warning row now carries the retry. Memory-only park (or a
+      // store whose contents cannot be read back): keep the record, or a
+      // reload would leave no copy of a session still open at museum.
+      if (durable && !revocationsUnreadable()) forgetDevice(disposableToken);
     } finally {
       setPending(false);
     }
@@ -320,9 +335,11 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
     // one is already running (it would be a duplicate, and the token it is
     // revoking may be this very session's).
     if (revoking.current) {
+      const token = session?.token ?? null;
+      if (token) markRevocationPending(token);
       clearAccountSession();
       setNotice(
-        "Signed out on this device. A revocation was already in flight, so this session's token may still be valid — revoke it in Ente if the device was lost.",
+        "Signed out on this device. A revocation was already in flight, so this session's token was not revoked — retry below, or revoke it in Ente.",
       );
       return;
     }
@@ -338,13 +355,20 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
       // presented. Best-effort: offline, the local sign-out still completes.
       if (token) revoked = await revokeAccountToken(getClient(), token);
     } finally {
+      // Park BEFORE the session (and its record) is cleared: this token is
+      // still open at museum, and the park is the only handle a reload would
+      // have. Without it the warning lived in component state only and
+      // vanished on navigation, leaving a live token nobody could find.
+      if (!revoked && token) markRevocationPending(token);
       revoking.current = false;
       clearAccountSession();
       setPending(false);
     }
     if (!revoked) {
+      // The parked-token row below carries the warning and the retry; saying
+      // it twice reads as two separate problems.
       setNotice(
-        "Signed out on this device. Your Ente server could not be reached, so this session's token may still be valid — revoke it in Ente if the device was lost.",
+        "Signed out on this device. This session's token could not be revoked yet — retry below, or revoke it in Ente.",
       );
     }
   };
@@ -356,7 +380,7 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
       footer={
         session ? (
           <>
-            {remembered && (
+            {sessionRecord && (
               <Button
                 variant="ghost"
                 onClick={() => {
@@ -426,6 +450,13 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
           </Button>
         </SettingsRow>
       )}
+      {notice && (
+        <SettingsRow label="Sign out">
+          <p className="jv-caption" role="alert">
+            {notice}
+          </p>
+        </SettingsRow>
+      )}
       {otherRecords.length > 0 && (
         <SettingsRow label="Also remembered">
           <p className="jv-settings-row__readonly">
@@ -458,7 +489,7 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
               {session.email} — account keys kept in this tab only
             </p>
           </SettingsRow>
-          {remembered && (
+          {sessionRecord && (
             <SettingsRow label="This device">
               <p className="jv-settings-row__readonly">Remembered</p>
               <p className="jv-caption">
@@ -505,7 +536,6 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
         </>
       ) : (
         <>
-          {notice && <p className="jv-caption">{notice}</p>}
           <SettingsRow label="Email" htmlFor="ente-account-email">
             <Input
               id="ente-account-email"

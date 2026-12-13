@@ -121,6 +121,10 @@ set `JOURNIV_APP_IMAGE` to the built image.
   every account route without importing the module (`NameError` on the
   first request). Fixed, with the logout route exercised for real.
 - Backend changes are verified in CI only; the host has no `uv`/`pip`.
+  Running them locally needs `--asyncio-mode=auto` spelled out when
+  `-o addopts=''` is used to skip coverage: that flag lives in `addopts`, and
+  dropping `addopts` silently turns every `async def` test into "async
+  functions are not natively supported".
   Import-time bugs an ephemeral run catches are worth its cost: the
   phase-2a account routes referenced `ente` in `app/integrations/router.py`
   without importing it, and only a throwaway `python:3.12` container run
