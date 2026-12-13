@@ -398,6 +398,11 @@ export function saveAccountSession(session: AccountSession): void {
 
 /** Sign out of Ente in this tab. */
 export function clearAccountSession(): void {
+  // Capture the token BEFORE anything is cleared. A session whose write was
+  // refused lives only in `memoryOnlySession`, so reading it after nulling
+  // that field silently left the remembered record in place — the user signed
+  // out and their device stayed remembered.
+  const sessionToken = memoryOnlySession?.token ?? snapshot?.token ?? null;
   try {
     sessionStorage.removeItem(ACCOUNT_STORE_KEY);
   } catch {
@@ -406,7 +411,6 @@ export function clearAccountSession(): void {
   // Drop THIS session's remembered record only. Another token's record
   // belongs to another sign-in (possibly another account in another tab) and
   // is not this tab's to delete — round 6's per-token fix.
-  const sessionToken = memoryOnlySession?.token ?? snapshot?.token ?? null;
   memoryOnlySession = null;
   if (sessionToken) forgetDevice(sessionToken);
   // Sign-out revokes every decrypted byte and blob handle the session held.

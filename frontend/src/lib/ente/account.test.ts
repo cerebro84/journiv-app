@@ -874,6 +874,56 @@ describe("remembered device (phase 2c)", () => {
     }
   });
 
+  it("Sign out drops the record of a session that only ever lived in memory", () => {
+    // When storage refuses the session write the session exists only in
+    // `memoryOnlySession`. Sign out must still find its token and drop that
+    // token's record, or the user signs out and stays remembered.
+    const setItem = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementationOnce(() => {
+        throw new Error("quota");
+      });
+    try {
+      saveAccountSession({
+        email: EMAIL,
+        userId: USER_ID,
+        token: TOKEN,
+        masterKeyB64: "x",
+        keyAttributes: {
+          kekSalt: "s",
+          encryptedKey: "e",
+          keyDecryptionNonce: "n",
+          publicKey: "p",
+          encryptedSecretKey: "esk",
+          secretKeyDecryptionNonce: "skn",
+          memLimit: 8192,
+          opsLimit: 1,
+        },
+      });
+      rememberDevice({
+        email: EMAIL,
+        userId: USER_ID,
+        token: TOKEN,
+        masterKeyB64: "",
+        keyAttributes: {
+          kekSalt: "s",
+          encryptedKey: "e",
+          keyDecryptionNonce: "n",
+          publicKey: "p",
+          encryptedSecretKey: "esk",
+          secretKeyDecryptionNonce: "skn",
+          memLimit: 8192,
+          opsLimit: 1,
+        },
+      });
+      expect(rememberedDeviceFor(TOKEN)).not.toBeNull();
+      clearAccountSession();
+      expect(rememberedDeviceFor(TOKEN)).toBeNull();
+    } finally {
+      setItem.mockRestore();
+    }
+  });
+
   it("Sign out drops only its own token's record, never another sign-in's", async () => {
     // Two signs-in remembered side by side (per-token keys). Signing out of
     // one must leave the other's record — and its parked token — alone.
