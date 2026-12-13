@@ -569,8 +569,11 @@ export function markRevocationPending(token: string): boolean {
     durable = false;
   }
   // A failed write still shows in this page load: keep a memory copy so the
-  // warning and the retry work until the tab closes.
-  if (!durable) memoryOnlyParked.add(token);
+  // warning and the retry work until the tab closes. A SUCCESSFUL write must
+  // clear the flag, or a re-park after a failed one would stay reported as
+  // memory-only and keep a record that no longer needs keeping.
+  if (durable) memoryOnlyParked.delete(token);
+  else memoryOnlyParked.add(token);
   emitRevocationChange();
   return durable;
 }

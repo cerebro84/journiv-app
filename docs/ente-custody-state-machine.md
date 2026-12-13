@@ -58,11 +58,14 @@ out of one account cannot delete another tab's remembered sign-in.
 session token *before* clearing the session, then calls `forgetDevice` for that
 token alone. Another token's record and every pending entry survive.
 
-**P4 — a refused write is visible.** A park whose `setItem` throws is held in
-memory for the page load and reported as not durable
-(`isRevocationDurable(token)`), so the UI can say the record is the surviving
-copy. The pending read unions storage with that memory set, so a refused write
-does not silently lose the retry.
+**P4 — a refused write is visible, and a later success is visible again.** A
+park whose `setItem` throws is held in memory for the page load and reported as
+not durable (`isRevocationDurable(token)`), so the UI can say the record is the
+surviving copy; the pending read unions storage with that memory set, so a
+refused write does not silently lose the retry. A **successful** park clears
+that flag, because the flag is what decides whether the remembered record is
+kept — leaving it set after a success would keep a record that no longer needs
+keeping and tell the user it is not safely parked when it is.
 
 **P5 — the UI reconciles in the open.** The form re-reads the record before
 every mutation and after it, and a late unlock whose record changed refuses to

@@ -796,6 +796,25 @@ describe("remembered device (phase 2c)", () => {
     }
   });
 
+  it("a successful re-park clears the memory-only flag", () => {
+    // A refusal followed by a success must report the token as durable: the
+    // caller keeps the remembered record only while it is not.
+    const setItem = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementationOnce(() => {
+        throw new Error("quota");
+      });
+    try {
+      expect(markRevocationPending(TOKEN)).toBe(false);
+      expect(isRevocationDurable(TOKEN)).toBe(false);
+      expect(markRevocationPending(TOKEN)).toBe(true);
+      expect(isRevocationDurable(TOKEN)).toBe(true);
+      expect(pendingRevocationsSnapshot()).toStrictEqual([TOKEN]);
+    } finally {
+      setItem.mockRestore();
+    }
+  });
+
   it("a second memory-only park does not overwrite the first", () => {
     const setItem = vi
       .spyOn(Storage.prototype, "setItem")
