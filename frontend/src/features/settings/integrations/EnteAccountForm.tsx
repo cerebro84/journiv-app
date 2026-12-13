@@ -339,7 +339,7 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
       if (token) markRevocationPending(token);
       clearAccountSession();
       setNotice(
-        "Signed out on this device. A revocation was already in flight, so this session's token was not revoked — retry below, or revoke it in Ente.",
+        "Signed out on this device. A revocation was already in flight, so this session's token has not been confirmed revoked — retry below, or revoke it in Ente.",
       );
       return;
     }
@@ -451,7 +451,7 @@ export function EnteAccountForm({ museumUrl }: { museumUrl: string }) {
         </SettingsRow>
       )}
       {notice && (
-        <SettingsRow label="Sign out">
+        <SettingsRow label="Notice">
           <p className="jv-caption" role="alert">
             {notice}
           </p>

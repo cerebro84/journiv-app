@@ -621,7 +621,13 @@ const memoryOnlyParked = new Set<string>();
 export function isRevocationDurable(token: string): boolean {
   if (memoryOnlyParked.has(token)) return false;
   try {
-    return sessionStorage.getItem(pendingKey(token)) !== null;
+    // The VALUE has to come back too: the retry reads it, validates that the
+    // key names it, and skips anything else. A key that exists with a
+    // corrupted value is not a handle — the record would be dropped and the
+    // retry would silently pass over the token.
+    const raw = sessionStorage.getItem(pendingKey(token));
+    if (raw === null) return false;
+    return JSON.parse(raw) === token;
   } catch {
     return false;
   }

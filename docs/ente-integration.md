@@ -312,7 +312,9 @@ Question: how long may the account's key material live in the browser?
   the tab first, so the warning that it may still be valid survives a
   navigation and carries a retry (the same parked list Forget uses). A museum
   401 on that retry means the token no longer authenticates — the proxy
-  reports it as success, because that is the desired end state. "Forget this device" drops the
+  reports it as success, because that is the desired end state. Only 401:
+  museum produces no 403 on that route, so a 403 would mean something in
+  front of it refused, and that is never "revoked". "Forget this device" drops the
   durable record without touching a live tab session, and is offered in
   both the signed-in and the locked state; when the device is locked
   there is no live session to preserve, so it also revokes the record's

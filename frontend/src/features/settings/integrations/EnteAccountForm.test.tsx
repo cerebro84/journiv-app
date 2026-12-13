@@ -14,6 +14,7 @@ import {
   rememberedDeviceSnapshot,
   resetAccountStoresForTests,
   pendingRevocationsSnapshot,
+  revocationsUnreadable,
   saveAccountSession,
   unlockRememberedDevice,
   type AccountSession,
@@ -325,6 +326,12 @@ describe("Ente account form", () => {
     // record stays. The revocation is offline, so nothing is confirmed.
     // Restored in `finally`: a throwing setItem left in place makes every
     // later test's `rememberDevice` a silent no-op.
+    //
+    // The spy is on `Storage.prototype`, which is only how a park is written:
+    // `src/test/setup.ts` gives `localStorage` an own-property `setItem` (it
+    // still writes) while `sessionStorage` stays jsdom's prototype-based
+    // Storage (it throws). Normalising that asymmetry would turn this test
+    // into a confusing failure — the record would never land either.
     const setItem = vi
       .spyOn(Storage.prototype, "setItem")
       .mockImplementation(() => {
@@ -396,6 +403,33 @@ describe("Ente account form", () => {
     expect(pendingRevocationsSnapshot()).toStrictEqual([SESSION.token]);
     expect(logout.mock.calls.length).toBeGreaterThan(1);
     expect(calls).toBe(logout.mock.calls.length);
+  });
+
+  it("keeps the record when the pending store cannot be read", async () => {
+    // Fail closed: the retry lives in sessionStorage, and if that store cannot
+    // be enumerated the warning may not render. Dropping the record then would
+    // delete the only handle to a token that is still live.
+    rememberDevice(SESSION);
+    vi.spyOn(EnteProxyClient.prototype, "accountLogout").mockRejectedValue(
+      new Error("offline"),
+    );
+    const originalKey = Storage.prototype.key;
+    const spy = vi.spyOn(Storage.prototype, "key").mockImplementation(function (
+      this: Storage,
+      index: number,
+    ) {
+      if (this === sessionStorage) throw new Error("store unavailable");
+      return originalKey.call(this, index);
+    });
+    render(<EnteAccountForm museumUrl="https://ente.example" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Forget this device" }));
+
+    await waitFor(() => expect(revocationsUnreadable()).toBe(true));
+    expect(rememberedDeviceFor(SESSION.token)).not.toBeNull();
+    // The record is still on screen, so the user can act on it.
+    expect(screen.getByRole("button", { name: "Unlock" })).toBeTruthy();
+    spy.mockRestore();
   });
 
   it("surfaces other remembered sign-ins and forgets them on request", async () => {

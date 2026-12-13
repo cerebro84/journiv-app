@@ -106,12 +106,18 @@ old key removed, so upgrading does not look like a sign-out.
   `authsession.Authenticate`) before `UserController.Logout` can reach the
   zero-row `UPDATE` — so the zero-row-success path is only reachable while
   another instance's ≤10-minute auth cache still vouches for the token.
-  The proxy therefore maps a museum 401/403 **on the logout route only** to
+  The proxy therefore maps a museum **401** on the logout route to
   `{"status": "ok", "already_revoked": true}`: "this token does not
   authenticate" is exactly the state the caller wanted, and reporting it as a
   failure left a Retry that could never succeed. A journiv 401 (session
   expired) is raised by the route's dependency before the handler, so it is
   never mistaken for this case.
+  **403 is deliberately not mapped.** Museum emits no 403 on this route: its
+  auth middleware answers 401/500, and the one 403 producer (`RejectAuthApp`)
+  wraps the storage group, not `privateAPI`. A 403 here can only come from
+  something in front of museum (a proxy allowlist, a WAF), and calling that
+  "revoked" would destroy every handle while the session stayed open — the
+  single claim this design must never make falsely.
 - A tab that closed before its revocation was confirmed keeps no record, by
   design: parking is `sessionStorage`. The user is told "revoke it in Ente" in
   that case, which is the honest statement for a tab-scoped token.

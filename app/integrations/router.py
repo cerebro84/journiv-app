@@ -1125,9 +1125,15 @@ async def ente_account_logout(
         # Logout is idempotent by intent: the state we want, "this token does
         # not work", already holds. Reporting it as a failure would leave a
         # retry that can never succeed and a warning that can never clear.
-        # A journiv 401 is raised by the dependency before this handler, so a
-        # 401 reaching here can only be museum's.
-        if e.status_code in (401, 403):
+        # 401 ONLY. Museum cannot answer 403 on this route: its auth
+        # middleware emits 401/500, and the one 403 producer (`RejectAuthApp`)
+        # wraps the storage group, not `privateAPI`. A 403 here therefore comes
+        # from something in front of museum (proxy allowlist, WAF), and
+        # treating it as "revoked" would destroy every handle while the
+        # session stayed open — the single claim this design must never make
+        # falsely. A journiv 401 is raised by the dependency before this
+        # handler, so a 401 reaching here can only be museum's.
+        if e.status_code == 401:
             return {"status": "ok", "already_revoked": True}
         raise _ente_account_error_response(e) from None
     except httpx.HTTPError as e:

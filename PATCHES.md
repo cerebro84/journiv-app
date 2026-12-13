@@ -113,15 +113,24 @@ set `JOURNIV_APP_IMAGE` to the built image.
   forgetting a locked device revokes its recorded token too: the token is
   parked in the tab before the request and dropped only once museum
   confirms, so an unreachable server or a failed call leaves a warning with a
-  retry. Closing the tab is the one case that leaves no warning: the park is
-  `sessionStorage` and dies with it, though a still-on-disk record remains the
-  handle when the revocation had not yet settled. A
+  retry. The record itself is dropped once the park is **durable** (not only
+  once the revocation is confirmed): the retry then lives in the parked list,
+  which is `sessionStorage`, so closing the tab loses it and the honest advice
+  is "revoke that session in Ente". A failed Sign out parks its own token the
+  same way, and a museum 401 on a retry means the token is already dead — the
+  proxy reports that as success, because it is the state the caller wanted. A
   container run of `tests/unit/integrations` then caught a phase-2a bug
   no test had touched: `app/integrations/router.py` used `ente.*` in
   every account route without importing the module (`NameError` on the
   first request). Fixed, with the logout route exercised for real.
 - Backend changes are verified in CI only; the host has no `uv`/`pip`.
-  Running them locally needs `--asyncio-mode=auto` spelled out when
+  Frontend suites are load-sensitive: a run of `src/features/settings` on a
+  loaded host (load avg ~16) failed 23 tests across UsersPage, ProfilePage,
+  SecurityPage, AppearancePage, HelpPage and ExportPage, and the same single
+  file failed again on a **stashed clean HEAD** — so a red settings run is not
+  a regression until a control run says it is. The ente surface is run with
+  `--maxWorkers=1` and a 90 s timeout for the same reason.
+  Running backend tests locally needs `--asyncio-mode=auto` spelled out when
   `-o addopts=''` is used to skip coverage: that flag lives in `addopts`, and
   dropping `addopts` silently turns every `async def` test into "async
   functions are not natively supported".

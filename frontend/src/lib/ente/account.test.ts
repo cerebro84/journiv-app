@@ -715,6 +715,18 @@ describe("remembered device (phase 2c)", () => {
     }
   });
 
+  it("a park whose value is corrupted is not durable either", () => {
+    // The retry validates that a pending key names the token it holds and
+    // skips anything else, so a garbled value is not a handle: the record must
+    // stay, or the token would be left with nothing that can retry it.
+    const token = "corrupted-value-token";
+    markRevocationPending(token);
+    sessionStorage.setItem(`ente:pending:${token}`, JSON.stringify("other"));
+    expect(isRevocationDurable(token)).toBe(false);
+    sessionStorage.setItem(`ente:pending:${token}`, "not json");
+    expect(isRevocationDurable(token)).toBe(false);
+  });
+
   it("a confirmed retry forgets the record it revokes", async () => {
     const session = await signInAndRemember();
     // Memory-only park: the record is deliberately kept, because it is the

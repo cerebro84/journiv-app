@@ -78,6 +78,49 @@ class TestEnteAccountLogout:
 
         assert result == {"status": "ok", "already_revoked": True}
 
+    async def test_a_403_is_not_treated_as_revoked(self, monkeypatch):
+        """Only museum's 401 means "already gone".
+
+        Museum's auth middleware emits 401/500, and its only 403 producer wraps
+        the storage group, not this route. A 403 reaching the proxy comes from
+        something in front of museum, and reporting it as revoked would drop
+        every local handle while the session stayed open.
+        """
+
+        async def fake_base_url():
+            return "https://museum.example"
+
+        async def fake_account_json(base_url, token, method, path, **kwargs):
+            raise ente.EnteUpstreamError(403, "forbidden by a proxy")
+
+        monkeypatch.setattr(ente_router, "_ente_base_url", fake_base_url)
+        monkeypatch.setattr(ente_router.ente, "account_json", fake_account_json)
+
+        with pytest.raises(HTTPException) as exc:
+            await ente_router.ente_account_logout(
+                current_user=_mock_user(), x_auth_token="museum-token"
+            )
+        assert exc.value.status_code == 401
+
+    async def test_an_unreachable_museum_is_a_bad_gateway(self, monkeypatch):
+        """The branch a real offline sign-out takes."""
+        import httpx
+
+        async def fake_base_url():
+            return "https://museum.example"
+
+        async def fake_account_json(base_url, token, method, path, **kwargs):
+            raise httpx.ConnectError("no route to host")
+
+        monkeypatch.setattr(ente_router, "_ente_base_url", fake_base_url)
+        monkeypatch.setattr(ente_router.ente, "account_json", fake_account_json)
+
+        with pytest.raises(HTTPException) as exc:
+            await ente_router.ente_account_logout(
+                current_user=_mock_user(), x_auth_token="museum-token"
+            )
+        assert exc.value.status_code == 502
+
     async def test_a_museum_failure_is_still_an_error(self, monkeypatch):
         async def fake_base_url():
             return "https://museum.example"
