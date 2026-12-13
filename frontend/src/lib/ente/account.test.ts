@@ -939,6 +939,41 @@ describe("remembered device (phase 2c)", () => {
     );
   });
 
+  it("distinct tokens never share a storage key", () => {
+    // "ü" is one code point; "Ã¼" is what its UTF-8 bytes look like if read
+    // as Latin-1. Hex-encoding the bytes made them the same key, and a token
+    // that merely looks like hex collided with the hex of another. The
+    // encoded form is now prefixed, so it cannot meet a literal token.
+    const remember = (token: string) =>
+      rememberDevice({
+        email: EMAIL,
+        userId: USER_ID,
+        token,
+        masterKeyB64: "",
+        keyAttributes: {
+          kekSalt: "s",
+          encryptedKey: "e",
+          keyDecryptionNonce: "n",
+          publicKey: "p",
+          encryptedSecretKey: "esk",
+          secretKeyDecryptionNonce: "skn",
+          memLimit: 8192,
+          opsLimit: 1,
+        },
+      });
+    remember("ü");
+    const afterFirst = storedRememberedKeys().length;
+    remember("\u00c3\u00bc");
+    expect(storedRememberedKeys().length).toBe(afterFirst + 1);
+    // A token that looks like hex must not collide with the hex form of it.
+    remember("616263");
+    expect(storedRememberedKeys().length).toBe(afterFirst + 2);
+    remember("abc");
+    expect(storedRememberedKeys().length).toBe(afterFirst + 3);
+    expect(rememberedDeviceFor("ü")?.token).toBe("ü");
+    expect(rememberedDeviceFor("abc")?.token).toBe("abc");
+  });
+
   it("two tokens are remembered side by side — one key per token", async () => {
     // The reason for the layout: with one shared `ente:device` value, the
     // second sign-in silently deleted the first token's record, and a

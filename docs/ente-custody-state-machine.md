@@ -27,9 +27,14 @@ same primitive. Six review rounds found a fresh instance every time.
 | pending revocation | `ente:pending:<token>` | `sessionStorage` | that token, **per token** |
 
 `<token>` is the museum token, used verbatim when it is safe in a storage key
-(standard base64, padding included) and hex-encoded otherwise. A record whose
-key does not name its own token is **ignored on read**, so a hand-edited key
-can never cause a different token's record to be deleted.
+(standard base64, padding included). Anything else is hex-encoded **behind an
+`h:` prefix**, because an unprefixed hex form collides with a literal token:
+`ü` and the two characters it becomes when its bytes are read as Latin-1
+encode to the same bytes, and a token that merely looks like hex (`616263`)
+collides with the hex of another. The prefix makes the two forms disjoint
+rather than merely unlikely to meet. A record whose key does not name its own
+token is **ignored on read**, so a hand-edited key can never cause a different
+token's record to be deleted.
 
 There is no shared list and no shared cell. **A write for token A addresses a
 different key than a write for token B**, so the lost-update family is not

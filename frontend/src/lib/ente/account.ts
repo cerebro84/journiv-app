@@ -486,15 +486,18 @@ export class WrongPasswordError extends Error {
 
 /** A token is safe in a storage key: base64url, no separators. */
 function tokenId(token: string): string {
-  // Museum tokens are standard base64 and therefore carry `=` padding — the
-  // character class must allow it, or every real token is hex-encoded and
-  // written under a key no reader computes. Anything genuinely unsafe in a
-  // storage key (slashes, whitespace) is hex-encoded defensively.
-  return /^[A-Za-z0-9_\-+/]+=*$/.test(token)
-    ? token
-    : Array.from(new TextEncoder().encode(token))
-        .map((byte) => byte.toString(16).padStart(2, "0"))
-        .join("");
+  // Tokens are base64 and therefore carry `=` padding, which must survive.
+  // Anything else could contain a separator, unicode, or characters that
+  // collide with the literal form: "ü" and "\u00c3\u00bc" both encode to the
+  // same UTF-8 bytes, and a token that merely LOOKS like hex ("616263") would
+  // collide with the hex form of another. So the encoded form is prefixed,
+  // which makes it disjoint from every safe token rather than merely unlikely
+  // to collide, and empty is refused rather than becoming a shared key.
+  if (/^[A-Za-z0-9_+/-]+=*$/.test(token)) return token;
+  const hex = Array.from(new TextEncoder().encode(token))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+  return `h:${hex}`;
 }
 
 const PENDING_PREFIX = "ente:pending:";
