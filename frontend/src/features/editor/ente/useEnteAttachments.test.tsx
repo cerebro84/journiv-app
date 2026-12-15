@@ -100,7 +100,7 @@ describe("useEnteAttachments", () => {
     );
   });
 
-  it("surfaces a friendly message when the server says Ente is not connected", async () => {
+  it("surfaces a friendly message when the server says Ente is not configured", async () => {
     vi.mocked(api.attachEnte).mockRejectedValue(
       new ApiError("Request failed", { status: 400 }),
     );
@@ -110,15 +110,15 @@ describe("useEnteAttachments", () => {
       result.current.attach({ momentId: "m-1", assets: [asset()] }),
     ).rejects.toThrow();
     await waitFor(() =>
-      expect(result.current.error).toContain("Ente isn’t connected"),
+      expect(result.current.error).toContain("Ente isn’t configured"),
     );
   });
 });
 
 describe("mapEnteAttachError", () => {
-  it("maps a 400 to the re-link message and anything else to the generic one", () => {
+  it("maps a 400 to the not-configured message and anything else to the generic one", () => {
     expect(mapEnteAttachError(new ApiError("x", { status: 400 }))).toContain(
-      "Ente isn’t connected",
+      "Ente isn’t configured",
     );
     expect(mapEnteAttachError(new ApiError("x", { status: 500 }))).toContain(
       "Couldn’t add from Ente",

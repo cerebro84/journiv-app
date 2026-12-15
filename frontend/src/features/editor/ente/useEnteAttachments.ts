@@ -11,9 +11,9 @@ import type { EnteAlbumAsset } from "../../../lib/ente/album";
 /** Map an attach failure to the message the editor shows. */
 export function mapEnteAttachError(error: unknown): string {
   if (error instanceof ApiError && error.status === 400) {
-    return "Ente isn’t connected — link the album in Settings → Providers → Ente.";
+    return "Ente isn’t configured on this server — an administrator must set ENTE_BASE_URL (see Settings → Providers → Ente).";
   }
-  return "Couldn’t add from Ente. Retry, or link the album again in Settings.";
+  return "Couldn’t add from Ente. Retry, or sign in again in Settings → Providers → Ente.";
 }
 
 /**

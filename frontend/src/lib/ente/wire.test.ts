@@ -3,6 +3,7 @@ import { api } from "../../api/client/api";
 import { resetSessionForTests, sessionStore } from "../../api/auth/session";
 import { bytesToBase58, bytesToBase64 } from "./encoding";
 import { parseAlbumLink, toServerSideLink } from "./link";
+import { EnteProxyClient } from "./api";
 import { saveAlbumKey } from "./sessionKey";
 
 // apiBaseUrl() is "" under vitest (no VITE_API_BASE_URL); the generated client
@@ -160,5 +161,39 @@ describe("ente wire custody", () => {
       share_link: "https://albums.ente.io/tok999",
     });
     expect(call.body).not.toContain("#");
+  });
+
+  it("surfaces the proxy's error detail instead of the bare status line", async () => {
+    // The backend already writes user-facing copy for a museum 401 on the
+    // login routes; the client must show it, not "answered 401".
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            detail:
+              "Ente rejected the sign-in. Check your email and password.",
+          }),
+          { status: 401, headers: { "Content-Type": "application/json" } },
+        ),
+      ),
+    );
+    const client = new EnteProxyClient();
+    await expect(
+      client.verifySrpSession({
+        sessionID: "sess-1",
+        srpUserID: "user-1",
+        srpM1: "bWEx",
+      }),
+    ).rejects.toThrow("Ente rejected the sign-in");
+  });
+
+  it("falls back to the status line when the error body is not JSON", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("nope", { status: 401 })),
+    );
+    const client = new EnteProxyClient();
+    await expect(client.diff(0)).rejects.toThrow(/401/);
   });
 });

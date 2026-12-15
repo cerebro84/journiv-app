@@ -12,6 +12,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { api } from "../../api/client/api";
 import { isConflict } from "../../api/client/errors";
@@ -89,6 +90,7 @@ import {
   useEnteAttachments,
 } from "./ente/useEnteAttachments";
 import type { EnteAlbumAsset } from "../../lib/ente/album";
+import { accountSnapshot, subscribeAccount } from "../../lib/ente/account";
 import { EditorToolbar } from "./EditorToolbar";
 import {
   type EditorState,
@@ -785,20 +787,29 @@ function EntryEditorForm({
     ...enteStatusQuery(),
     enabled: enteEnabled,
   });
+  // Server-side "connected" needs no instance base URL (the row carries its
+  // own), mirroring the attach-ente gate; the status query itself only runs
+  // when Ente is configured, so this stays false then.
   const enteConnected =
-    enteEnabled &&
-    enteStatus.data?.status === "connected" &&
-    !enteStatus.data?.last_error;
+    enteStatus.data?.status === "connected" && !enteStatus.data?.last_error;
+  // Account sign-in is browser-side only (phase 2a custody): it never
+  // creates a server Integration row, so "connected" alone hid the Ente
+  // picker from every account-mode user. A live account session in this
+  // tab counts as available too — the picker needs its master key in-tab
+  // either way, and attach stores ids only (the backend gate mirrors this).
+  const enteAccount = useSyncExternalStore(subscribeAccount, accountSnapshot);
+  const enteAvailable =
+    enteConnected || (enteEnabled && enteAccount !== null);
   const [entePickerOpen, setEntePickerOpen] = useState(false);
 
   const openMediaPicker = useCallback(() => {
     setError("");
     if (immichEnabled) setImmichPickerOpen(true);
-    else if (enteConnected) setEntePickerOpen(true);
+    else if (enteAvailable) setEntePickerOpen(true);
     else fileInputRef.current?.click();
-    // enteConnected is captured for the no-Immich path; the Immich dialog
+    // enteAvailable is captured for the no-Immich path; the Immich dialog
     // gets the Ente tab via the prop below.
-  }, [immichEnabled, enteConnected]);
+  }, [immichEnabled, enteAvailable]);
 
   // Metadata editing needs a server Moment id. Reuse the lazy-draft path so a
   // new entry only creates a row once the user actually sets something.
@@ -1490,7 +1501,7 @@ function EntryEditorForm({
             onPickDevice={() => fileInputRef.current?.click()}
             onPickImmich={(assets) => void attachFromImmich(assets)}
             ente={
-              enteConnected
+              enteAvailable
                 ? { onPick: (assets) => void attachFromEnte(assets) }
                 : undefined
             }

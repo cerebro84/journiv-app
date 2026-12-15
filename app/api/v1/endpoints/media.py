@@ -1257,7 +1257,8 @@ async def attach_ente(
     session: Annotated[Session, Depends(_get_db_session)],
 ):
     """
-    Attach Ente public-album assets to a moment as external references.
+    Attach Ente assets (public album or signed-in account) to a moment as
+    external references.
 
     Custody boundary (docs/ente-integration.md): the browser sends only the
     museum file id plus metadata it decrypted locally (title, type, size,
@@ -1266,19 +1267,31 @@ async def attach_ente(
     stay ciphertext and are served to the browser through
     /integrations/ente/preview|download for client-side decryption.
     """
-    from app.integrations.service import get_integration_credentials
     from app.models.enums import UploadStatus
     from app.models.integration import Integration, IntegrationProvider
     from app.models.moment import Moment, MomentMedia
 
-    # 1. The Ente integration must be connected and active.
-    try:
-        await get_integration_credentials(current_user.id, IntegrationProvider.ENTE)
-    except ValueError as e:
+    # 1. Ente must be usable from this instance, by either custody mode:
+    #    - share-link mode (phase 1): an active server-side connection row
+    #      (the album token is held server-side);
+    #    - account mode (phase 2a): NO row can exist — sign-in is
+    #      browser-side only and the museum token never reaches this
+    #      server, so requiring a row refused every account-mode attach.
+    #      The instance-level ENTE_BASE_URL is the gate there: this
+    #      endpoint stores museum file ids only, and rendering an attached
+    #      photo still requires the browser's own Ente session, so an id
+    #      row grants nothing without the account key in the tab.
+    integration = session.exec(
+        select(Integration).where(
+            Integration.user_id == current_user.id,
+            Integration.provider == IntegrationProvider.ENTE,
+        )
+    ).first()
+    if not settings.ente_base_url and not (integration and integration.is_active):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Ente is not connected: {e}",
-        ) from None
+            detail="Ente is not configured on this server (ENTE_BASE_URL is not set) and no Ente connection exists",
+        )
 
     # 2. The moment must belong to this user.
     moment = session.exec(
@@ -1290,13 +1303,6 @@ async def attach_ente(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Moment not found"
         )
-
-    integration = session.exec(
-        select(Integration).where(
-            Integration.user_id == current_user.id,
-            Integration.provider == IntegrationProvider.ENTE,
-        )
-    ).first()
 
     # 3. One reference row per asset. upload_status=COMPLETED: an external
     # link needs no processing, and the CheckConstraint only requires
@@ -1316,11 +1322,11 @@ async def attach_ente(
             external_provider=IntegrationProvider.ENTE.value,
             external_asset_id=asset.asset_id,
             external_created_at=asset.created_at,
-            external_metadata=(
-                {"collection_id": integration.external_user_id}
-                if integration and integration.external_user_id
-                else None
-            ),
+            # No provenance stamp: the backend cannot tell the custody modes
+            # apart, and a row-derived collection_id (the linked album's id)
+            # would be a false fact on account-mode assets when both exist.
+            # Nothing consumes external_metadata for ente rows; ids only.
+            external_metadata=None,
         )
         session.add(row)
         created.append(row)

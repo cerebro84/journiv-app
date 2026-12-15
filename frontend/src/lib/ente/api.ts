@@ -103,6 +103,29 @@ function asRemoteFile(raw: unknown): EnteRemoteFile {
 export class EnteProxyClient {
   constructor(private readonly basePath = "/api/v1/integrations/ente") {}
 
+  /**
+   * The proxy's error detail, when it sent one. The backend already writes
+   * user-facing copy for the common failures (a museum 401 on the login
+   * routes becomes "Ente rejected the sign-in. Check your email and
+   * password."); discarding the body left the form showing nothing but
+   * "ente proxy … answered 401". Non-JSON bodies keep the status line.
+   */
+  private async proxyError(
+    response: Response,
+    path: string,
+  ): Promise<Error> {
+    const body: unknown = await response
+      .clone()
+      .json()
+      .catch(() => null);
+    if (body && typeof body === "object") {
+      const record = body as { detail?: unknown; error?: unknown };
+      const detail = record.detail ?? record.error;
+      if (typeof detail === "string" && detail) return new Error(detail);
+    }
+    return new Error(`ente proxy ${path} answered ${response.status}`);
+  }
+
   private async request(path: string): Promise<Response> {
     const headers = new Headers();
     const token = sessionStore.getAccessToken();
@@ -114,7 +137,7 @@ export class EnteProxyClient {
       { headers, credentials: "include" },
     );
     if (!response.ok) {
-      throw new Error(`ente proxy ${path} answered ${response.status}`);
+      throw await this.proxyError(response, path);
     }
     return response;
   }
@@ -151,7 +174,7 @@ export class EnteProxyClient {
       },
     );
     if (!response.ok) {
-      throw new Error(`ente proxy ${path} answered ${response.status}`);
+      throw await this.proxyError(response, path);
     }
     return response;
   }

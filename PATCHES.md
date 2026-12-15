@@ -86,6 +86,15 @@ set `JOURNIV_APP_IMAGE` to the built image.
   reference rows — the request carries only museum file ids + browser-
   decrypted metadata, never the key. `MediaOrigin.source` gains `"ente"`;
   ente rows get no signed URLs (`attach_signed_urls` nulls them).
+- Attach gate + editor availability (2026-12-15, live-museum test): account
+  sign-in is browser-side only, so it can never create the server
+  `Integration` row the phase‑1 gate required — the Ente tab stayed hidden
+  and attach refused with 400 for every account-mode user. The editor now
+  also counts a live browser account session as Ente-available, and
+  `attach-ente` accepts either an active row **or** an instance-level
+  `ENTE_BASE_URL` (it stores ids only; rendering still needs the browser's
+  Ente session). The proxy client also surfaces the backend's error detail
+  now, so a wrong Ente password reads as such instead of `answered 401`.
 - Rendering: the moment gallery and the workspace Media grid both render
   ente rows via `useEnteMediaPreview` (decrypted thumbnail from proxy
   ciphertext on the shared worker; locked tile when the album is not
