@@ -23,7 +23,12 @@ const N = BigInt(
     "B3970F85A6E1E4C7ABF5AE8CDB0933D71E8C94E04A25619DCEE3D226" +
     "1AD2EE6BF12FFA06D98A0864D87602733EC86A64521F2B18177B200C" +
     "BBE117577A615D6C770988C0BAD946E208E24FA074E5AB3143DB5BFC" +
-    "E0FD108E4B82D120A93AD2CAFFFFFFFFFFFFFFFF",
+    "E0FD108E4B82D120A92108011A723C12A787E6D788719A10BDBA5B26" +
+    "99C327186AF4E23C1A946834B6150BDA2583E9CA2AD44CE8DBBBC2DB" +
+    "04DE8EF92E8EFC141FBECAA6287C59474E6BC05D99B2964FA090C3A2" +
+    "233BA186515BE7ED1F612970CEE2D7AFB81BDD762170481CD0069127" +
+    "D5B05AA993B4EA988D8FDDC186FFB7DC90A6C08F4DF435C934063199" +
+    "FFFFFFFFFFFFFFFF",
 );
 
 function toBig(bytes: Uint8Array): bigint {
@@ -110,6 +115,18 @@ const LOGIN_KEY = new Uint8Array(16).fill(0x11);
 const B_PRIVATE = new Uint8Array(64).fill(0x33);
 
 describe("srp", () => {
+  it("pins the 4096-bit group modulus, not the 3072-bit pi-prime", () => {
+    // RFC 3526 §4 (3072-bit) and §5 (4096-bit) share a long hex prefix. A
+    // copy of the §4 prime shipped in the module AND mirrored here, so the
+    // fake server agreed with the client while every real museum B fell
+    // outside (0, N). Length + tail pin this copy independently.
+    expect(N.toString(16).length).toBe(1024);
+    expect(N.toString(2).length).toBe(4096);
+    expect(
+      N.toString(16).toUpperCase().endsWith("063199FFFFFFFFFFFFFFFF"),
+    ).toBe(true);
+  });
+
   it("agrees with an independently implemented museum server", async () => {
     const client = createSrpSession(SALT, IDENTITY, LOGIN_KEY.slice());
     const server = await fakeMuseum(

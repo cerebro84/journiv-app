@@ -55,7 +55,12 @@ const N = BigInt(
     "B3970F85A6E1E4C7ABF5AE8CDB0933D71E8C94E04A25619DCEE3D226" +
     "1AD2EE6BF12FFA06D98A0864D87602733EC86A64521F2B18177B200C" +
     "BBE117577A615D6C770988C0BAD946E208E24FA074E5AB3143DB5BFC" +
-    "E0FD108E4B82D120A93AD2CAFFFFFFFFFFFFFFFF",
+    "E0FD108E4B82D120A92108011A723C12A787E6D788719A10BDBA5B26" +
+    "99C327186AF4E23C1A946834B6150BDA2583E9CA2AD44CE8DBBBC2DB" +
+    "04DE8EF92E8EFC141FBECAA6287C59474E6BC05D99B2964FA090C3A2" +
+    "233BA186515BE7ED1F612970CEE2D7AFB81BDD762170481CD0069127" +
+    "D5B05AA993B4EA988D8FDDC186FFB7DC90A6C08F4DF435C934063199" +
+    "FFFFFFFFFFFFFFFF",
 );
 
 function toBig(bytes: Uint8Array): bigint {
@@ -359,6 +364,17 @@ afterEach(() => {
 });
 
 describe("account login chain", () => {
+  it("pins the 4096-bit group modulus, not the 3072-bit pi-prime", () => {
+    // Same pin as srp.test.ts, for this file's copy: the 3072-bit RFC 3526
+    // prime shipped in all three copies once, and the fake museum below
+    // agreed with the module while every real museum B was rejected.
+    expect(N.toString(16).length).toBe(1024);
+    expect(N.toString(2).length).toBe(4096);
+    expect(
+      N.toString(16).toUpperCase().endsWith("063199FFFFFFFFFFFFFFFF"),
+    ).toBe(true);
+  });
+
   it("logs in end to end: password → KEK → SRP → token + master key", async () => {
     const session = await loginWithPassword(
       new EnteProxyClient(),
