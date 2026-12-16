@@ -11,9 +11,9 @@ legible instead of being buried in branches.
 
 | | |
 |---|---|
-| base tag | `v0.1.0-beta.26` |
-| base commit | `c5ea6b1` — 2026-09-27 |
-| `main` | upstream beta.26 + `feat/ente` merged 2026-12-16 (fast-forward to `acddcef`, live-museum tested in the sandbox stack); upstream syncs land here first, carried patches re-applied on top |
+| base tag | `v0.1.0-beta.30` (since 2026-12-16; before that `v0.1.0-beta.26`) |
+| base commit | `d614fd9` — 2026-12-15 (previous base `c5ea6b1` — 2026-09-27) |
+| `main` | upstream beta.30 + `feat/ente` + the entrypoint hybrid (merge `2775a02`, verified: backend 119 integration tests, frontend 204 Ente-surface tests, sandbox migration `a3c5e7f9b1d2 → b4d6f8a0c2e3` rehearsed); upstream syncs land here first, carried patches re-applied on top |
 
 ## Carried patches
 
@@ -34,6 +34,25 @@ git rebase v0.1.0-beta.XX      # the new tag, not main
 
 Rebase each patch branch onto the tag it was written for. Do not merge `main`
 into a patch branch: a tag is a fixed point, `main` is not.
+
+**OpenAPI regeneration after a sync (2026-12-16, beta.30):** do NOT run
+`api:pull` against a fork server — the fork has no `plus_features.so`, so
+its own `/openapi.json` omits every Plus route (Atlas, publish, plus
+analytics) and the generated client would silently lose them. Instead:
+
+1. Dump the merged backend's spec: `python -c "import json; from app.main
+   import app; print(json.dumps(app.openapi()))"` in the lockfile venv.
+2. Merge in the upstream tag's `frontend/openapi/openapi.json` **only the
+   paths/schemas the fork dump lacks** (base = fork dump, so fork-modified
+   shared schemas — `InstanceConfigResponse.ente_base_url`,
+   `IntegrationProvider='ente'`, `MediaLibraryItem.origin` — survive).
+3. `npm run api:generate`.
+
+The beta.30 merge commit `2775a02` did exactly this; `api:check` stays
+green because it regenerates from the committed spec, not from a pull.
+Note the `libsodium-wrappers-sumo` 0.7.15 pin is wrapper-only (0.7.16's
+ESM entry was broken); `libsodium-sumo` itself floats within `^0.7.15`
+(currently 0.7.16) exactly as in the tested baseline.
 
 ## Rules
 
