@@ -9538,6 +9538,44 @@ export type EnteDownloadApiV1IntegrationsEnteDownloadFileIdGetResponses = {
     200: unknown;
 };
 
+export type ListEnteMediaRefsApiV1IntegrationsEnteMediaGetData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Moment Id
+         */
+        moment_id: Array<string>;
+    };
+    url: '/api/v1/integrations/ente/media';
+};
+
+export type ListEnteMediaRefsApiV1IntegrationsEnteMediaGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Invalid or too many moment_id values
+     */
+    422: unknown;
+    /**
+     * Failed to list Ente media
+     */
+    500: unknown;
+};
+
+export type ListEnteMediaRefsApiV1IntegrationsEnteMediaGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
 export type EntePreviewApiV1IntegrationsEntePreviewFileIdGetData = {
     body?: never;
     path: {
