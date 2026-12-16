@@ -13,6 +13,7 @@ import {
   AssetGridPickerFooter,
 } from "../../media/AssetGridPicker";
 import { useEnteAssetSource } from "../ente/enteAssetSource";
+import { EnteAlbumSelect } from "../ente/EnteAlbumSelect";
 import { useImmichAssetSource } from "./immichAssetSource";
 import "./immichPicker.css";
 
@@ -188,22 +189,32 @@ export function ImmichPickerDialog({
             description="Link the album in Settings → Providers → Ente, then reopen this picker. The album key never leaves your browser."
           />
         ) : (
-          <AssetGridPicker
-            source={enteSource.source}
-            selectedIds={selectedIds}
-            onToggle={(id) =>
-              setSelectedIds((current) =>
-                current.includes(id)
-                  ? current.filter((existing) => existing !== id)
-                  : [...current, id],
-              )
-            }
-            onClear={() => setSelectedIds([])}
-            onConfirm={confirmEnte}
-            confirmLabel={confirmLabel}
-            scrollRef={bodyRef}
-            hideFooter
-          />
+          <>
+            <EnteAlbumSelect
+              albums={enteSource.albums}
+              selectedAlbumId={enteSource.selectedAlbumId}
+              onAlbumChange={(id) => {
+                setSelectedIds([]);
+                enteSource.onAlbumChange(id);
+              }}
+            />
+            <AssetGridPicker
+              source={enteSource.source}
+              selectedIds={selectedIds}
+              onToggle={(id) =>
+                setSelectedIds((current) =>
+                  current.includes(id)
+                    ? current.filter((existing) => existing !== id)
+                    : [...current, id],
+                )
+              }
+              onClear={() => setSelectedIds([])}
+              onConfirm={confirmEnte}
+              confirmLabel={confirmLabel}
+              scrollRef={bodyRef}
+              hideFooter
+            />
+          </>
         )
       ) : usable ? (
         <AssetGridPicker

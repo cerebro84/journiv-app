@@ -7,6 +7,7 @@ import {
   AssetGridPickerFooter,
 } from "../../media/AssetGridPicker";
 import { useEnteAssetSource } from "./enteAssetSource";
+import { EnteAlbumSelect } from "./EnteAlbumSelect";
 
 /**
  * Picker for the linked Ente public album. Thumbnails are decrypted in the
@@ -70,28 +71,14 @@ export function EntePickerDialog({
         />
       ) : (
         <>
-          {albums.length > 0 && (
-            <div className="jv-picker__album-row">
-              <label className="jv-caption" htmlFor="ente-album-select">
-                Album
-              </label>
-              <select
-                id="ente-album-select"
-                className="jv-picker__album-select"
-                value={selectedAlbumId ?? ""}
-                onChange={(event) => {
-                  setSelectedIds([]);
-                  onAlbumChange(event.target.value);
-                }}
-              >
-                {albums.map((album) => (
-                  <option key={album.id} value={album.id}>
-                    {album.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
+          <EnteAlbumSelect
+            albums={albums}
+            selectedAlbumId={selectedAlbumId}
+            onAlbumChange={(id) => {
+              setSelectedIds([]);
+              onAlbumChange(id);
+            }}
+          />
           <AssetGridPicker
             source={source}
             selectedIds={selectedIds}
