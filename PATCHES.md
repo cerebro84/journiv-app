@@ -13,7 +13,7 @@ legible instead of being buried in branches.
 |---|---|
 | base tag | `v0.1.0-beta.26` |
 | base commit | `c5ea6b1` — 2026-09-27 |
-| `main` | mirrors upstream; **never commit to it** |
+| `main` | upstream beta.26 + `feat/ente` merged 2026-12-16 (fast-forward to `acddcef`, live-museum tested in the sandbox stack); upstream syncs land here first, carried patches re-applied on top |
 
 ## Carried patches
 
