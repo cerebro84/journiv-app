@@ -1039,8 +1039,68 @@ export function resetAccountStoresForTests(): void {
 export interface AccountAlbum {
   id: string;
   name: string;
+  /** Museum updation time (epoch µs); newest-first is the display order. */
+  updationTime: number;
   /** Non-enumerable secret (defineSecret) — like the picker's asset keys. */
   key: Uint8Array;
+}
+
+/** Ente's ItemVisibility.hidden wire value (ente-media/file-metadata). */
+const ENTES_VISIBILITY_HIDDEN = 2;
+/** CollectionSubType.defaultHidden wire value (ente-media/collection). */
+const ENTES_SUBTYPE_DEFAULT_HIDDEN = 1;
+
+type VisibilityState = "hidden" | "visible" | "unknown";
+
+/**
+ * Read a collection's visibility from its magic metadata. The wire shape
+ * is encrypted ({version, count, data, header} with data/header base64
+ * secretbox under the collection key), so this runs after the key unwrap.
+ * Owner rows carry visibility in magicMetadata, rows owned by someone else
+ * in sharedMagicMetadata — Ente's own isHiddenCollection branch. A
+ * plaintext-object data (older fixtures) is read directly. Anything
+ * unreadable is "unknown" so the caller can fall back to the legacy name
+ * check instead of guessing.
+ */
+function collectionVisibilityState(
+  sodium: Awaited<ReturnType<typeof loadSodium>>,
+  raw: Record<string, unknown>,
+  collectionKey: Uint8Array,
+  userId: number,
+): VisibilityState {
+  const ownerId = (raw.owner as { id?: unknown } | undefined)?.id;
+  const metadata =
+    ownerId !== undefined && String(ownerId) !== String(userId)
+      ? raw.sharedMagicMetadata
+      : raw.magicMetadata;
+  if (!metadata || typeof metadata !== "object") return "unknown";
+  const record = metadata as { data?: unknown; header?: unknown };
+  let data: unknown = record.data;
+  if (typeof data === "string") {
+    if (typeof record.header !== "string") return "unknown";
+    try {
+      const plaintext = sodium.crypto_secretbox_open_easy(
+        base64ToBytes(data),
+        base64ToBytes(record.header),
+        collectionKey,
+      );
+      data = JSON.parse(new TextDecoder().decode(plaintext)) as unknown;
+    } catch {
+      return "unknown";
+    }
+  }
+  if (!data || typeof data !== "object") return "unknown";
+  const { visibility, subType } = data as {
+    visibility?: unknown;
+    subType?: unknown;
+  };
+  if (
+    visibility === ENTES_VISIBILITY_HIDDEN ||
+    subType === ENTES_SUBTYPE_DEFAULT_HIDDEN
+  ) {
+    return "hidden";
+  }
+  return "visible";
 }
 
 export interface AccountCollectionsClient {
@@ -1121,6 +1181,18 @@ export async function loadAccountAlbums(
         base64ToBytes(raw.keyDecryptionNonce),
         masterKey,
       );
+      // Hidden collections (visibility 2, incl. the default ".hidden"
+      // album) must never surface in journiv — not the picker, not the
+      // gallery index. The metadata is opened with the collection key
+      // solely to read visibility; a hidden album is then discarded
+      // without fetching a single file from it.
+      const visibility = collectionVisibilityState(
+        sodium,
+        raw,
+        key,
+        session.userId,
+      );
+      if (visibility === "hidden") continue;
       // Name: plaintext on newer accounts, secretbox under the collection
       // key on older ones; museum sets `name` to "" to mean "encrypted".
       let name = typeof raw.name === "string" ? raw.name : "";
@@ -1137,13 +1209,34 @@ export async function loadAccountAlbums(
           ),
         );
       }
+      // Belt and braces for legacy rows whose visibility metadata cannot
+      // be read: the default hidden album is identified by its well-known
+      // name. Only when visibility is unknown — a readable visible
+      // metadata wins over the name, so a visible album that happens to
+      // be called ".hidden" is not dropped.
+      if (visibility === "unknown" && name.toLowerCase() === ".hidden") {
+        continue;
+      }
       albums.push(
         // Non-enumerable key: never serialized, never logged, never sent.
-        defineSecret({ id, name: name || `Album ${id}` }, "key", key),
+        defineSecret(
+          {
+            id,
+            name: name || `Album ${id}`,
+            updationTime:
+              typeof raw.updationTime === "number" ? raw.updationTime : 0,
+          },
+          "key",
+          key,
+        ),
       );
     } catch {
       // One unreadable collection must not hide the others.
     }
   }
+  // Newest activity first: the picker's default album is albums[0], and
+  // museum's listing order is creation order — the camera album, not the
+  // oldest collection ever made, is the sane default.
+  albums.sort((a, b) => b.updationTime - a.updationTime);
   return albums;
 }

@@ -95,6 +95,10 @@ set `JOURNIV_APP_IMAGE` to the built image.
   `ENTE_BASE_URL` (it stores ids only; rendering still needs the browser's
   Ente session). The proxy client also surfaces the backend's error detail
   now, so a wrong Ente password reads as such instead of `answered 401`.
+  Hidden collections (`visibility: 2`, incl. the default `.hidden` album)
+  are excluded in `loadAccountAlbums` — picker and gallery index alike —
+  and albums sort newest‑updation first so the picker's default is the
+  active camera album, not the oldest collection.
 - Rendering: the moment gallery and the workspace Media grid both render
   ente rows via `useEnteMediaPreview` (decrypted thumbnail from proxy
   ciphertext on the shared worker; locked tile when the album is not

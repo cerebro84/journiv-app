@@ -8,6 +8,7 @@ import {
   loginWithPassword,
   clearPendingRevocation,
   isRevocationDurable,
+  loadAccountAlbums,
   otherRememberedDevices,
   markRevocationPending,
   rememberedDeviceFor,
@@ -535,6 +536,133 @@ describe("account login chain", () => {
     expect(accountSnapshot()?.token).toBe(TOKEN);
     clearAccountSession();
     expect(accountSnapshot()).toBeNull();
+  });
+});
+
+describe("loadAccountAlbums", () => {
+  const masterKey = new Uint8Array(32).map((_, i) => (i * 7 + 5) % 256);
+  const dummyKeyAttributes = {
+    encryptedKey: "e",
+    keyDecryptionNonce: "e",
+    publicKey: "e",
+    encryptedSecretKey: "e",
+    secretKeyDecryptionNonce: "e",
+    kekSalt: "e",
+    opsLimit: 2,
+    memLimit: 67108864,
+  };
+
+  async function albumRow(opts: {
+    id: number;
+    name: string;
+    updationTime?: number;
+    ownerId?: number;
+    /** Owner magicMetadata visibility, encrypted in the real wire shape. */
+    encryptedVisibility?: number;
+    /** Shared magicMetadata visibility (rows owned by someone else). */
+    encryptedSharedVisibility?: number;
+  }) {
+    const sodium = await loadSodium();
+    const collKey = new Uint8Array(32).map((_, i) => (i * 3 + opts.id) % 256);
+    const nonce = new Uint8Array(24).fill(7);
+    // The REAL remote shape: {version, count, data: <b64 secretbox JSON>,
+    // header: <b64 nonce>} under the collection key — not plaintext.
+    const remoteMeta = async (data: Record<string, number>) => {
+      const mmNonce = new Uint8Array(24).fill(11);
+      return {
+        version: 1,
+        count: Object.keys(data).length,
+        data: bytesToBase64(
+          sodium.crypto_secretbox_easy(
+            await sodiumBytes(new TextEncoder().encode(JSON.stringify(data))),
+            mmNonce,
+            collKey,
+          ),
+        ),
+        header: bytesToBase64(mmNonce),
+      };
+    };
+    return {
+      id: opts.id,
+      ...(opts.ownerId !== undefined ? { owner: { id: opts.ownerId } } : {}),
+      name: opts.name,
+      encryptedKey: bytesToBase64(
+        sodium.crypto_secretbox_easy(collKey, nonce, masterKey),
+      ),
+      keyDecryptionNonce: bytesToBase64(nonce),
+      updationTime: opts.updationTime ?? 0,
+      ...(opts.encryptedVisibility !== undefined
+        ? {
+            magicMetadata: await remoteMeta({
+              visibility: opts.encryptedVisibility,
+            }),
+          }
+        : {}),
+      ...(opts.encryptedSharedVisibility !== undefined
+        ? {
+            sharedMagicMetadata: await remoteMeta({
+              visibility: opts.encryptedSharedVisibility,
+            }),
+          }
+        : {}),
+    };
+  }
+
+  const session = {
+    email: "user@example.com",
+    userId: 7,
+    token: "museum-token",
+    masterKeyB64: bytesToBase64(masterKey),
+    keyAttributes: dummyKeyAttributes,
+  };
+  const clientWith = (rows: Awaited<ReturnType<typeof albumRow>>[]) => ({
+    accountCollections: async () => rows,
+  });
+
+  it("excludes hidden-visibility collections (owner and shared metadata)", async () => {
+    const rows = [
+      await albumRow({ id: 1, name: ".hidden", encryptedVisibility: 2 }),
+      await albumRow({
+        id: 2,
+        name: "Shared secret",
+        ownerId: 99,
+        encryptedSharedVisibility: 2,
+      }),
+      await albumRow({ id: 3, name: "Camera", encryptedVisibility: 0 }),
+      await albumRow({ id: 4, name: "Archive-ish", encryptedVisibility: 1 }),
+      // Readable VISIBLE metadata wins over the legacy name fallback: a
+      // visible album that happens to be called ".hidden" is kept.
+      await albumRow({ id: 5, name: ".hidden", encryptedVisibility: 0 }),
+      await albumRow({ id: 6, name: "Plain", ownerId: 7 }),
+    ];
+    const albums = await loadAccountAlbums(clientWith(rows), session);
+    expect(albums.map((a) => a.id)).toEqual(
+      expect.arrayContaining(["3", "4", "5", "6"]),
+    );
+    expect(albums.map((a) => a.id)).not.toContain("1");
+    expect(albums.map((a) => a.id)).not.toContain("2");
+  });
+
+  it("excludes the legacy default hidden album by name when metadata is absent", async () => {
+    const rows = [
+      await albumRow({ id: 1, name: ".hidden" }),
+      await albumRow({ id: 2, name: ".Hidden" }),
+      await albumRow({ id: 3, name: "Camera" }),
+    ];
+    const albums = await loadAccountAlbums(clientWith(rows), session);
+    expect(albums.map((a) => a.id)).toEqual(["3"]);
+  });
+
+  it("orders newest updationTime first so the default album is the active one", async () => {
+    const rows = [
+      await albumRow({ id: 1, name: ".hidden", updationTime: 999 }),
+      await albumRow({ id: 2, name: "Telegram Images", updationTime: 100 }),
+      await albumRow({ id: 3, name: "Camera", updationTime: 300 }),
+      await albumRow({ id: 4, name: "Screenshots", updationTime: 200 }),
+    ];
+    const albums = await loadAccountAlbums(clientWith(rows), session);
+    expect(albums.map((a) => a.id)).toEqual(["3", "4", "2"]);
+    expect(albums[0].updationTime).toBe(300);
   });
 });
 
