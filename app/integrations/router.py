@@ -937,19 +937,23 @@ async def list_ente_media_refs(
             .where(col(MomentMedia.external_asset_id).is_not(None))
             .order_by(col(MomentMedia.created_at).asc(), col(MomentMedia.id).asc())
         ).all()
-
-    return EnteMediaListResponse(
-        items=[
-            EnteMediaRefResponse(
-                media_id=row.id,
-                moment_id=row.moment_id,
-                asset_id=row.external_asset_id,
-                media_type=row.media_type.value,
-                mime_type=row.mime_type,
-            )
-            for row in rows
-        ]
-    )
+        # Materialize the response INSIDE the session: ORM rows are detached
+        # once the context exits, and reading a column then raises
+        # DetachedInstanceError (500 on live, 2026-12-16 — the phone showed
+        # every Ente attachment as "media unavailable").
+        response = EnteMediaListResponse(
+            items=[
+                EnteMediaRefResponse(
+                    media_id=row.id,
+                    moment_id=row.moment_id,
+                    asset_id=row.external_asset_id,
+                    media_type=row.media_type.value,
+                    mime_type=row.mime_type,
+                )
+                for row in rows
+            ]
+        )
+    return response
 
 
 @router.get(
