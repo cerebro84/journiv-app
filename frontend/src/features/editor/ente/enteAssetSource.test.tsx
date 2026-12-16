@@ -8,6 +8,11 @@ import { makeSyntheticAlbum } from "../../../lib/ente/testFixtures";
 import { bytesToBase58, bytesToBase64 } from "../../../lib/ente/encoding";
 import { parseAlbumLink } from "../../../lib/ente/link";
 import { clearAllAlbumKeys, saveAlbumKey } from "../../../lib/ente/sessionKey";
+import {
+  resetAccountStoresForTests,
+  saveAccountSession,
+} from "../../../lib/ente/account";
+import { loadSodium } from "../../../lib/ente/sodium";
 import { useEnteAssetSource } from "./enteAssetSource";
 
 // Capture what the worker is asked to decrypt, and how many workers exist.
@@ -53,6 +58,7 @@ beforeEach(() => {
   resetDecryptServiceForTests();
   clearAllAlbumKeys(); // emits the key-store change (raw clear() would not)
   resetSessionForTests();
+  resetAccountStoresForTests();
   sessionStore.adopt({ accessToken: "journiv-jwt-1", userId: "user-1" });
   vi.stubGlobal("Worker", FakeWorker);
   // jsdom's URL lacks createObjectURL; patch the method directly and restore.
@@ -302,5 +308,118 @@ describe("useEnteAssetSource", () => {
     release();
     await new Promise((r) => setTimeout(r, 50));
     expect(previewFetches).toBe(4);
+  });
+
+  it("account mode fetches thumbnails through the ACCOUNT preview endpoint", async () => {
+    // Regression: the picker called decryptThumbnailShared WITHOUT the
+    // account mode, so byte fetches fell back to the share-link preview
+    // endpoint (server-held album token) and every thumbnail failed for
+    // account-mode users — while the gallery, which passes the mode, worked.
+    const sodium = await loadSodium();
+    const masterKey = new Uint8Array(32).map((_, i) => (i * 7 + 5) % 256);
+    const collectionKey = new Uint8Array(32).map((_, i) => (i * 13 + 1) % 256);
+    const album = await makeSyntheticAlbum(
+      [
+        {
+          id: 501,
+          title: "pic.jpg",
+          fileType: 0,
+          creationTimeMicros: 1_700_000_000_000_000,
+          thumbnailPlaintext: new Uint8Array([9, 9]),
+          updationTime: 10,
+        },
+      ],
+      collectionKey,
+    );
+    const collNonce = new Uint8Array(24).fill(9);
+    const encryptedCollKey = sodium.crypto_secretbox_easy(
+      collectionKey,
+      collNonce,
+      masterKey,
+    );
+
+    const requested: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const raw = input instanceof Request ? input.url : String(input);
+        const url = new URL(raw, "https://journiv.example");
+        requested.push(url.pathname);
+        if (url.pathname.endsWith("/account/collections")) {
+          return new Response(
+            JSON.stringify({
+              collections: [
+                {
+                  id: 42,
+                  name: "Album",
+                  encryptedKey: bytesToBase64(encryptedCollKey),
+                  keyDecryptionNonce: bytesToBase64(collNonce),
+                },
+              ],
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url.pathname.endsWith("/account/collection-diff")) {
+          return new Response(
+            JSON.stringify({
+              diff: album.files.map((f) => ({
+                id: f.id,
+                encryptedKey: f.encryptedKey,
+                keyDecryptionNonce: f.keyDecryptionNonce,
+                metadata: f.metadata,
+                thumbnail: f.thumbnail,
+                file: f.file,
+                info: { fileSize: 4096 },
+                updationTime: f.updationTime,
+                isDeleted: f.isDeleted,
+              })),
+              hasMore: false,
+            }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }
+        if (url.pathname.includes("/account/preview/")) {
+          const id = Number(url.pathname.split("/preview/")[1]);
+          const file = album.files.find((f) => f.id === id) ?? album.files[0];
+          return new Response(
+            file.thumbnailCiphertext.slice().buffer as ArrayBuffer,
+          );
+        }
+        // The share-link preview must NOT be reachable from here: account
+        // mode has no server-held album token to fetch it with.
+        return new Response("nf", { status: 404 });
+      }),
+    );
+
+    saveAccountSession({
+      email: "user@example.com",
+      userId: 7,
+      token: "museum-token",
+      masterKeyB64: bytesToBase64(masterKey),
+      keyAttributes: {
+        encryptedKey: "e",
+        keyDecryptionNonce: "e",
+        publicKey: "e",
+        encryptedSecretKey: "e",
+        secretKeyDecryptionNonce: "e",
+        kekSalt: "e",
+        opsLimit: 2,
+        memLimit: 67108864,
+      },
+    });
+
+    const { result } = renderHook(() => useEnteAssetSource(true), { wrapper });
+    await waitFor(() => {
+      const items = result.current.source.useItems().items;
+      expect(items.length).toBe(1);
+      expect(items[0].thumbUrl).toBe("blob:fake");
+    });
+
+    expect(result.current.albums).toEqual([{ id: "42", name: "Album" }]);
+    expect(requested.some((p) => p.endsWith("/account/preview/501"))).toBe(
+      true,
+    );
+    expect(requested.some((p) => p.endsWith("/ente/preview/501"))).toBe(false);
   });
 });

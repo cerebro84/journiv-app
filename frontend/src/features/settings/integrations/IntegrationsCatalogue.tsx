@@ -1,6 +1,8 @@
 import { useQueries } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Info } from "lucide-react";
+import { useSyncExternalStore } from "react";
+import { accountSnapshot, subscribeAccount } from "../../../lib/ente/account";
 import {
   enteStatusQuery,
   instanceConfigQuery,
@@ -26,6 +28,10 @@ import "./integrations.css";
  * `*_base_url` instance-config key and its own status query.
  */
 export function IntegrationsCatalogue() {
+  // Ente account sign-in is browser-side only (no server row), so the
+  // catalogue reflects it here rather than reporting "Not connected" to a
+  // user who is signed in.
+  const enteAccount = useSyncExternalStore(subscribeAccount, accountSnapshot);
   const [config, immichStatus, enteStatus] = useQueries({
     queries: [
       instanceConfigQuery(),
@@ -99,6 +105,7 @@ export function IntegrationsCatalogue() {
                       configured={configured}
                       status={status.data}
                       unavailable={configured && status.isError}
+                      signedIn={provider.id === "ente" && enteAccount !== null}
                     />
                     <a
                       className="jv-integrations-row__guide"

@@ -14,16 +14,23 @@ export function IntegrationStatusPill({
   configured,
   status,
   unavailable = false,
+  signedIn = false,
 }: {
   /** The instance exposes this provider at all (`immich_base_url` present). */
   configured: boolean;
   status: IntegrationStatusResponse | undefined;
   /** The status request itself failed — we cannot say connected or not. */
   unavailable?: boolean;
+  /**
+   * The browser holds a signed-in Ente account session. Account sign-in is
+   * browser-side only and creates no server row, so the server status alone
+   * reads "Not connected" for a user who is in fact signed in.
+   */
+  signedIn?: boolean;
 }) {
   const { label, tone } = unavailable
     ? { label: "Status unavailable", tone: "muted" as Tone }
-    : resolve(configured, status);
+    : resolve(configured, status, signedIn);
   return (
     <Badge variant="outline" className="jv-status-pill">
       <span
@@ -38,10 +45,15 @@ export function IntegrationStatusPill({
 function resolve(
   configured: boolean,
   status: IntegrationStatusResponse | undefined,
+  signedIn = false,
 ): { label: string; tone: Tone } {
   if (!configured) return { label: "Not available", tone: "muted" };
   const state = immichConnectionState(status);
-  if (!state.connected) return { label: "Not connected", tone: "muted" };
+  if (!state.connected) {
+    return signedIn
+      ? { label: "Signed in", tone: "ok" }
+      : { label: "Not connected", tone: "muted" };
+  }
   if (state.hasError) return { label: "Attention needed", tone: "warn" };
   if (!state.active) return { label: "Paused", tone: "muted" };
   return { label: "Connected", tone: "ok" };

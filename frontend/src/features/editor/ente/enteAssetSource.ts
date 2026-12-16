@@ -125,7 +125,15 @@ export function useEnteAssetSource(enabled: boolean): {
       if (asset.thumbnailHeader.length === 0) return;
       attempted++;
       try {
-        const plaintext = await decryptThumbnailShared(client, asset);
+        const plaintext = await decryptThumbnailShared(
+          client,
+          asset,
+          // Account mode must route byte fetches through the account proxy
+          // (browser token); without the mode the decrypt falls back to the
+          // share-link preview endpoint, which needs a server-held album
+          // token account-mode users never create — every thumbnail failed.
+          account ? { accountToken: account.token } : undefined,
+        );
         if (cancelled) return;
         const url = URL.createObjectURL(
           new Blob([plaintext.buffer as ArrayBuffer]),
@@ -198,11 +206,15 @@ export function useEnteAssetSource(enabled: boolean): {
           ? "Couldn’t decrypt the thumbnails"
           : "Couldn’t load the Ente album",
         description:
-          account === null && stored === null
-            ? "Link the album in Settings → Providers → Ente first — the key lives in this browser tab."
-            : thumbAllFailed
-              ? "Every thumbnail failed to decrypt — the key in this tab probably belongs to a different album. Re-link in Settings → Providers → Ente."
-              : "The album couldn’t be read. Re-link it in Settings → Providers → Ente.",
+          account !== null
+            ? thumbAllFailed
+              ? "Every thumbnail failed to decrypt — your Ente sign-in in this tab may have expired. Sign in again in Settings → Providers → Ente."
+              : "The album couldn’t be read. Sign in again in Settings → Providers → Ente, then retry."
+            : stored === null
+              ? "Link the album in Settings → Providers → Ente first — the key lives in this browser tab."
+              : thumbAllFailed
+                ? "Every thumbnail failed to decrypt — the key in this tab probably belongs to a different album. Re-link in Settings → Providers → Ente."
+                : "The album couldn’t be read. Re-link it in Settings → Providers → Ente.",
         retryLabel: "Retry",
       },
       // An albums-list failure must not fall through to a silently empty
