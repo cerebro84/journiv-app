@@ -237,6 +237,9 @@ describe("ImmichPickerDialog", () => {
 
     const select = (await screen.findByLabelText("Album")) as HTMLSelectElement;
     expect(select.value).toBe("42");
+    // The photo-sort select sits beside it, defaulting to newest-first.
+    const sortSelect = screen.getByLabelText("Sort") as HTMLSelectElement;
+    expect(sortSelect.value).toBe("newest");
     await waitFor(() => expect(diffRequests).toContain("42"));
 
     await userEvent.selectOptions(select, "43");

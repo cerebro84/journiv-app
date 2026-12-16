@@ -20,8 +20,10 @@ export function EnteAlbumSelect({
 }) {
   const selectId = useId();
   if (albums.length === 0) return null;
+  // No row wrapper: callers lay this out beside the photo-sort select in
+  // the shared .jv-picker__album-row.
   return (
-    <div className="jv-picker__album-row">
+    <>
       <label className="jv-caption" htmlFor={selectId}>
         Album
       </label>
@@ -37,6 +39,6 @@ export function EnteAlbumSelect({
           </option>
         ))}
       </select>
-    </div>
+    </>
   );
 }

@@ -8,6 +8,7 @@ import {
 } from "../../media/AssetGridPicker";
 import { useEnteAssetSource } from "./enteAssetSource";
 import { EnteAlbumSelect } from "./EnteAlbumSelect";
+import { EntePhotoSortSelect } from "./EntePhotoSortSelect";
 
 /**
  * Picker for the linked Ente public album. Thumbnails are decrypted in the
@@ -25,8 +26,16 @@ export function EntePickerDialog({
 }) {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const { source, resolve, hasKey, albums, selectedAlbumId, onAlbumChange } =
-    useEnteAssetSource(open);
+  const {
+    source,
+    resolve,
+    hasKey,
+    albums,
+    selectedAlbumId,
+    onAlbumChange,
+    photoSort,
+    onPhotoSortChange,
+  } = useEnteAssetSource(open);
 
   useEffect(() => {
     if (open) setSelectedIds([]);
@@ -71,14 +80,20 @@ export function EntePickerDialog({
         />
       ) : (
         <>
-          <EnteAlbumSelect
-            albums={albums}
-            selectedAlbumId={selectedAlbumId}
-            onAlbumChange={(id) => {
-              setSelectedIds([]);
-              onAlbumChange(id);
-            }}
-          />
+          <div className="jv-picker__album-row">
+            <EnteAlbumSelect
+              albums={albums}
+              selectedAlbumId={selectedAlbumId}
+              onAlbumChange={(id) => {
+                setSelectedIds([]);
+                onAlbumChange(id);
+              }}
+            />
+            <EntePhotoSortSelect
+              sort={photoSort}
+              onSortChange={onPhotoSortChange}
+            />
+          </div>
           <AssetGridPicker
             source={source}
             selectedIds={selectedIds}

@@ -14,6 +14,7 @@ import {
 } from "../../media/AssetGridPicker";
 import { useEnteAssetSource } from "../ente/enteAssetSource";
 import { EnteAlbumSelect } from "../ente/EnteAlbumSelect";
+import { EntePhotoSortSelect } from "../ente/EntePhotoSortSelect";
 import { useImmichAssetSource } from "./immichAssetSource";
 import "./immichPicker.css";
 
@@ -190,14 +191,20 @@ export function ImmichPickerDialog({
           />
         ) : (
           <>
-            <EnteAlbumSelect
-              albums={enteSource.albums}
-              selectedAlbumId={enteSource.selectedAlbumId}
-              onAlbumChange={(id) => {
-                setSelectedIds([]);
-                enteSource.onAlbumChange(id);
-              }}
-            />
+            <div className="jv-picker__album-row">
+              <EnteAlbumSelect
+                albums={enteSource.albums}
+                selectedAlbumId={enteSource.selectedAlbumId}
+                onAlbumChange={(id) => {
+                  setSelectedIds([]);
+                  enteSource.onAlbumChange(id);
+                }}
+              />
+              <EntePhotoSortSelect
+                sort={enteSource.photoSort}
+                onSortChange={enteSource.onPhotoSortChange}
+              />
+            </div>
             <AssetGridPicker
               source={enteSource.source}
               selectedIds={selectedIds}

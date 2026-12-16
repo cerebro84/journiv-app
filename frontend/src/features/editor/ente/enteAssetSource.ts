@@ -30,6 +30,9 @@ import type { AssetGridSource } from "../../media/assetGrid.types";
  * (decryptService), exposed as `blob:` URLs that are revoked when the
  * picker closes. Keys never leave this tab (docs/ente-integration.md).
  */
+/** Photo ordering for the picker grid. Default: newest capture first. */
+export type EntePhotoSort = "newest" | "oldest" | "name";
+
 export function useEnteAssetSource(enabled: boolean): {
   source: AssetGridSource;
   resolve: (ids: string[]) => EnteAlbumAsset[];
@@ -38,6 +41,8 @@ export function useEnteAssetSource(enabled: boolean): {
   albums: Array<{ id: string; name: string }>;
   selectedAlbumId: string | null;
   onAlbumChange: (id: string) => void;
+  photoSort: EntePhotoSort;
+  onPhotoSortChange: (sort: EntePhotoSort) => void;
 } {
   const keys = useSyncExternalStore(subscribeAlbumKeys, albumKeysSnapshot);
   const keyRevision = albumKeysRevision();
@@ -103,6 +108,27 @@ export function useEnteAssetSource(enabled: boolean): {
   const query = account ? accountDiffQuery : shareLinkQuery;
   const assets = useMemo(() => query.data?.assets ?? [], [query.data]);
 
+  // Photo ordering: newest capture first by default (museum diff order is
+  // updation order — oldest first — which buries recent shots at the end
+  // of a large album). Missing capture times sort as epoch, i.e. last in
+  // newest-first. resolve() follows this order too, so an attach lands in
+  // the order the user saw on screen.
+  const [photoSort, setPhotoSort] = useState<EntePhotoSort>("newest");
+  const sortedAssets = useMemo(() => {
+    const sorted = [...assets];
+    switch (photoSort) {
+      case "oldest":
+        sorted.sort((a, b) => (a.createdAtMs ?? 0) - (b.createdAtMs ?? 0));
+        break;
+      case "name":
+        sorted.sort((a, b) => a.title.localeCompare(b.title));
+        break;
+      default:
+        sorted.sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
+    }
+    return sorted;
+  }, [assets, photoSort]);
+
   // Thumbnails: shared worker, one blob URL per asset id. Each asset's
   // thumbnail is encrypted with the PER-FILE key (asset.key), never the
   // collection key.
@@ -110,7 +136,7 @@ export function useEnteAssetSource(enabled: boolean): {
   const [thumbAllFailed, setThumbAllFailed] = useState(false);
   useEffect(() => {
     const hasSource = account ? activeAlbum !== null : stored !== null;
-    if (!enabled || !hasSource || assets.length === 0) {
+    if (!enabled || !hasSource || sortedAssets.length === 0) {
       return;
     }
     let cancelled = false;
@@ -154,9 +180,9 @@ export function useEnteAssetSource(enabled: boolean): {
       // a closed picker stops scheduling, so closing early leaves at most
       // one wave in flight instead of the entire album queued.
       const WAVE = 4;
-      for (let i = 0; i < assets.length && !cancelled; i += WAVE) {
+      for (let i = 0; i < sortedAssets.length && !cancelled; i += WAVE) {
         await Promise.all(
-          assets.slice(i, i + WAVE).map((asset) => decryptOne(asset)),
+          sortedAssets.slice(i, i + WAVE).map((asset) => decryptOne(asset)),
         );
       }
       if (!cancelled && attempted > 0 && failed === attempted) {
@@ -169,18 +195,18 @@ export function useEnteAssetSource(enabled: boolean): {
       setThumbUrls({});
       setThumbAllFailed(false);
     };
-  }, [enabled, stored, account, activeAlbum, assets, client]);
+  }, [enabled, stored, account, activeAlbum, sortedAssets, client]);
 
   const items = useMemo(
     () =>
-      assets.map((asset) => ({
+      sortedAssets.map((asset) => ({
         id: String(asset.id),
         thumbUrl: thumbUrls[asset.id] ?? "",
         label: asset.title,
         badge: asset.fileType === 1 ? ("video" as const) : null,
         durationSec: null,
       })),
-    [assets, thumbUrls],
+    [sortedAssets, thumbUrls],
   );
 
   const source = useMemo<AssetGridSource>(
@@ -246,9 +272,9 @@ export function useEnteAssetSource(enabled: boolean): {
   const resolve = useMemo(
     () => (ids: string[]) => {
       const wanted = new Set(ids);
-      return assets.filter((asset) => wanted.has(String(asset.id)));
+      return sortedAssets.filter((asset) => wanted.has(String(asset.id)));
     },
-    [assets],
+    [sortedAssets],
   );
 
   const hasKey = account !== null || stored !== null;
@@ -259,5 +285,7 @@ export function useEnteAssetSource(enabled: boolean): {
     albums: account ? albums.map(({ id, name }) => ({ id, name })) : [],
     selectedAlbumId: activeAlbum?.id ?? null,
     onAlbumChange: setSelectedAlbumId,
+    photoSort,
+    onPhotoSortChange: setPhotoSort,
   };
 }

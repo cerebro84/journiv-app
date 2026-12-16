@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetSessionForTests, sessionStore } from "../../../api/auth/session";
@@ -9,6 +9,7 @@ import { bytesToBase58, bytesToBase64 } from "../../../lib/ente/encoding";
 import { parseAlbumLink } from "../../../lib/ente/link";
 import { clearAllAlbumKeys, saveAlbumKey } from "../../../lib/ente/sessionKey";
 import {
+  clearAccountSession,
   resetAccountStoresForTests,
   saveAccountSession,
 } from "../../../lib/ente/account";
@@ -58,6 +59,9 @@ beforeEach(() => {
   resetDecryptServiceForTests();
   clearAllAlbumKeys(); // emits the key-store change (raw clear() would not)
   resetSessionForTests();
+  // A saved account session in sessionStorage would flip share-link tests
+  // into account mode; clear removes the record, reset re-reads empty.
+  clearAccountSession();
   resetAccountStoresForTests();
   sessionStore.adopt({ accessToken: "journiv-jwt-1", userId: "user-1" });
   vi.stubGlobal("Worker", FakeWorker);
@@ -421,5 +425,55 @@ describe("useEnteAssetSource", () => {
       true,
     );
     expect(requested.some((p) => p.endsWith("/ente/preview/501"))).toBe(false);
+  });
+
+  it("orders photos newest-first by default and honors the sort choice", async () => {
+    const album = await makeSyntheticAlbum([
+      {
+        id: 11,
+        title: "b.jpg",
+        fileType: 0,
+        creationTimeMicros: 1_700_000_100_000_000,
+        thumbnailPlaintext: new Uint8Array([2]),
+        updationTime: 10,
+      },
+      {
+        id: 12,
+        title: "a.jpg",
+        fileType: 0,
+        creationTimeMicros: 1_700_000_200_000_000,
+        thumbnailPlaintext: new Uint8Array([1]),
+        updationTime: 11,
+      },
+      {
+        id: 13,
+        title: "c.jpg",
+        fileType: 0,
+        creationTimeMicros: 1_700_000_050_000_000,
+        thumbnailPlaintext: new Uint8Array([3]),
+        updationTime: 12,
+      },
+    ]);
+    stubProxy(album);
+    const parsed = parseAlbumLink(LINK(album.collectionKey));
+    saveAlbumKey(parsed.accessToken, parsed.collectionKey);
+
+    const { result } = renderHook(() => useEnteAssetSource(true), { wrapper });
+    const labels = () =>
+      result.current.source.useItems().items.map((i) => i.label);
+
+    // Diff order is b,a,c (updation order); newest capture is a, then b, c.
+    await waitFor(() => expect(labels()).toEqual(["a.jpg", "b.jpg", "c.jpg"]));
+    expect(result.current.photoSort).toBe("newest");
+
+    act(() => result.current.onPhotoSortChange("oldest"));
+    await waitFor(() => expect(labels()).toEqual(["c.jpg", "b.jpg", "a.jpg"]));
+    // resolve() follows the displayed order, not diff order.
+    expect(result.current.resolve(["11", "12", "13"]).map((a) => a.id)).toEqual(
+      [13, 11, 12],
+    );
+
+    act(() => result.current.onPhotoSortChange("name"));
+    await waitFor(() => expect(labels()).toEqual(["a.jpg", "b.jpg", "c.jpg"]));
   });
 });
