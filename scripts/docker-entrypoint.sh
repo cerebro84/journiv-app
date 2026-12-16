@@ -8,8 +8,41 @@ mkdir -p /data/media /data/logs
 
 if [ "${SERVICE_ROLE}" = "celery-worker" ]; then
   echo "Starting Celery worker..."
-  exec "$PYTHON" -m celery -A app.core.celery_app worker --loglevel=info
+  # Compose passes a whole "celery ... worker <options>" command. Beta.26
+  # discarded it entirely, so the shipped compose resource flags never
+  # took effect (issue #693). Keep only the options after "worker" and
+  # append them after the defaults so they win; the concurrency/memory
+  # limits come from the env, so a bare invocation (no compose command)
+  # gets the bounded defaults too (upstream #743, beta.28). A command
+  # that never says "worker" is not a worker invocation — run it
+  # verbatim, like every other role's custom command below.
+  has_worker=0
+  for arg in "$@"; do
+    [ "$arg" = "worker" ] && has_worker=1
+  done
+  if [ $# -gt 0 ] && [ "$has_worker" = "0" ]; then
+    echo "Executing custom command: $*"
+    exec "$@"
+  fi
+  while [ $# -gt 0 ]; do
+    arg="$1"
+    shift
+    [ "$arg" = "worker" ] && break
+  done
+  exec "$PYTHON" -m celery -A app.core.celery_app worker \
+    --loglevel=info \
+    --concurrency="${CELERY_WORKER_CONCURRENCY:-1}" \
+    --max-memory-per-child="${CELERY_WORKER_MAX_MEMORY_PER_CHILD_KB:-300000}" \
+    --max-tasks-per-child="${CELERY_WORKER_MAX_TASKS_PER_CHILD:-200}" \
+    "$@"
 elif [ "${SERVICE_ROLE}" = "celery-beat" ]; then
+  # Same discard bug as the worker (#693): a compose command replaces the
+  # default beat invocation instead of being ignored (upstream #743 only
+  # fixed the worker).
+  if [ $# -gt 0 ]; then
+    echo "Executing custom command: $*"
+    exec "$@"
+  fi
   echo "Starting Celery beat..."
   exec "$PYTHON" -m celery -A app.core.celery_app beat --loglevel=info --scheduler redbeat.RedBeatScheduler --pidfile=/tmp/celerybeat.pid
 elif [ "${SERVICE_ROLE}" = "plus-service" ]; then

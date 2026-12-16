@@ -19,7 +19,7 @@ legible instead of being buried in branches.
 
 | branch | what | upstream |
 |---|---|---|
-| `fix/entrypoint-honour-compose-command` | `docker-entrypoint.sh` discards the compose `command` for `celery-worker` / `celery-beat`, so the worker boots with the entrypoint's defaults | issue #693, PR #694 — open since 2026-10-04, no maintainer response |
+| `fix/entrypoint-honour-compose-command` | `docker-entrypoint.sh` discards the compose `command` for `celery-worker` / `celery-beat`, so the worker boots with the entrypoint's defaults | issue #693, PR #694 — closed upstream unmerged 2026-12-13 (contributor assignment terms; superseded by #743 in beta.28). Fork `main` carries #743's worker logic (options after `worker` appended to env-bounded defaults) plus the PR's beat guard since 2026-12-16; branch deleted as superseded |
 | `feat/ente` | Ente integration, client-side key custody — see [`docs/ente-integration.md`](docs/ente-integration.md). Phase 1: public-album links; phase 2a: SRP account sign-in; phase 2b: decrypt in one shared worker; phase 2c: opt-in "remember this device" (token + ciphertext-only keyAttributes on disk, password to unlock) with server-side revocation on sign out — the browser holds the key, the server proxies ciphertext only (`/api/v1/integrations/ente/*`) | none; not proposed upstream |
 
 ## Updating from upstream
