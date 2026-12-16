@@ -23,6 +23,14 @@ if [ "${SERVICE_ROLE}" = "celery-worker" ]; then
   done
   if [ $# -gt 0 ] && [ "$has_worker" = "0" ]; then
     echo "Executing custom command: $*"
+    # Console scripts in /opt/venv/bin have shebangs pointing at a system
+    # python the runtime image does not ship (exec fails with
+    # "Permission denied", seen on live 2026-12-16) — invoke the module
+    # through the venv python, like every default command here.
+    if [ "$1" = "celery" ]; then
+      shift
+      exec "$PYTHON" -m celery "$@"
+    fi
     exec "$@"
   fi
   while [ $# -gt 0 ]; do
@@ -41,8 +49,14 @@ if [ "${SERVICE_ROLE}" = "celery-worker" ]; then
 elif [ "${SERVICE_ROLE}" = "celery-beat" ]; then
   # Fork addition (#694): upstream's #743 fixed only the worker — a compose
   # command for beat must replace the default invocation, not be discarded.
+  # Run it through the venv python: /opt/venv/bin/celery's shebang targets
+  # a system python the runtime image lacks (live crash-loop 2026-12-16).
   if [ $# -gt 0 ]; then
     echo "Executing custom command: $*"
+    if [ "$1" = "celery" ]; then
+      shift
+      exec "$PYTHON" -m celery "$@"
+    fi
     exec "$@"
   fi
   echo "Starting Celery beat..."
