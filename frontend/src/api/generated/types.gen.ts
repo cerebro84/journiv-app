@@ -418,6 +418,282 @@ export type AnalyticsDashboard = {
 export type AssetType = 'IMAGE' | 'VIDEO' | 'AUDIO' | 'OTHER';
 
 /**
+ * AtlasMapResponse
+ *
+ * Every located Moment for the active filter set. The client holds this in
+ * memory and clusters it locally (MapLibre / Supercluster); pan and zoom never
+ * refetch.
+ */
+export type AtlasMapResponse = {
+    /**
+     * Generated At
+     */
+    generated_at: string;
+    /**
+     * Truncated
+     */
+    truncated: boolean;
+    /**
+     * Points
+     */
+    points: Array<AtlasPoint>;
+};
+
+/**
+ * AtlasPlace
+ *
+ * A named place — a POI (name [+ street]) or a locality-level grouping —
+ * aggregated from Moment `location_json`.
+ */
+export type AtlasPlace = {
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Label
+     */
+    label: string;
+    /**
+     * Street
+     */
+    street?: string | null;
+    /**
+     * Locality
+     */
+    locality?: string | null;
+    /**
+     * Admin Area
+     */
+    admin_area?: string | null;
+    /**
+     * Country
+     */
+    country?: string | null;
+    /**
+     * Moment Count
+     */
+    moment_count: number;
+    /**
+     * Media Item Count
+     */
+    media_item_count: number;
+    /**
+     * Moments With Media Count
+     */
+    moments_with_media_count: number;
+    /**
+     * First Logged Date
+     */
+    first_logged_date: string;
+    /**
+     * Last Logged Date
+     */
+    last_logged_date: string;
+    /**
+     * Centroid Lat
+     */
+    centroid_lat: number;
+    /**
+     * Centroid Lng
+     */
+    centroid_lng: number;
+    /**
+     * Representative Media Id
+     */
+    representative_media_id?: string | null;
+};
+
+/**
+ * AtlasPlaceDetailResponse
+ *
+ * One place opened up: the aggregate header plus a keyset-paginated,
+ * chronological (newest first) list of its Moments.
+ */
+export type AtlasPlaceDetailResponse = {
+    /**
+     * Place
+     */
+    place: AtlasPlace | AtlasUnnamedBucket;
+    /**
+     * Moments
+     */
+    moments: Array<AtlasPlaceMoment>;
+    /**
+     * Next Cursor Logged At Utc
+     */
+    next_cursor_logged_at_utc?: string | null;
+    /**
+     * Next Cursor Id
+     */
+    next_cursor_id?: string | null;
+};
+
+/**
+ * AtlasPlaceMoment
+ *
+ * One Moment row in a Place detail list. The frontend links `moment_id` to
+ * the core Reader at /timeline/$momentId.
+ */
+export type AtlasPlaceMoment = {
+    /**
+     * Moment Id
+     */
+    moment_id: string;
+    /**
+     * Logged At Utc
+     */
+    logged_at_utc: string;
+    /**
+     * Logged Timezone
+     */
+    logged_timezone: string;
+    /**
+     * Logged Date Tz
+     */
+    logged_date_tz: string;
+    /**
+     * Title
+     */
+    title?: string | null;
+    /**
+     * Lead
+     */
+    lead?: string | null;
+    /**
+     * Kind
+     */
+    kind: string;
+    /**
+     * Media Item Count
+     */
+    media_item_count: number;
+    /**
+     * Representative Media Id
+     */
+    representative_media_id?: string | null;
+    /**
+     * Journal Id
+     */
+    journal_id?: string | null;
+};
+
+/**
+ * AtlasPlacesResponse
+ *
+ * Named places and unnamed proximity buckets for the active filter set.
+ * The frontend renders `unnamed` in its own section, below `named`.
+ */
+export type AtlasPlacesResponse = {
+    /**
+     * Generated At
+     */
+    generated_at: string;
+    /**
+     * Named
+     */
+    named: Array<AtlasPlace>;
+    /**
+     * Unnamed
+     */
+    unnamed: Array<AtlasUnnamedBucket>;
+};
+
+/**
+ * AtlasPoint
+ *
+ * One located Moment on the map.
+ */
+export type AtlasPoint = {
+    /**
+     * Moment Id
+     */
+    moment_id: string;
+    /**
+     * Lat
+     */
+    lat: number;
+    /**
+     * Lng
+     */
+    lng: number;
+    /**
+     * Logged At Utc
+     */
+    logged_at_utc: string;
+    /**
+     * Logged Timezone
+     */
+    logged_timezone: string;
+    /**
+     * Media Item Count
+     */
+    media_item_count: number;
+    /**
+     * Representative Media Id
+     */
+    representative_media_id?: string | null;
+    /**
+     * Label
+     */
+    label?: string | null;
+    /**
+     * Journal Id
+     */
+    journal_id?: string | null;
+};
+
+/**
+ * AtlasUnnamedBucket
+ *
+ * A deterministic proximity bucket for Moments that have coordinates but no
+ * usable place name. Labelled with a rounded coordinate only — no reverse
+ * geocoding, no invented names.
+ */
+export type AtlasUnnamedBucket = {
+    /**
+     * Key
+     */
+    key: string;
+    /**
+     * Approx Label
+     */
+    approx_label: string;
+    /**
+     * Moment Count
+     */
+    moment_count: number;
+    /**
+     * Media Item Count
+     */
+    media_item_count: number;
+    /**
+     * Moments With Media Count
+     */
+    moments_with_media_count: number;
+    /**
+     * First Logged Date
+     */
+    first_logged_date: string;
+    /**
+     * Last Logged Date
+     */
+    last_logged_date: string;
+    /**
+     * Centroid Lat
+     */
+    centroid_lat: number;
+    /**
+     * Centroid Lng
+     */
+    centroid_lng: number;
+    /**
+     * Representative Media Id
+     */
+    representative_media_id?: string | null;
+};
+
+/**
  * Body_login_for_access_token_api_v1_auth_token_post
  */
 export type BodyLoginForAccessTokenApiV1AuthTokenPost = {
@@ -586,6 +862,64 @@ export type DeleteResponse = {
      * Message
      */
     message: string;
+};
+
+/**
+ * EnteAttachAsset
+ *
+ * One Ente public-album asset to attach, as decrypted in the browser.
+ *
+ * `asset_id` is the museum's numeric file id; `file_type` is Ente's
+ * FileType (0 image, 1 video, 2 live photo). No key material is ever part
+ * of this schema — the collection key must not be sent.
+ */
+export type EnteAttachAsset = {
+    /**
+     * Asset Id
+     */
+    asset_id: string;
+    /**
+     * Title
+     */
+    title?: string | null;
+    /**
+     * File Type
+     */
+    file_type?: number;
+    /**
+     * File Size
+     */
+    file_size?: number | null;
+    /**
+     * Created At
+     */
+    created_at?: string | null;
+};
+
+/**
+ * EnteAttachRequest
+ *
+ * Attach Ente album assets to a moment as external references.
+ */
+export type EnteAttachRequest = {
+    /**
+     * Moment Id
+     */
+    moment_id: string;
+    /**
+     * Assets
+     */
+    assets: Array<EnteAttachAsset>;
+};
+
+/**
+ * EnteAttachResponse
+ */
+export type EnteAttachResponse = {
+    /**
+     * Media
+     */
+    media: Array<MomentMediaResponse>;
 };
 
 /**
@@ -2000,6 +2334,14 @@ export type InstanceConfigResponse = {
      */
     oidc_only: boolean;
     plus: PlusCapability;
+    /**
+     * Map Style Url
+     */
+    map_style_url: string;
+    /**
+     * Map Style Url Dark
+     */
+    map_style_url_dark?: string | null;
 };
 
 /**
@@ -2924,9 +3266,6 @@ export type MediaLibraryItem = {
      * Signed Thumbnail Expires At
      */
     signed_thumbnail_expires_at?: number | null;
-    /**
-     * Origin
-     */
     origin?: MediaOrigin | null;
     /**
      * Created At
@@ -3665,8 +4004,22 @@ export type MoodGroupUpdate = {
     position?: number | null;
     /**
      * Mood Ids
+     *
+     * Replaces the group's whole mood list. To change only some moods, use add_mood_ids and remove_mood_ids: they can't undo a change made elsewhere at the same time.
      */
     mood_ids?: Array<string> | null;
+    /**
+     * Add Mood Ids
+     *
+     * Moods to add to the end of the group. Can't be combined with mood_ids.
+     */
+    add_mood_ids?: Array<string> | null;
+    /**
+     * Remove Mood Ids
+     *
+     * Moods to remove from the group. Can't be combined with mood_ids.
+     */
+    remove_mood_ids?: Array<string> | null;
 };
 
 /**
@@ -5151,6 +5504,16 @@ export type ValidationError = {
      * Error Type
      */
     type: string;
+    /**
+     * Input
+     */
+    input?: unknown;
+    /**
+     * Context
+     */
+    ctx?: {
+        [key: string]: unknown;
+    };
 };
 
 /**
@@ -5459,62 +5822,6 @@ export type WritingStreakAnalytics = {
 };
 
 /**
- * EnteAttachAsset
- *
- * One Ente public-album asset to attach, as decrypted in the browser.
- *
- * `asset_id` is the museum's numeric file id; `file_type` is Ente's FileType (0 image, 1 video, 2 live photo). No key material is ever part of this schema — the collection key must not be sent.
- */
-export type EnteAttachAsset = {
-    /**
-     * Asset Id
-     */
-    asset_id: string;
-    /**
-     * Title
-     */
-    title?: string | null;
-    /**
-     * File Type
-     */
-    file_type?: number;
-    /**
-     * File Size
-     */
-    file_size?: number | null;
-    /**
-     * Created At
-     */
-    created_at?: string | null;
-};
-
-/**
- * EnteAttachRequest
- *
- * Attach Ente album assets to a moment as external references.
- */
-export type EnteAttachRequest = {
-    /**
-     * Moment Id
-     */
-    moment_id: string;
-    /**
-     * Assets
-     */
-    assets: Array<EnteAttachAsset>;
-};
-
-/**
- * EnteAttachResponse
- */
-export type EnteAttachResponse = {
-    /**
-     * Media
-     */
-    media: Array<MomentMediaResponse>;
-};
-
-/**
  * ImmichImportJobResponse
  *
  * Response schema for import job status mapping to unified ImportJob.
@@ -5569,20 +5876,506 @@ export type ImmichImportJobResponseWritable = {
     completed_at?: string | null;
 };
 
-export type RegisterApiV1AuthRegisterPostData = {
-    body: UserCreate;
+export type GetActivitiesApiV1ActivitiesGetData = {
+    body?: never;
     path?: never;
-    query?: never;
-    url: '/api/v1/auth/register';
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+        /**
+         * Search
+         */
+        search?: string | null;
+    };
+    url: '/api/v1/activities';
 };
 
-export type RegisterApiV1AuthRegisterPostErrors = {
+export type GetActivitiesApiV1ActivitiesGetErrors = {
     /**
-     * Email already registered or invalid data
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetActivitiesApiV1ActivitiesGetError = GetActivitiesApiV1ActivitiesGetErrors[keyof GetActivitiesApiV1ActivitiesGetErrors];
+
+export type GetActivitiesApiV1ActivitiesGetResponses = {
+    /**
+     * Response Get Activities Api V1 Activities Get
+     *
+     * Successful Response
+     */
+    200: Array<ActivityResponse>;
+};
+
+export type GetActivitiesApiV1ActivitiesGetResponse = GetActivitiesApiV1ActivitiesGetResponses[keyof GetActivitiesApiV1ActivitiesGetResponses];
+
+export type CreateActivityApiV1ActivitiesPostData = {
+    body: ActivityCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/activities';
+};
+
+export type CreateActivityApiV1ActivitiesPostErrors = {
+    /**
+     * Invalid activity data
      */
     400: unknown;
     /**
-     * Sign up is disabled
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateActivityApiV1ActivitiesPostError = CreateActivityApiV1ActivitiesPostErrors[keyof CreateActivityApiV1ActivitiesPostErrors];
+
+export type CreateActivityApiV1ActivitiesPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: ActivityResponse;
+};
+
+export type CreateActivityApiV1ActivitiesPostResponse = CreateActivityApiV1ActivitiesPostResponses[keyof CreateActivityApiV1ActivitiesPostResponses];
+
+export type ReorderActivitiesApiV1ActivitiesReorderPutData = {
+    body: ActivityReorderRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/activities/reorder';
+};
+
+export type ReorderActivitiesApiV1ActivitiesReorderPutErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReorderActivitiesApiV1ActivitiesReorderPutError = ReorderActivitiesApiV1ActivitiesReorderPutErrors[keyof ReorderActivitiesApiV1ActivitiesReorderPutErrors];
+
+export type ReorderActivitiesApiV1ActivitiesReorderPutResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type ReorderActivitiesApiV1ActivitiesReorderPutResponse = ReorderActivitiesApiV1ActivitiesReorderPutResponses[keyof ReorderActivitiesApiV1ActivitiesReorderPutResponses];
+
+export type DeleteActivityApiV1ActivitiesActivityIdDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * Activity Id
+         */
+        activity_id: string;
+    };
+    query?: never;
+    url: '/api/v1/activities/{activity_id}';
+};
+
+export type DeleteActivityApiV1ActivitiesActivityIdDeleteErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Activity not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteActivityApiV1ActivitiesActivityIdDeleteError = DeleteActivityApiV1ActivitiesActivityIdDeleteErrors[keyof DeleteActivityApiV1ActivitiesActivityIdDeleteErrors];
+
+export type DeleteActivityApiV1ActivitiesActivityIdDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type GetActivityApiV1ActivitiesActivityIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * Activity Id
+         */
+        activity_id: string;
+    };
+    query?: never;
+    url: '/api/v1/activities/{activity_id}';
+};
+
+export type GetActivityApiV1ActivitiesActivityIdGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Activity not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetActivityApiV1ActivitiesActivityIdGetError = GetActivityApiV1ActivitiesActivityIdGetErrors[keyof GetActivityApiV1ActivitiesActivityIdGetErrors];
+
+export type GetActivityApiV1ActivitiesActivityIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ActivityWithUsageResponse;
+};
+
+export type GetActivityApiV1ActivitiesActivityIdGetResponse = GetActivityApiV1ActivitiesActivityIdGetResponses[keyof GetActivityApiV1ActivitiesActivityIdGetResponses];
+
+export type UpdateActivityApiV1ActivitiesActivityIdPutData = {
+    body: ActivityUpdate;
+    path: {
+        /**
+         * Activity Id
+         */
+        activity_id: string;
+    };
+    query?: never;
+    url: '/api/v1/activities/{activity_id}';
+};
+
+export type UpdateActivityApiV1ActivitiesActivityIdPutErrors = {
+    /**
+     * Invalid activity data
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Activity not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateActivityApiV1ActivitiesActivityIdPutError = UpdateActivityApiV1ActivitiesActivityIdPutErrors[keyof UpdateActivityApiV1ActivitiesActivityIdPutErrors];
+
+export type UpdateActivityApiV1ActivitiesActivityIdPutResponses = {
+    /**
+     * Successful Response
+     */
+    200: ActivityResponse;
+};
+
+export type UpdateActivityApiV1ActivitiesActivityIdPutResponse = UpdateActivityApiV1ActivitiesActivityIdPutResponses[keyof UpdateActivityApiV1ActivitiesActivityIdPutResponses];
+
+export type GetActivityGroupsApiV1ActivityGroupsGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/activity-groups/';
+};
+
+export type GetActivityGroupsApiV1ActivityGroupsGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetActivityGroupsApiV1ActivityGroupsGetError = GetActivityGroupsApiV1ActivityGroupsGetErrors[keyof GetActivityGroupsApiV1ActivityGroupsGetErrors];
+
+export type GetActivityGroupsApiV1ActivityGroupsGetResponses = {
+    /**
+     * Response Get Activity Groups Api V1 Activity Groups  Get
+     *
+     * Successful Response
+     */
+    200: Array<ActivityGroupWithActivitiesResponse>;
+};
+
+export type GetActivityGroupsApiV1ActivityGroupsGetResponse = GetActivityGroupsApiV1ActivityGroupsGetResponses[keyof GetActivityGroupsApiV1ActivityGroupsGetResponses];
+
+export type CreateActivityGroupApiV1ActivityGroupsPostData = {
+    body: ActivityGroupCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/activity-groups/';
+};
+
+export type CreateActivityGroupApiV1ActivityGroupsPostErrors = {
+    /**
+     * Invalid group data
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateActivityGroupApiV1ActivityGroupsPostError = CreateActivityGroupApiV1ActivityGroupsPostErrors[keyof CreateActivityGroupApiV1ActivityGroupsPostErrors];
+
+export type CreateActivityGroupApiV1ActivityGroupsPostResponses = {
+    /**
+     * Successful Response
+     */
+    201: ActivityGroupResponse;
+};
+
+export type CreateActivityGroupApiV1ActivityGroupsPostResponse = CreateActivityGroupApiV1ActivityGroupsPostResponses[keyof CreateActivityGroupApiV1ActivityGroupsPostResponses];
+
+export type ReorderActivityGroupsApiV1ActivityGroupsReorderPutData = {
+    body: ActivityGroupReorderRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/activity-groups/reorder';
+};
+
+export type ReorderActivityGroupsApiV1ActivityGroupsReorderPutErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReorderActivityGroupsApiV1ActivityGroupsReorderPutError = ReorderActivityGroupsApiV1ActivityGroupsReorderPutErrors[keyof ReorderActivityGroupsApiV1ActivityGroupsReorderPutErrors];
+
+export type ReorderActivityGroupsApiV1ActivityGroupsReorderPutResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type ReorderActivityGroupsApiV1ActivityGroupsReorderPutResponse = ReorderActivityGroupsApiV1ActivityGroupsReorderPutResponses[keyof ReorderActivityGroupsApiV1ActivityGroupsReorderPutResponses];
+
+export type DeleteActivityGroupApiV1ActivityGroupsGroupIdDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * Group Id
+         */
+        group_id: string;
+    };
+    query?: never;
+    url: '/api/v1/activity-groups/{group_id}';
+};
+
+export type DeleteActivityGroupApiV1ActivityGroupsGroupIdDeleteErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Group not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteActivityGroupApiV1ActivityGroupsGroupIdDeleteError = DeleteActivityGroupApiV1ActivityGroupsGroupIdDeleteErrors[keyof DeleteActivityGroupApiV1ActivityGroupsGroupIdDeleteErrors];
+
+export type DeleteActivityGroupApiV1ActivityGroupsGroupIdDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteActivityGroupApiV1ActivityGroupsGroupIdDeleteResponse = DeleteActivityGroupApiV1ActivityGroupsGroupIdDeleteResponses[keyof DeleteActivityGroupApiV1ActivityGroupsGroupIdDeleteResponses];
+
+export type GetActivityGroupApiV1ActivityGroupsGroupIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * Group Id
+         */
+        group_id: string;
+    };
+    query?: never;
+    url: '/api/v1/activity-groups/{group_id}';
+};
+
+export type GetActivityGroupApiV1ActivityGroupsGroupIdGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Group not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetActivityGroupApiV1ActivityGroupsGroupIdGetError = GetActivityGroupApiV1ActivityGroupsGroupIdGetErrors[keyof GetActivityGroupApiV1ActivityGroupsGroupIdGetErrors];
+
+export type GetActivityGroupApiV1ActivityGroupsGroupIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ActivityGroupWithActivitiesResponse;
+};
+
+export type GetActivityGroupApiV1ActivityGroupsGroupIdGetResponse = GetActivityGroupApiV1ActivityGroupsGroupIdGetResponses[keyof GetActivityGroupApiV1ActivityGroupsGroupIdGetResponses];
+
+export type UpdateActivityGroupApiV1ActivityGroupsGroupIdPutData = {
+    body: ActivityGroupUpdate;
+    path: {
+        /**
+         * Group Id
+         */
+        group_id: string;
+    };
+    query?: never;
+    url: '/api/v1/activity-groups/{group_id}';
+};
+
+export type UpdateActivityGroupApiV1ActivityGroupsGroupIdPutErrors = {
+    /**
+     * Invalid group data
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Group not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateActivityGroupApiV1ActivityGroupsGroupIdPutError = UpdateActivityGroupApiV1ActivityGroupsGroupIdPutErrors[keyof UpdateActivityGroupApiV1ActivityGroupsGroupIdPutErrors];
+
+export type UpdateActivityGroupApiV1ActivityGroupsGroupIdPutResponses = {
+    /**
+     * Successful Response
+     */
+    200: ActivityGroupResponse;
+};
+
+export type UpdateActivityGroupApiV1ActivityGroupsGroupIdPutResponse = UpdateActivityGroupApiV1ActivityGroupsGroupIdPutResponses[keyof UpdateActivityGroupApiV1ActivityGroupsGroupIdPutResponses];
+
+export type ListUsersApiV1AdminUsersGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+    };
+    url: '/api/v1/admin/users';
+};
+
+export type ListUsersApiV1AdminUsersGetErrors = {
+    /**
+     * Admin access required
      */
     403: unknown;
     /**
@@ -5590,25 +6383,345 @@ export type RegisterApiV1AuthRegisterPostErrors = {
      */
     422: HttpValidationError;
     /**
-     * Too many requests
+     * Internal server error
      */
-    429: unknown;
+    500: unknown;
+};
+
+export type ListUsersApiV1AdminUsersGetError = ListUsersApiV1AdminUsersGetErrors[keyof ListUsersApiV1AdminUsersGetErrors];
+
+export type ListUsersApiV1AdminUsersGetResponses = {
+    /**
+     * Response List Users Api V1 Admin Users Get
+     *
+     * Successful Response
+     */
+    200: Array<AdminUserListResponse>;
+};
+
+export type ListUsersApiV1AdminUsersGetResponse = ListUsersApiV1AdminUsersGetResponses[keyof ListUsersApiV1AdminUsersGetResponses];
+
+export type CreateUserApiV1AdminUsersPostData = {
+    body: AdminUserCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/admin/users';
+};
+
+export type CreateUserApiV1AdminUsersPostErrors = {
+    /**
+     * Email already registered or invalid data
+     */
+    400: unknown;
+    /**
+     * Admin access required
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
     /**
      * Internal server error
      */
     500: unknown;
 };
 
-export type RegisterApiV1AuthRegisterPostError = RegisterApiV1AuthRegisterPostErrors[keyof RegisterApiV1AuthRegisterPostErrors];
+export type CreateUserApiV1AdminUsersPostError = CreateUserApiV1AdminUsersPostErrors[keyof CreateUserApiV1AdminUsersPostErrors];
 
-export type RegisterApiV1AuthRegisterPostResponses = {
+export type CreateUserApiV1AdminUsersPostResponses = {
     /**
      * Successful Response
      */
     201: UserResponse;
 };
 
-export type RegisterApiV1AuthRegisterPostResponse = RegisterApiV1AuthRegisterPostResponses[keyof RegisterApiV1AuthRegisterPostResponses];
+export type CreateUserApiV1AdminUsersPostResponse = CreateUserApiV1AdminUsersPostResponses[keyof CreateUserApiV1AdminUsersPostResponses];
+
+export type DeleteUserApiV1AdminUsersUserIdDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/users/{user_id}';
+};
+
+export type DeleteUserApiV1AdminUsersUserIdDeleteErrors = {
+    /**
+     * Cannot delete user (e.g., last admin)
+     */
+    400: unknown;
+    /**
+     * Admin access required
+     */
+    403: unknown;
+    /**
+     * User not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type DeleteUserApiV1AdminUsersUserIdDeleteError = DeleteUserApiV1AdminUsersUserIdDeleteErrors[keyof DeleteUserApiV1AdminUsersUserIdDeleteErrors];
+
+export type DeleteUserApiV1AdminUsersUserIdDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type UpdateUserApiV1AdminUsersUserIdPatchData = {
+    body: AdminUserUpdate;
+    path: {
+        /**
+         * User Id
+         */
+        user_id: string;
+    };
+    query?: never;
+    url: '/api/v1/admin/users/{user_id}';
+};
+
+export type UpdateUserApiV1AdminUsersUserIdPatchErrors = {
+    /**
+     * Invalid data or cannot update user
+     */
+    400: unknown;
+    /**
+     * Admin access required
+     */
+    403: unknown;
+    /**
+     * User not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type UpdateUserApiV1AdminUsersUserIdPatchError = UpdateUserApiV1AdminUsersUserIdPatchErrors[keyof UpdateUserApiV1AdminUsersUserIdPatchErrors];
+
+export type UpdateUserApiV1AdminUsersUserIdPatchResponses = {
+    /**
+     * Successful Response
+     */
+    200: UserResponse;
+};
+
+export type UpdateUserApiV1AdminUsersUserIdPatchResponse = UpdateUserApiV1AdminUsersUserIdPatchResponses[keyof UpdateUserApiV1AdminUsersUserIdPatchResponses];
+
+export type GetAnalyticsDashboardApiV1AnalyticsDashboardGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Days
+         */
+        days?: number;
+    };
+    url: '/api/v1/analytics/dashboard';
+};
+
+export type GetAnalyticsDashboardApiV1AnalyticsDashboardGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type GetAnalyticsDashboardApiV1AnalyticsDashboardGetError = GetAnalyticsDashboardApiV1AnalyticsDashboardGetErrors[keyof GetAnalyticsDashboardApiV1AnalyticsDashboardGetErrors];
+
+export type GetAnalyticsDashboardApiV1AnalyticsDashboardGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: AnalyticsDashboard;
+};
+
+export type GetAnalyticsDashboardApiV1AnalyticsDashboardGetResponse = GetAnalyticsDashboardApiV1AnalyticsDashboardGetResponses[keyof GetAnalyticsDashboardApiV1AnalyticsDashboardGetResponses];
+
+export type GetJournalAnalyticsApiV1AnalyticsJournalsGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/analytics/journals';
+};
+
+export type GetJournalAnalyticsApiV1AnalyticsJournalsGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type GetJournalAnalyticsApiV1AnalyticsJournalsGetError = GetJournalAnalyticsApiV1AnalyticsJournalsGetErrors[keyof GetJournalAnalyticsApiV1AnalyticsJournalsGetErrors];
+
+export type GetJournalAnalyticsApiV1AnalyticsJournalsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: JournalAnalytics;
+};
+
+export type GetJournalAnalyticsApiV1AnalyticsJournalsGetResponse = GetJournalAnalyticsApiV1AnalyticsJournalsGetResponses[keyof GetJournalAnalyticsApiV1AnalyticsJournalsGetResponses];
+
+export type GetProductivityMetricsApiV1AnalyticsProductivityGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/analytics/productivity';
+};
+
+export type GetProductivityMetricsApiV1AnalyticsProductivityGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type GetProductivityMetricsApiV1AnalyticsProductivityGetError = GetProductivityMetricsApiV1AnalyticsProductivityGetErrors[keyof GetProductivityMetricsApiV1AnalyticsProductivityGetErrors];
+
+export type GetProductivityMetricsApiV1AnalyticsProductivityGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ProductivityMetrics;
+};
+
+export type GetProductivityMetricsApiV1AnalyticsProductivityGetResponse = GetProductivityMetricsApiV1AnalyticsProductivityGetResponses[keyof GetProductivityMetricsApiV1AnalyticsProductivityGetResponses];
+
+export type GetWritingPatternsApiV1AnalyticsWritingPatternsGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Days
+         */
+        days?: number;
+    };
+    url: '/api/v1/analytics/writing-patterns';
+};
+
+export type GetWritingPatternsApiV1AnalyticsWritingPatternsGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type GetWritingPatternsApiV1AnalyticsWritingPatternsGetError = GetWritingPatternsApiV1AnalyticsWritingPatternsGetErrors[keyof GetWritingPatternsApiV1AnalyticsWritingPatternsGetErrors];
+
+export type GetWritingPatternsApiV1AnalyticsWritingPatternsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: WritingPatterns;
+};
+
+export type GetWritingPatternsApiV1AnalyticsWritingPatternsGetResponse = GetWritingPatternsApiV1AnalyticsWritingPatternsGetResponses[keyof GetWritingPatternsApiV1AnalyticsWritingPatternsGetResponses];
+
+export type GetWritingStreakApiV1AnalyticsWritingStreakGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/analytics/writing-streak';
+};
+
+export type GetWritingStreakApiV1AnalyticsWritingStreakGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type GetWritingStreakApiV1AnalyticsWritingStreakGetError = GetWritingStreakApiV1AnalyticsWritingStreakGetErrors[keyof GetWritingStreakApiV1AnalyticsWritingStreakGetErrors];
+
+export type GetWritingStreakApiV1AnalyticsWritingStreakGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: WritingStreakAnalytics;
+};
+
+export type GetWritingStreakApiV1AnalyticsWritingStreakGetResponse = GetWritingStreakApiV1AnalyticsWritingStreakGetResponses[keyof GetWritingStreakApiV1AnalyticsWritingStreakGetResponses];
 
 export type LoginApiV1AuthLoginPostData = {
     body: UserLogin;
@@ -5653,85 +6766,6 @@ export type LoginApiV1AuthLoginPostResponses = {
 
 export type LoginApiV1AuthLoginPostResponse = LoginApiV1AuthLoginPostResponses[keyof LoginApiV1AuthLoginPostResponses];
 
-export type RefreshTokenApiV1AuthRefreshPostData = {
-    /**
-     * Body
-     */
-    body?: TokenRefresh | null;
-    path?: never;
-    query?: never;
-    url: '/api/v1/auth/refresh';
-};
-
-export type RefreshTokenApiV1AuthRefreshPostErrors = {
-    /**
-     * Invalid or expired refresh token
-     */
-    401: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type RefreshTokenApiV1AuthRefreshPostError = RefreshTokenApiV1AuthRefreshPostErrors[keyof RefreshTokenApiV1AuthRefreshPostErrors];
-
-export type RefreshTokenApiV1AuthRefreshPostResponses = {
-    /**
-     * Successful Response
-     */
-    200: Token;
-};
-
-export type RefreshTokenApiV1AuthRefreshPostResponse = RefreshTokenApiV1AuthRefreshPostResponses[keyof RefreshTokenApiV1AuthRefreshPostResponses];
-
-export type LoginForAccessTokenApiV1AuthTokenPostData = {
-    body: BodyLoginForAccessTokenApiV1AuthTokenPost;
-    headers?: {
-        /**
-         * X-Journiv-Client
-         */
-        'X-Journiv-Client'?: 'legacy' | 'pwa';
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/auth/token';
-};
-
-export type LoginForAccessTokenApiV1AuthTokenPostErrors = {
-    /**
-     * Incorrect email or password
-     */
-    401: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Too many requests
-     */
-    429: unknown;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type LoginForAccessTokenApiV1AuthTokenPostError = LoginForAccessTokenApiV1AuthTokenPostErrors[keyof LoginForAccessTokenApiV1AuthTokenPostErrors];
-
-export type LoginForAccessTokenApiV1AuthTokenPostResponses = {
-    /**
-     * Successful Response
-     */
-    200: Token;
-};
-
-export type LoginForAccessTokenApiV1AuthTokenPostResponse = LoginForAccessTokenApiV1AuthTokenPostResponses[keyof LoginForAccessTokenApiV1AuthTokenPostResponses];
-
 export type LogoutApiV1AuthLogoutPostData = {
     body?: never;
     path?: never;
@@ -5753,20 +6787,6 @@ export type LogoutApiV1AuthLogoutPostResponses = {
     200: unknown;
 };
 
-export type OidcLoginApiV1AuthOidcLoginGetData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/auth/oidc/login';
-};
-
-export type OidcLoginApiV1AuthOidcLoginGetErrors = {
-    /**
-     * OIDC authentication is not enabled
-     */
-    404: unknown;
-};
-
 export type OidcCallbackApiV1AuthOidcCallbackGetData = {
     body?: never;
     path?: never;
@@ -5776,7 +6796,7 @@ export type OidcCallbackApiV1AuthOidcCallbackGetData = {
 
 export type OidcCallbackApiV1AuthOidcCallbackGetErrors = {
     /**
-     * Invalid or expired state parameter, token exchange failed, invalid nonce, or missing OIDC claims
+     * Invalid or expired state parameter, token exchange failed, invalid ID token, or missing OIDC claims
      */
     400: unknown;
     /**
@@ -5828,6 +6848,20 @@ export type OidcExchangeApiV1AuthOidcExchangePostResponses = {
 
 export type OidcExchangeApiV1AuthOidcExchangePostResponse = OidcExchangeApiV1AuthOidcExchangePostResponses[keyof OidcExchangeApiV1AuthOidcExchangePostResponses];
 
+export type OidcLoginApiV1AuthOidcLoginGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/oidc/login';
+};
+
+export type OidcLoginApiV1AuthOidcLoginGetErrors = {
+    /**
+     * OIDC authentication is not enabled
+     */
+    404: unknown;
+};
+
 export type OidcLogoutApiV1AuthOidcLogoutGetData = {
     body?: never;
     path?: never;
@@ -5853,88 +6887,147 @@ export type OidcLogoutApiV1AuthOidcLogoutGetResponses = {
     200: unknown;
 };
 
-export type DeleteCurrentUserApiV1UsersMeDeleteData = {
-    body?: never;
+export type RefreshTokenApiV1AuthRefreshPostData = {
+    /**
+     * Body
+     */
+    body?: TokenRefresh | null;
     path?: never;
     query?: never;
-    url: '/api/v1/users/me';
+    url: '/api/v1/auth/refresh';
 };
 
-export type DeleteCurrentUserApiV1UsersMeDeleteErrors = {
+export type RefreshTokenApiV1AuthRefreshPostErrors = {
     /**
-     * Not authenticated
+     * Invalid or expired refresh token
      */
     401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
     /**
      * Validation Error
      */
     422: HttpValidationError;
     /**
-     * Deletion failed
+     * Internal server error
      */
     500: unknown;
 };
 
-export type DeleteCurrentUserApiV1UsersMeDeleteError = DeleteCurrentUserApiV1UsersMeDeleteErrors[keyof DeleteCurrentUserApiV1UsersMeDeleteErrors];
+export type RefreshTokenApiV1AuthRefreshPostError = RefreshTokenApiV1AuthRefreshPostErrors[keyof RefreshTokenApiV1AuthRefreshPostErrors];
 
-export type DeleteCurrentUserApiV1UsersMeDeleteResponses = {
+export type RefreshTokenApiV1AuthRefreshPostResponses = {
     /**
      * Successful Response
      */
-    200: DeleteResponse;
+    200: Token;
 };
 
-export type DeleteCurrentUserApiV1UsersMeDeleteResponse = DeleteCurrentUserApiV1UsersMeDeleteResponses[keyof DeleteCurrentUserApiV1UsersMeDeleteResponses];
+export type RefreshTokenApiV1AuthRefreshPostResponse = RefreshTokenApiV1AuthRefreshPostResponses[keyof RefreshTokenApiV1AuthRefreshPostResponses];
 
-export type GetCurrentUserInfoApiV1UsersMeGetData = {
-    body?: never;
+export type RegisterApiV1AuthRegisterPostData = {
+    body: UserCreate;
     path?: never;
     query?: never;
-    url: '/api/v1/users/me';
+    url: '/api/v1/auth/register';
 };
 
-export type GetCurrentUserInfoApiV1UsersMeGetErrors = {
+export type RegisterApiV1AuthRegisterPostErrors = {
     /**
-     * Not authenticated
+     * Email already registered or invalid data
      */
-    401: unknown;
+    400: unknown;
     /**
-     * Account inactive
+     * Sign up is disabled
      */
     403: unknown;
     /**
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Too many requests
+     */
+    429: unknown;
+    /**
+     * Internal server error
+     */
+    500: unknown;
 };
 
-export type GetCurrentUserInfoApiV1UsersMeGetError = GetCurrentUserInfoApiV1UsersMeGetErrors[keyof GetCurrentUserInfoApiV1UsersMeGetErrors];
+export type RegisterApiV1AuthRegisterPostError = RegisterApiV1AuthRegisterPostErrors[keyof RegisterApiV1AuthRegisterPostErrors];
 
-export type GetCurrentUserInfoApiV1UsersMeGetResponses = {
+export type RegisterApiV1AuthRegisterPostResponses = {
     /**
      * Successful Response
      */
-    200: UserResponse;
+    201: UserResponse;
 };
 
-export type GetCurrentUserInfoApiV1UsersMeGetResponse = GetCurrentUserInfoApiV1UsersMeGetResponses[keyof GetCurrentUserInfoApiV1UsersMeGetResponses];
+export type RegisterApiV1AuthRegisterPostResponse = RegisterApiV1AuthRegisterPostResponses[keyof RegisterApiV1AuthRegisterPostResponses];
 
-export type UpdateCurrentUserApiV1UsersMePutData = {
-    body: UserUpdate;
+export type LoginForAccessTokenApiV1AuthTokenPostData = {
+    body: BodyLoginForAccessTokenApiV1AuthTokenPost;
+    headers?: {
+        /**
+         * X-Journiv-Client
+         */
+        'X-Journiv-Client'?: 'legacy' | 'pwa';
+    };
     path?: never;
     query?: never;
-    url: '/api/v1/users/me';
+    url: '/api/v1/auth/token';
 };
 
-export type UpdateCurrentUserApiV1UsersMePutErrors = {
+export type LoginForAccessTokenApiV1AuthTokenPostErrors = {
     /**
-     * Invalid data, incorrect password, or no fields to update
+     * Incorrect email or password
      */
-    400: unknown;
+    401: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Too many requests
+     */
+    429: unknown;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type LoginForAccessTokenApiV1AuthTokenPostError = LoginForAccessTokenApiV1AuthTokenPostErrors[keyof LoginForAccessTokenApiV1AuthTokenPostErrors];
+
+export type LoginForAccessTokenApiV1AuthTokenPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: Token;
+};
+
+export type LoginForAccessTokenApiV1AuthTokenPostResponse = LoginForAccessTokenApiV1AuthTokenPostResponses[keyof LoginForAccessTokenApiV1AuthTokenPostResponses];
+
+export type GetUserEntriesApiV1EntriesGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+        /**
+         * Include Drafts
+         */
+        include_drafts?: boolean;
+    };
+    url: '/api/v1/entries/';
+};
+
+export type GetUserEntriesApiV1EntriesGetErrors = {
     /**
      * Not authenticated
      */
@@ -5953,60 +7046,29 @@ export type UpdateCurrentUserApiV1UsersMePutErrors = {
     500: unknown;
 };
 
-export type UpdateCurrentUserApiV1UsersMePutError = UpdateCurrentUserApiV1UsersMePutErrors[keyof UpdateCurrentUserApiV1UsersMePutErrors];
+export type GetUserEntriesApiV1EntriesGetError = GetUserEntriesApiV1EntriesGetErrors[keyof GetUserEntriesApiV1EntriesGetErrors];
 
-export type UpdateCurrentUserApiV1UsersMePutResponses = {
+export type GetUserEntriesApiV1EntriesGetResponses = {
     /**
+     * Response Get User Entries Api V1 Entries  Get
+     *
      * Successful Response
      */
-    200: UserResponse;
+    200: Array<EntryResponse>;
 };
 
-export type UpdateCurrentUserApiV1UsersMePutResponse = UpdateCurrentUserApiV1UsersMePutResponses[keyof UpdateCurrentUserApiV1UsersMePutResponses];
+export type GetUserEntriesApiV1EntriesGetResponse = GetUserEntriesApiV1EntriesGetResponses[keyof GetUserEntriesApiV1EntriesGetResponses];
 
-export type GetCurrentUserSettingsApiV1UsersMeSettingsGetData = {
-    body?: never;
+export type CreateEntryApiV1EntriesPostData = {
+    body: EntryCreate;
     path?: never;
     query?: never;
-    url: '/api/v1/users/me/settings';
+    url: '/api/v1/entries/';
 };
 
-export type GetCurrentUserSettingsApiV1UsersMeSettingsGetErrors = {
+export type CreateEntryApiV1EntriesPostErrors = {
     /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Settings not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetCurrentUserSettingsApiV1UsersMeSettingsGetError = GetCurrentUserSettingsApiV1UsersMeSettingsGetErrors[keyof GetCurrentUserSettingsApiV1UsersMeSettingsGetErrors];
-
-export type GetCurrentUserSettingsApiV1UsersMeSettingsGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: UserSettingsResponse;
-};
-
-export type GetCurrentUserSettingsApiV1UsersMeSettingsGetResponse = GetCurrentUserSettingsApiV1UsersMeSettingsGetResponses[keyof GetCurrentUserSettingsApiV1UsersMeSettingsGetResponses];
-
-export type UpdateCurrentUserSettingsApiV1UsersMeSettingsPutData = {
-    body: UserSettingsUpdate;
-    path?: never;
-    query?: never;
-    url: '/api/v1/users/me/settings';
-};
-
-export type UpdateCurrentUserSettingsApiV1UsersMeSettingsPutErrors = {
-    /**
-     * Invalid data or no fields to update
+     * Invalid entry data
      */
     400: unknown;
     /**
@@ -6014,7 +7076,11 @@ export type UpdateCurrentUserSettingsApiV1UsersMeSettingsPutErrors = {
      */
     401: unknown;
     /**
-     * Settings not found
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Journal not found
      */
     404: unknown;
     /**
@@ -6027,16 +7093,3060 @@ export type UpdateCurrentUserSettingsApiV1UsersMeSettingsPutErrors = {
     500: unknown;
 };
 
-export type UpdateCurrentUserSettingsApiV1UsersMeSettingsPutError = UpdateCurrentUserSettingsApiV1UsersMeSettingsPutErrors[keyof UpdateCurrentUserSettingsApiV1UsersMeSettingsPutErrors];
+export type CreateEntryApiV1EntriesPostError = CreateEntryApiV1EntriesPostErrors[keyof CreateEntryApiV1EntriesPostErrors];
 
-export type UpdateCurrentUserSettingsApiV1UsersMeSettingsPutResponses = {
+export type CreateEntryApiV1EntriesPostResponses = {
     /**
      * Successful Response
      */
-    200: UserSettingsResponse;
+    201: EntryResponse;
 };
 
-export type UpdateCurrentUserSettingsApiV1UsersMeSettingsPutResponse = UpdateCurrentUserSettingsApiV1UsersMeSettingsPutResponses[keyof UpdateCurrentUserSettingsApiV1UsersMeSettingsPutResponses];
+export type CreateEntryApiV1EntriesPostResponse = CreateEntryApiV1EntriesPostResponses[keyof CreateEntryApiV1EntriesPostResponses];
+
+export type CreateDraftEntryApiV1EntriesDraftPostData = {
+    body: EntryDraftCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/entries/draft';
+};
+
+export type CreateDraftEntryApiV1EntriesDraftPostErrors = {
+    /**
+     * Invalid entry data
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Journal not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type CreateDraftEntryApiV1EntriesDraftPostError = CreateDraftEntryApiV1EntriesDraftPostErrors[keyof CreateDraftEntryApiV1EntriesDraftPostErrors];
+
+export type CreateDraftEntryApiV1EntriesDraftPostResponses = {
+    /**
+     * Successful Response
+     */
+    201: EntryResponse;
+};
+
+export type CreateDraftEntryApiV1EntriesDraftPostResponse = CreateDraftEntryApiV1EntriesDraftPostResponses[keyof CreateDraftEntryApiV1EntriesDraftPostResponses];
+
+export type GetUserDraftsApiV1EntriesDraftsGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+        /**
+         * Journal Id
+         */
+        journal_id?: string | null;
+    };
+    url: '/api/v1/entries/drafts';
+};
+
+export type GetUserDraftsApiV1EntriesDraftsGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type GetUserDraftsApiV1EntriesDraftsGetError = GetUserDraftsApiV1EntriesDraftsGetErrors[keyof GetUserDraftsApiV1EntriesDraftsGetErrors];
+
+export type GetUserDraftsApiV1EntriesDraftsGetResponses = {
+    /**
+     * Response Get User Drafts Api V1 Entries Drafts Get
+     *
+     * Successful Response
+     */
+    200: Array<EntryResponse>;
+};
+
+export type GetUserDraftsApiV1EntriesDraftsGetResponse = GetUserDraftsApiV1EntriesDraftsGetResponses[keyof GetUserDraftsApiV1EntriesDraftsGetResponses];
+
+export type GetJournalEntriesApiV1EntriesJournalJournalIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * Journal Id
+         */
+        journal_id: string;
+    };
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+        /**
+         * Include Drafts
+         */
+        include_drafts?: boolean;
+        /**
+         * Include Pinned
+         */
+        include_pinned?: boolean;
+    };
+    url: '/api/v1/entries/journal/{journal_id}';
+};
+
+export type GetJournalEntriesApiV1EntriesJournalJournalIdGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Journal not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type GetJournalEntriesApiV1EntriesJournalJournalIdGetError = GetJournalEntriesApiV1EntriesJournalJournalIdGetErrors[keyof GetJournalEntriesApiV1EntriesJournalJournalIdGetErrors];
+
+export type GetJournalEntriesApiV1EntriesJournalJournalIdGetResponses = {
+    /**
+     * Response Get Journal Entries Api V1 Entries Journal  Journal Id  Get
+     *
+     * Successful Response
+     */
+    200: Array<EntryResponse>;
+};
+
+export type GetJournalEntriesApiV1EntriesJournalJournalIdGetResponse = GetJournalEntriesApiV1EntriesJournalJournalIdGetResponses[keyof GetJournalEntriesApiV1EntriesJournalJournalIdGetResponses];
+
+export type DeleteEntryApiV1EntriesEntryIdDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * Entry Id
+         */
+        entry_id: string;
+    };
+    query?: {
+        /**
+         * Draft Only
+         *
+         * Refuse with 409 unless the entry is still a draft
+         */
+        draft_only?: boolean;
+    };
+    url: '/api/v1/entries/{entry_id}';
+};
+
+export type DeleteEntryApiV1EntriesEntryIdDeleteErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Entry not found
+     */
+    404: unknown;
+    /**
+     * `draft_only` was set and the entry is not a draft
+     */
+    409: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type DeleteEntryApiV1EntriesEntryIdDeleteError = DeleteEntryApiV1EntriesEntryIdDeleteErrors[keyof DeleteEntryApiV1EntriesEntryIdDeleteErrors];
+
+export type DeleteEntryApiV1EntriesEntryIdDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteEntryApiV1EntriesEntryIdDeleteResponse = DeleteEntryApiV1EntriesEntryIdDeleteResponses[keyof DeleteEntryApiV1EntriesEntryIdDeleteResponses];
+
+export type GetEntryApiV1EntriesEntryIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * Entry Id
+         */
+        entry_id: string;
+    };
+    query?: never;
+    url: '/api/v1/entries/{entry_id}';
+};
+
+export type GetEntryApiV1EntriesEntryIdGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Entry not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type GetEntryApiV1EntriesEntryIdGetError = GetEntryApiV1EntriesEntryIdGetErrors[keyof GetEntryApiV1EntriesEntryIdGetErrors];
+
+export type GetEntryApiV1EntriesEntryIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: EntryResponse;
+};
+
+export type GetEntryApiV1EntriesEntryIdGetResponse = GetEntryApiV1EntriesEntryIdGetResponses[keyof GetEntryApiV1EntriesEntryIdGetResponses];
+
+export type UpdateEntryApiV1EntriesEntryIdPutData = {
+    body: EntryUpdate;
+    path: {
+        /**
+         * Entry Id
+         */
+        entry_id: string;
+    };
+    query?: never;
+    url: '/api/v1/entries/{entry_id}';
+};
+
+export type UpdateEntryApiV1EntriesEntryIdPutErrors = {
+    /**
+     * Invalid entry data
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Entry not found
+     */
+    404: unknown;
+    /**
+     * The entry changed since `expected_updated_at`; saving would discard that other edit
+     */
+    409: unknown;
+    /**
+     * Validation error (e.g., cannot move to archived journal)
+     */
+    422: unknown;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type UpdateEntryApiV1EntriesEntryIdPutResponses = {
+    /**
+     * Successful Response
+     */
+    200: EntryResponse;
+};
+
+export type UpdateEntryApiV1EntriesEntryIdPutResponse = UpdateEntryApiV1EntriesEntryIdPutResponses[keyof UpdateEntryApiV1EntriesEntryIdPutResponses];
+
+export type DownloadEntryPdfApiV1EntriesEntryIdPdfGetData = {
+    body?: never;
+    path: {
+        /**
+         * Entry Id
+         */
+        entry_id: string;
+    };
+    query?: never;
+    url: '/api/v1/entries/{entry_id}/pdf';
+};
+
+export type DownloadEntryPdfApiV1EntriesEntryIdPdfGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DownloadEntryPdfApiV1EntriesEntryIdPdfGetError = DownloadEntryPdfApiV1EntriesEntryIdPdfGetErrors[keyof DownloadEntryPdfApiV1EntriesEntryIdPdfGetErrors];
+
+export type DownloadEntryPdfApiV1EntriesEntryIdPdfGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type ListExportsApiV1ExportGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+        /**
+         * Cursor Created At
+         */
+        cursor_created_at?: string | null;
+        /**
+         * Cursor Id
+         */
+        cursor_id?: string | null;
+        /**
+         * Format
+         */
+        format?: 'page' | null;
+    };
+    url: '/api/v1/export/';
+};
+
+export type ListExportsApiV1ExportGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type ListExportsApiV1ExportGetError = ListExportsApiV1ExportGetErrors[keyof ListExportsApiV1ExportGetErrors];
+
+export type ListExportsApiV1ExportGetResponses = {
+    /**
+     * Response List Exports Api V1 Export  Get
+     *
+     * List of export jobs
+     */
+    200: Array<ExportJobStatusResponse> | ExportJobListResponse;
+};
+
+export type ListExportsApiV1ExportGetResponse = ListExportsApiV1ExportGetResponses[keyof ListExportsApiV1ExportGetResponses];
+
+export type CreateExportApiV1ExportPostData = {
+    body: ExportJobCreateRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/export/';
+};
+
+export type CreateExportApiV1ExportPostErrors = {
+    /**
+     * Invalid export request
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Not authorized
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+    /**
+     * Not implemented
+     */
+    501: unknown;
+};
+
+export type CreateExportApiV1ExportPostError = CreateExportApiV1ExportPostErrors[keyof CreateExportApiV1ExportPostErrors];
+
+export type CreateExportApiV1ExportPostResponses = {
+    /**
+     * Export job created and queued
+     */
+    202: ExportJobStatusResponse;
+};
+
+export type CreateExportApiV1ExportPostResponse = CreateExportApiV1ExportPostResponses[keyof CreateExportApiV1ExportPostResponses];
+
+export type DeleteExportJobApiV1ExportJobIdDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/v1/export/{job_id}';
+};
+
+export type DeleteExportJobApiV1ExportJobIdDeleteErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Not authorized
+     */
+    403: unknown;
+    /**
+     * Export job not found
+     */
+    404: unknown;
+    /**
+     * Cannot delete running job
+     */
+    409: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type DeleteExportJobApiV1ExportJobIdDeleteError = DeleteExportJobApiV1ExportJobIdDeleteErrors[keyof DeleteExportJobApiV1ExportJobIdDeleteErrors];
+
+export type DeleteExportJobApiV1ExportJobIdDeleteResponses = {
+    /**
+     * Export job deleted
+     */
+    204: void;
+};
+
+export type DeleteExportJobApiV1ExportJobIdDeleteResponse = DeleteExportJobApiV1ExportJobIdDeleteResponses[keyof DeleteExportJobApiV1ExportJobIdDeleteResponses];
+
+export type GetExportStatusApiV1ExportJobIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/v1/export/{job_id}';
+};
+
+export type GetExportStatusApiV1ExportJobIdGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Not authorized
+     */
+    403: unknown;
+    /**
+     * Export job not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type GetExportStatusApiV1ExportJobIdGetError = GetExportStatusApiV1ExportJobIdGetErrors[keyof GetExportStatusApiV1ExportJobIdGetErrors];
+
+export type GetExportStatusApiV1ExportJobIdGetResponses = {
+    /**
+     * Export job status
+     */
+    200: ExportJobStatusResponse;
+};
+
+export type GetExportStatusApiV1ExportJobIdGetResponse = GetExportStatusApiV1ExportJobIdGetResponses[keyof GetExportStatusApiV1ExportJobIdGetResponses];
+
+export type CancelExportJobApiV1ExportJobIdCancelPostData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/v1/export/{job_id}/cancel';
+};
+
+export type CancelExportJobApiV1ExportJobIdCancelPostErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Not authorized
+     */
+    403: unknown;
+    /**
+     * Export job not found
+     */
+    404: unknown;
+    /**
+     * Job already finished
+     */
+    409: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CancelExportJobApiV1ExportJobIdCancelPostError = CancelExportJobApiV1ExportJobIdCancelPostErrors[keyof CancelExportJobApiV1ExportJobIdCancelPostErrors];
+
+export type CancelExportJobApiV1ExportJobIdCancelPostResponses = {
+    /**
+     * Cancellation requested; job is now cancelled
+     */
+    200: ExportJobStatusResponse;
+};
+
+export type CancelExportJobApiV1ExportJobIdCancelPostResponse = CancelExportJobApiV1ExportJobIdCancelPostResponses[keyof CancelExportJobApiV1ExportJobIdCancelPostResponses];
+
+export type DownloadExportApiV1ExportJobIdDownloadGetData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/v1/export/{job_id}/download';
+};
+
+export type DownloadExportApiV1ExportJobIdDownloadGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Not authorized
+     */
+    403: unknown;
+    /**
+     * Export job not found or file not ready
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type DownloadExportApiV1ExportJobIdDownloadGetError = DownloadExportApiV1ExportJobIdDownloadGetErrors[keyof DownloadExportApiV1ExportJobIdDownloadGetErrors];
+
+export type DownloadExportApiV1ExportJobIdDownloadGetResponses = {
+    /**
+     * Export file
+     */
+    200: unknown;
+};
+
+export type DownloadExportSignedApiV1ExportJobIdDownloadSignedGetData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query: {
+        /**
+         * Uid
+         */
+        uid: string;
+        /**
+         * Exp
+         */
+        exp: number;
+        /**
+         * Sig
+         */
+        sig: string;
+    };
+    url: '/api/v1/export/{job_id}/download/signed';
+};
+
+export type DownloadExportSignedApiV1ExportJobIdDownloadSignedGetErrors = {
+    /**
+     * Invalid signature or expired
+     */
+    403: unknown;
+    /**
+     * Export job not found or file not ready
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type DownloadExportSignedApiV1ExportJobIdDownloadSignedGetError = DownloadExportSignedApiV1ExportJobIdDownloadSignedGetErrors[keyof DownloadExportSignedApiV1ExportJobIdDownloadSignedGetErrors];
+
+export type DownloadExportSignedApiV1ExportJobIdDownloadSignedGetResponses = {
+    /**
+     * Export file
+     */
+    200: unknown;
+};
+
+export type SignExportUrlApiV1ExportJobIdSignGetData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/v1/export/{job_id}/sign';
+};
+
+export type SignExportUrlApiV1ExportJobIdSignGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Not authorized
+     */
+    403: unknown;
+    /**
+     * Export job not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SignExportUrlApiV1ExportJobIdSignGetError = SignExportUrlApiV1ExportJobIdSignGetErrors[keyof SignExportUrlApiV1ExportJobIdSignGetErrors];
+
+export type SignExportUrlApiV1ExportJobIdSignGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: MediaSignedUrlResponse;
+};
+
+export type SignExportUrlApiV1ExportJobIdSignGetResponse = SignExportUrlApiV1ExportJobIdSignGetResponses[keyof SignExportUrlApiV1ExportJobIdSignGetResponses];
+
+export type GetGoalCategoriesApiV1GoalCategoriesGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/goal-categories';
+};
+
+export type GetGoalCategoriesApiV1GoalCategoriesGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetGoalCategoriesApiV1GoalCategoriesGetError = GetGoalCategoriesApiV1GoalCategoriesGetErrors[keyof GetGoalCategoriesApiV1GoalCategoriesGetErrors];
+
+export type GetGoalCategoriesApiV1GoalCategoriesGetResponses = {
+    /**
+     * Response Get Goal Categories Api V1 Goal Categories Get
+     *
+     * Successful Response
+     */
+    200: Array<GoalCategoryResponse>;
+};
+
+export type GetGoalCategoriesApiV1GoalCategoriesGetResponse = GetGoalCategoriesApiV1GoalCategoriesGetResponses[keyof GetGoalCategoriesApiV1GoalCategoriesGetResponses];
+
+export type CreateGoalCategoryApiV1GoalCategoriesPostData = {
+    body: GoalCategoryCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/goal-categories';
+};
+
+export type CreateGoalCategoryApiV1GoalCategoriesPostErrors = {
+    /**
+     * Invalid category data
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateGoalCategoryApiV1GoalCategoriesPostError = CreateGoalCategoryApiV1GoalCategoriesPostErrors[keyof CreateGoalCategoryApiV1GoalCategoriesPostErrors];
+
+export type CreateGoalCategoryApiV1GoalCategoriesPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: GoalCategoryResponse;
+};
+
+export type CreateGoalCategoryApiV1GoalCategoriesPostResponse = CreateGoalCategoryApiV1GoalCategoriesPostResponses[keyof CreateGoalCategoryApiV1GoalCategoriesPostResponses];
+
+export type ReorderGoalCategoriesApiV1GoalCategoriesReorderPutData = {
+    body: GoalCategoryReorderRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/goal-categories/reorder';
+};
+
+export type ReorderGoalCategoriesApiV1GoalCategoriesReorderPutErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReorderGoalCategoriesApiV1GoalCategoriesReorderPutError = ReorderGoalCategoriesApiV1GoalCategoriesReorderPutErrors[keyof ReorderGoalCategoriesApiV1GoalCategoriesReorderPutErrors];
+
+export type ReorderGoalCategoriesApiV1GoalCategoriesReorderPutResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type DeleteGoalCategoryApiV1GoalCategoriesCategoryIdDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * Category Id
+         */
+        category_id: string;
+    };
+    query?: never;
+    url: '/api/v1/goal-categories/{category_id}';
+};
+
+export type DeleteGoalCategoryApiV1GoalCategoriesCategoryIdDeleteErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Category not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteGoalCategoryApiV1GoalCategoriesCategoryIdDeleteError = DeleteGoalCategoryApiV1GoalCategoriesCategoryIdDeleteErrors[keyof DeleteGoalCategoryApiV1GoalCategoriesCategoryIdDeleteErrors];
+
+export type DeleteGoalCategoryApiV1GoalCategoriesCategoryIdDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type UpdateGoalCategoryApiV1GoalCategoriesCategoryIdPutData = {
+    body: GoalCategoryUpdate;
+    path: {
+        /**
+         * Category Id
+         */
+        category_id: string;
+    };
+    query?: never;
+    url: '/api/v1/goal-categories/{category_id}';
+};
+
+export type UpdateGoalCategoryApiV1GoalCategoriesCategoryIdPutErrors = {
+    /**
+     * Invalid category data
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Category not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateGoalCategoryApiV1GoalCategoriesCategoryIdPutError = UpdateGoalCategoryApiV1GoalCategoriesCategoryIdPutErrors[keyof UpdateGoalCategoryApiV1GoalCategoriesCategoryIdPutErrors];
+
+export type UpdateGoalCategoryApiV1GoalCategoriesCategoryIdPutResponses = {
+    /**
+     * Successful Response
+     */
+    200: GoalCategoryResponse;
+};
+
+export type UpdateGoalCategoryApiV1GoalCategoriesCategoryIdPutResponse = UpdateGoalCategoryApiV1GoalCategoriesCategoryIdPutResponses[keyof UpdateGoalCategoryApiV1GoalCategoriesCategoryIdPutResponses];
+
+export type GetGoalsApiV1GoalsGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Include Archived
+         */
+        include_archived?: boolean;
+    };
+    url: '/api/v1/goals';
+};
+
+export type GetGoalsApiV1GoalsGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetGoalsApiV1GoalsGetError = GetGoalsApiV1GoalsGetErrors[keyof GetGoalsApiV1GoalsGetErrors];
+
+export type GetGoalsApiV1GoalsGetResponses = {
+    /**
+     * Response Get Goals Api V1 Goals Get
+     *
+     * Successful Response
+     */
+    200: Array<GoalWithProgressResponse>;
+};
+
+export type GetGoalsApiV1GoalsGetResponse = GetGoalsApiV1GoalsGetResponses[keyof GetGoalsApiV1GoalsGetResponses];
+
+export type CreateGoalApiV1GoalsPostData = {
+    body: GoalCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/goals';
+};
+
+export type CreateGoalApiV1GoalsPostErrors = {
+    /**
+     * Invalid goal data
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateGoalApiV1GoalsPostError = CreateGoalApiV1GoalsPostErrors[keyof CreateGoalApiV1GoalsPostErrors];
+
+export type CreateGoalApiV1GoalsPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: GoalResponse;
+};
+
+export type CreateGoalApiV1GoalsPostResponse = CreateGoalApiV1GoalsPostResponses[keyof CreateGoalApiV1GoalsPostResponses];
+
+export type ReorderGoalsApiV1GoalsReorderPutData = {
+    body: GoalReorderRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/goals/reorder';
+};
+
+export type ReorderGoalsApiV1GoalsReorderPutErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ReorderGoalsApiV1GoalsReorderPutError = ReorderGoalsApiV1GoalsReorderPutErrors[keyof ReorderGoalsApiV1GoalsReorderPutErrors];
+
+export type ReorderGoalsApiV1GoalsReorderPutResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type DeleteGoalPermanentlyApiV1GoalsGoalIdDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * Goal Id
+         */
+        goal_id: string;
+    };
+    query?: never;
+    url: '/api/v1/goals/{goal_id}';
+};
+
+export type DeleteGoalPermanentlyApiV1GoalsGoalIdDeleteErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Goal not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type DeleteGoalPermanentlyApiV1GoalsGoalIdDeleteError = DeleteGoalPermanentlyApiV1GoalsGoalIdDeleteErrors[keyof DeleteGoalPermanentlyApiV1GoalsGoalIdDeleteErrors];
+
+export type DeleteGoalPermanentlyApiV1GoalsGoalIdDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteGoalPermanentlyApiV1GoalsGoalIdDeleteResponse = DeleteGoalPermanentlyApiV1GoalsGoalIdDeleteResponses[keyof DeleteGoalPermanentlyApiV1GoalsGoalIdDeleteResponses];
+
+export type UpdateGoalApiV1GoalsGoalIdPutData = {
+    body: GoalUpdate;
+    path: {
+        /**
+         * Goal Id
+         */
+        goal_id: string;
+    };
+    query?: never;
+    url: '/api/v1/goals/{goal_id}';
+};
+
+export type UpdateGoalApiV1GoalsGoalIdPutErrors = {
+    /**
+     * Invalid goal data
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Goal not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UpdateGoalApiV1GoalsGoalIdPutError = UpdateGoalApiV1GoalsGoalIdPutErrors[keyof UpdateGoalApiV1GoalsGoalIdPutErrors];
+
+export type UpdateGoalApiV1GoalsGoalIdPutResponses = {
+    /**
+     * Successful Response
+     */
+    200: GoalResponse;
+};
+
+export type UpdateGoalApiV1GoalsGoalIdPutResponse = UpdateGoalApiV1GoalsGoalIdPutResponses[keyof UpdateGoalApiV1GoalsGoalIdPutResponses];
+
+export type ArchiveGoalApiV1GoalsGoalIdArchivePatchData = {
+    body?: never;
+    path: {
+        /**
+         * Goal Id
+         */
+        goal_id: string;
+    };
+    query?: never;
+    url: '/api/v1/goals/{goal_id}/archive';
+};
+
+export type ArchiveGoalApiV1GoalsGoalIdArchivePatchErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Goal not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ArchiveGoalApiV1GoalsGoalIdArchivePatchError = ArchiveGoalApiV1GoalsGoalIdArchivePatchErrors[keyof ArchiveGoalApiV1GoalsGoalIdArchivePatchErrors];
+
+export type ArchiveGoalApiV1GoalsGoalIdArchivePatchResponses = {
+    /**
+     * Successful Response
+     */
+    200: GoalResponse;
+};
+
+export type ArchiveGoalApiV1GoalsGoalIdArchivePatchResponse = ArchiveGoalApiV1GoalsGoalIdArchivePatchResponses[keyof ArchiveGoalApiV1GoalsGoalIdArchivePatchResponses];
+
+export type GetGoalLogsApiV1GoalsGoalIdLogsGetData = {
+    body?: never;
+    path: {
+        /**
+         * Goal Id
+         */
+        goal_id: string;
+    };
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/goals/{goal_id}/logs';
+};
+
+export type GetGoalLogsApiV1GoalsGoalIdLogsGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Goal not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetGoalLogsApiV1GoalsGoalIdLogsGetError = GetGoalLogsApiV1GoalsGoalIdLogsGetErrors[keyof GetGoalLogsApiV1GoalsGoalIdLogsGetErrors];
+
+export type GetGoalLogsApiV1GoalsGoalIdLogsGetResponses = {
+    /**
+     * Response Get Goal Logs Api V1 Goals  Goal Id  Logs Get
+     *
+     * Successful Response
+     */
+    200: Array<GoalLogResponse>;
+};
+
+export type GetGoalLogsApiV1GoalsGoalIdLogsGetResponse = GetGoalLogsApiV1GoalsGoalIdLogsGetResponses[keyof GetGoalLogsApiV1GoalsGoalIdLogsGetResponses];
+
+export type ToggleGoalCompletionApiV1GoalsGoalIdTogglePostData = {
+    body: GoalToggleRequest;
+    path: {
+        /**
+         * Goal Id
+         */
+        goal_id: string;
+    };
+    query?: never;
+    url: '/api/v1/goals/{goal_id}/toggle';
+};
+
+export type ToggleGoalCompletionApiV1GoalsGoalIdTogglePostErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Goal not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ToggleGoalCompletionApiV1GoalsGoalIdTogglePostError = ToggleGoalCompletionApiV1GoalsGoalIdTogglePostErrors[keyof ToggleGoalCompletionApiV1GoalsGoalIdTogglePostErrors];
+
+export type ToggleGoalCompletionApiV1GoalsGoalIdTogglePostResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type UnarchiveGoalApiV1GoalsGoalIdUnarchivePostData = {
+    body?: never;
+    path: {
+        /**
+         * Goal Id
+         */
+        goal_id: string;
+    };
+    query?: never;
+    url: '/api/v1/goals/{goal_id}/unarchive';
+};
+
+export type UnarchiveGoalApiV1GoalsGoalIdUnarchivePostErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Goal not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type UnarchiveGoalApiV1GoalsGoalIdUnarchivePostError = UnarchiveGoalApiV1GoalsGoalIdUnarchivePostErrors[keyof UnarchiveGoalApiV1GoalsGoalIdUnarchivePostErrors];
+
+export type UnarchiveGoalApiV1GoalsGoalIdUnarchivePostResponses = {
+    /**
+     * Successful Response
+     */
+    200: GoalResponse;
+};
+
+export type UnarchiveGoalApiV1GoalsGoalIdUnarchivePostResponse = UnarchiveGoalApiV1GoalsGoalIdUnarchivePostResponses[keyof UnarchiveGoalApiV1GoalsGoalIdUnarchivePostResponses];
+
+export type HealthCheckApiV1HealthGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/health';
+};
+
+export type HealthCheckApiV1HealthGetErrors = {
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type HealthCheckApiV1HealthGetResponses = {
+    /**
+     * Response Health Check Api V1 Health Get
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type HealthCheckApiV1HealthGetResponse = HealthCheckApiV1HealthGetResponses[keyof HealthCheckApiV1HealthGetResponses];
+
+export type ListImportsApiV1ImportGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+        /**
+         * Cursor Created At
+         */
+        cursor_created_at?: string | null;
+        /**
+         * Cursor Id
+         */
+        cursor_id?: string | null;
+        /**
+         * Format
+         */
+        format?: 'page' | null;
+    };
+    url: '/api/v1/import/';
+};
+
+export type ListImportsApiV1ImportGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type ListImportsApiV1ImportGetError = ListImportsApiV1ImportGetErrors[keyof ListImportsApiV1ImportGetErrors];
+
+export type ListImportsApiV1ImportGetResponses = {
+    /**
+     * Response List Imports Api V1 Import  Get
+     *
+     * List of import jobs
+     */
+    200: Array<ImportJobStatusResponse> | ImportJobListResponse;
+};
+
+export type ListImportsApiV1ImportGetResponse = ListImportsApiV1ImportGetResponses[keyof ListImportsApiV1ImportGetResponses];
+
+export type UploadImportApiV1ImportUploadPostData = {
+    body: BodyUploadImportApiV1ImportUploadPost;
+    path?: never;
+    query?: never;
+    url: '/api/v1/import/upload';
+};
+
+export type UploadImportApiV1ImportUploadPostErrors = {
+    /**
+     * Invalid import file or request
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * File too large
+     */
+    413: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type UploadImportApiV1ImportUploadPostError = UploadImportApiV1ImportUploadPostErrors[keyof UploadImportApiV1ImportUploadPostErrors];
+
+export type UploadImportApiV1ImportUploadPostResponses = {
+    /**
+     * Import job created and queued
+     */
+    202: ImportJobStatusResponse;
+};
+
+export type UploadImportApiV1ImportUploadPostResponse = UploadImportApiV1ImportUploadPostResponses[keyof UploadImportApiV1ImportUploadPostResponses];
+
+export type DeleteImportJobApiV1ImportJobIdDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/v1/import/{job_id}';
+};
+
+export type DeleteImportJobApiV1ImportJobIdDeleteErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Not authorized
+     */
+    403: unknown;
+    /**
+     * Import job not found
+     */
+    404: unknown;
+    /**
+     * Cannot delete running job
+     */
+    409: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type DeleteImportJobApiV1ImportJobIdDeleteError = DeleteImportJobApiV1ImportJobIdDeleteErrors[keyof DeleteImportJobApiV1ImportJobIdDeleteErrors];
+
+export type DeleteImportJobApiV1ImportJobIdDeleteResponses = {
+    /**
+     * Import job deleted
+     */
+    204: void;
+};
+
+export type DeleteImportJobApiV1ImportJobIdDeleteResponse = DeleteImportJobApiV1ImportJobIdDeleteResponses[keyof DeleteImportJobApiV1ImportJobIdDeleteResponses];
+
+export type GetImportStatusApiV1ImportJobIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/v1/import/{job_id}';
+};
+
+export type GetImportStatusApiV1ImportJobIdGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Not authorized
+     */
+    403: unknown;
+    /**
+     * Import job not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type GetImportStatusApiV1ImportJobIdGetError = GetImportStatusApiV1ImportJobIdGetErrors[keyof GetImportStatusApiV1ImportJobIdGetErrors];
+
+export type GetImportStatusApiV1ImportJobIdGetResponses = {
+    /**
+     * Import job status
+     */
+    200: ImportJobStatusResponse;
+};
+
+export type GetImportStatusApiV1ImportJobIdGetResponse = GetImportStatusApiV1ImportJobIdGetResponses[keyof GetImportStatusApiV1ImportJobIdGetResponses];
+
+export type CancelImportJobApiV1ImportJobIdCancelPostData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/v1/import/{job_id}/cancel';
+};
+
+export type CancelImportJobApiV1ImportJobIdCancelPostErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Not authorized
+     */
+    403: unknown;
+    /**
+     * Import job not found
+     */
+    404: unknown;
+    /**
+     * Job already finished
+     */
+    409: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CancelImportJobApiV1ImportJobIdCancelPostError = CancelImportJobApiV1ImportJobIdCancelPostErrors[keyof CancelImportJobApiV1ImportJobIdCancelPostErrors];
+
+export type CancelImportJobApiV1ImportJobIdCancelPostResponses = {
+    /**
+     * Cancellation requested; job is now cancelled
+     */
+    200: ImportJobStatusResponse;
+};
+
+export type CancelImportJobApiV1ImportJobIdCancelPostResponse = CancelImportJobApiV1ImportJobIdCancelPostResponses[keyof CancelImportJobApiV1ImportJobIdCancelPostResponses];
+
+export type GetInstanceConfigApiV1InstanceConfigGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/instance/config';
+};
+
+export type GetInstanceConfigApiV1InstanceConfigGetErrors = {
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type GetInstanceConfigApiV1InstanceConfigGetResponses = {
+    /**
+     * Instance configuration retrieved successfully
+     */
+    200: InstanceConfigResponse;
+};
+
+export type GetInstanceConfigApiV1InstanceConfigGetResponse = GetInstanceConfigApiV1InstanceConfigGetResponses[keyof GetInstanceConfigApiV1InstanceConfigGetResponses];
+
+export type GetLicenseInfoApiV1InstanceLicenseInfoGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Refresh
+         */
+        refresh?: boolean;
+    };
+    url: '/api/v1/instance/license/info';
+};
+
+export type GetLicenseInfoApiV1InstanceLicenseInfoGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Admin access required
+     */
+    403: unknown;
+    /**
+     * No license registered for this installation
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+    /**
+     * Plus features module not available
+     */
+    501: unknown;
+    /**
+     * License installed, but the license server couldn't be reached
+     */
+    502: unknown;
+    /**
+     * Plus features module missing public key
+     */
+    503: unknown;
+};
+
+export type GetLicenseInfoApiV1InstanceLicenseInfoGetError = GetLicenseInfoApiV1InstanceLicenseInfoGetErrors[keyof GetLicenseInfoApiV1InstanceLicenseInfoGetErrors];
+
+export type GetLicenseInfoApiV1InstanceLicenseInfoGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: LicenseInfoResponse;
+};
+
+export type GetLicenseInfoApiV1InstanceLicenseInfoGetResponse = GetLicenseInfoApiV1InstanceLicenseInfoGetResponses[keyof GetLicenseInfoApiV1InstanceLicenseInfoGetResponses];
+
+export type RegisterLicenseApiV1InstanceLicenseRegisterPostData = {
+    body: LicenseRegisterRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/instance/license/register';
+};
+
+export type RegisterLicenseApiV1InstanceLicenseRegisterPostErrors = {
+    /**
+     * Invalid license key format or validation failed
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Admin access required
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type RegisterLicenseApiV1InstanceLicenseRegisterPostError = RegisterLicenseApiV1InstanceLicenseRegisterPostErrors[keyof RegisterLicenseApiV1InstanceLicenseRegisterPostErrors];
+
+export type RegisterLicenseApiV1InstanceLicenseRegisterPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: LicenseRegisterResponse;
+};
+
+export type RegisterLicenseApiV1InstanceLicenseRegisterPostResponse = RegisterLicenseApiV1InstanceLicenseRegisterPostResponses[keyof RegisterLicenseApiV1InstanceLicenseRegisterPostResponses];
+
+export type ResetLicenseApiV1InstanceLicenseResetPostData = {
+    body: LicenseResetRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/instance/license/reset';
+};
+
+export type ResetLicenseApiV1InstanceLicenseResetPostErrors = {
+    /**
+     * Invalid request or install_id mismatch
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Email verification failed
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Rate limit exceeded
+     */
+    429: unknown;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type ResetLicenseApiV1InstanceLicenseResetPostError = ResetLicenseApiV1InstanceLicenseResetPostErrors[keyof ResetLicenseApiV1InstanceLicenseResetPostErrors];
+
+export type ResetLicenseApiV1InstanceLicenseResetPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: LicenseResetResponse;
+};
+
+export type ResetLicenseApiV1InstanceLicenseResetPostResponse = ResetLicenseApiV1InstanceLicenseResetPostResponses[keyof ResetLicenseApiV1InstanceLicenseResetPostResponses];
+
+export type ForceVersionCheckApiV1InstanceVersionCheckPostData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/instance/version/check';
+};
+
+export type ForceVersionCheckApiV1InstanceVersionCheckPostErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Admin access required
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type ForceVersionCheckApiV1InstanceVersionCheckPostError = ForceVersionCheckApiV1InstanceVersionCheckPostErrors[keyof ForceVersionCheckApiV1InstanceVersionCheckPostErrors];
+
+export type ForceVersionCheckApiV1InstanceVersionCheckPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: ForceVersionCheckResponse;
+};
+
+export type ForceVersionCheckApiV1InstanceVersionCheckPostResponse = ForceVersionCheckApiV1InstanceVersionCheckPostResponses[keyof ForceVersionCheckApiV1InstanceVersionCheckPostResponses];
+
+export type GetVersionCheckEnabledApiV1InstanceVersionCheckEnabledGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/instance/version/check/enabled';
+};
+
+export type GetVersionCheckEnabledApiV1InstanceVersionCheckEnabledGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Admin access required
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type GetVersionCheckEnabledApiV1InstanceVersionCheckEnabledGetError = GetVersionCheckEnabledApiV1InstanceVersionCheckEnabledGetErrors[keyof GetVersionCheckEnabledApiV1InstanceVersionCheckEnabledGetErrors];
+
+export type GetVersionCheckEnabledApiV1InstanceVersionCheckEnabledGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: VersionCheckEnabledResponse;
+};
+
+export type GetVersionCheckEnabledApiV1InstanceVersionCheckEnabledGetResponse = GetVersionCheckEnabledApiV1InstanceVersionCheckEnabledGetResponses[keyof GetVersionCheckEnabledApiV1InstanceVersionCheckEnabledGetResponses];
+
+export type UpdateVersionCheckEnabledApiV1InstanceVersionCheckEnabledPutData = {
+    body: VersionCheckEnabledUpdate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/instance/version/check/enabled';
+};
+
+export type UpdateVersionCheckEnabledApiV1InstanceVersionCheckEnabledPutErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Admin access required
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type UpdateVersionCheckEnabledApiV1InstanceVersionCheckEnabledPutError = UpdateVersionCheckEnabledApiV1InstanceVersionCheckEnabledPutErrors[keyof UpdateVersionCheckEnabledApiV1InstanceVersionCheckEnabledPutErrors];
+
+export type UpdateVersionCheckEnabledApiV1InstanceVersionCheckEnabledPutResponses = {
+    /**
+     * Successful Response
+     */
+    200: VersionCheckEnabledResponse;
+};
+
+export type UpdateVersionCheckEnabledApiV1InstanceVersionCheckEnabledPutResponse = UpdateVersionCheckEnabledApiV1InstanceVersionCheckEnabledPutResponses[keyof UpdateVersionCheckEnabledApiV1InstanceVersionCheckEnabledPutResponses];
+
+export type GetVersionInfoApiV1InstanceVersionInfoGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/instance/version/info';
+};
+
+export type GetVersionInfoApiV1InstanceVersionInfoGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Admin access required
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type GetVersionInfoApiV1InstanceVersionInfoGetError = GetVersionInfoApiV1InstanceVersionInfoGetErrors[keyof GetVersionInfoApiV1InstanceVersionInfoGetErrors];
+
+export type GetVersionInfoApiV1InstanceVersionInfoGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: VersionInfoResponse;
+};
+
+export type GetVersionInfoApiV1InstanceVersionInfoGetResponse = GetVersionInfoApiV1InstanceVersionInfoGetResponses[keyof GetVersionInfoApiV1InstanceVersionInfoGetResponses];
+
+export type ConnectApiV1IntegrationsConnectPostData = {
+    body: IntegrationConnectRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/integrations/connect';
+};
+
+export type ConnectApiV1IntegrationsConnectPostErrors = {
+    /**
+     * Invalid provider or credentials
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Failed to connect to provider
+     */
+    500: unknown;
+};
+
+export type ConnectApiV1IntegrationsConnectPostError = ConnectApiV1IntegrationsConnectPostErrors[keyof ConnectApiV1IntegrationsConnectPostErrors];
+
+export type ConnectApiV1IntegrationsConnectPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: IntegrationConnectResponse;
+};
+
+export type ConnectApiV1IntegrationsConnectPostResponse = ConnectApiV1IntegrationsConnectPostResponses[keyof ConnectApiV1IntegrationsConnectPostResponses];
+
+export type EnteAccountCollectionDiffApiV1IntegrationsEnteAccountCollectionDiffGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Auth-Token
+         */
+        'X-Auth-Token'?: string | null;
+    };
+    path?: never;
+    query: {
+        /**
+         * Collectionid
+         */
+        collectionID: string;
+        /**
+         * Sincetime
+         */
+        sinceTime?: number;
+    };
+    url: '/api/v1/integrations/ente/account/collection-diff';
+};
+
+export type EnteAccountCollectionDiffApiV1IntegrationsEnteAccountCollectionDiffGetErrors = {
+    /**
+     * Invalid request
+     */
+    400: unknown;
+    /**
+     * Not authenticated or museum token rejected
+     */
+    401: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Ente server error
+     */
+    502: unknown;
+};
+
+export type EnteAccountCollectionDiffApiV1IntegrationsEnteAccountCollectionDiffGetError = EnteAccountCollectionDiffApiV1IntegrationsEnteAccountCollectionDiffGetErrors[keyof EnteAccountCollectionDiffApiV1IntegrationsEnteAccountCollectionDiffGetErrors];
+
+export type EnteAccountCollectionDiffApiV1IntegrationsEnteAccountCollectionDiffGetResponses = {
+    /**
+     * Response Ente Account Collection Diff Api V1 Integrations Ente Account Collection Diff Get
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type EnteAccountCollectionDiffApiV1IntegrationsEnteAccountCollectionDiffGetResponse = EnteAccountCollectionDiffApiV1IntegrationsEnteAccountCollectionDiffGetResponses[keyof EnteAccountCollectionDiffApiV1IntegrationsEnteAccountCollectionDiffGetResponses];
+
+export type EnteAccountCollectionsApiV1IntegrationsEnteAccountCollectionsGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Auth-Token
+         */
+        'X-Auth-Token'?: string | null;
+    };
+    path?: never;
+    query?: {
+        /**
+         * Sincetime
+         */
+        sinceTime?: number;
+    };
+    url: '/api/v1/integrations/ente/account/collections';
+};
+
+export type EnteAccountCollectionsApiV1IntegrationsEnteAccountCollectionsGetErrors = {
+    /**
+     * Invalid request
+     */
+    400: unknown;
+    /**
+     * Not authenticated or museum token rejected
+     */
+    401: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Ente server error
+     */
+    502: unknown;
+};
+
+export type EnteAccountCollectionsApiV1IntegrationsEnteAccountCollectionsGetError = EnteAccountCollectionsApiV1IntegrationsEnteAccountCollectionsGetErrors[keyof EnteAccountCollectionsApiV1IntegrationsEnteAccountCollectionsGetErrors];
+
+export type EnteAccountCollectionsApiV1IntegrationsEnteAccountCollectionsGetResponses = {
+    /**
+     * Response Ente Account Collections Api V1 Integrations Ente Account Collections Get
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type EnteAccountCollectionsApiV1IntegrationsEnteAccountCollectionsGetResponse = EnteAccountCollectionsApiV1IntegrationsEnteAccountCollectionsGetResponses[keyof EnteAccountCollectionsApiV1IntegrationsEnteAccountCollectionsGetResponses];
+
+export type EnteAccountCreateSessionApiV1IntegrationsEnteAccountCreateSessionPostData = {
+    /**
+     * Body
+     */
+    body: {
+        [key: string]: unknown;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/integrations/ente/account/create-session';
+};
+
+export type EnteAccountCreateSessionApiV1IntegrationsEnteAccountCreateSessionPostErrors = {
+    /**
+     * Invalid SRP payload
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Ente server error
+     */
+    502: unknown;
+};
+
+export type EnteAccountCreateSessionApiV1IntegrationsEnteAccountCreateSessionPostError = EnteAccountCreateSessionApiV1IntegrationsEnteAccountCreateSessionPostErrors[keyof EnteAccountCreateSessionApiV1IntegrationsEnteAccountCreateSessionPostErrors];
+
+export type EnteAccountCreateSessionApiV1IntegrationsEnteAccountCreateSessionPostResponses = {
+    /**
+     * Response Ente Account Create Session Api V1 Integrations Ente Account Create Session Post
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type EnteAccountCreateSessionApiV1IntegrationsEnteAccountCreateSessionPostResponse = EnteAccountCreateSessionApiV1IntegrationsEnteAccountCreateSessionPostResponses[keyof EnteAccountCreateSessionApiV1IntegrationsEnteAccountCreateSessionPostResponses];
+
+export type EnteAccountDownloadApiV1IntegrationsEnteAccountDownloadFileIdGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Auth-Token
+         */
+        'X-Auth-Token'?: string | null;
+    };
+    path: {
+        /**
+         * File Id
+         */
+        file_id: number;
+    };
+    query?: never;
+    url: '/api/v1/integrations/ente/account/download/{file_id}';
+};
+
+export type EnteAccountDownloadApiV1IntegrationsEnteAccountDownloadFileIdGetErrors = {
+    /**
+     * Invalid file id
+     */
+    400: unknown;
+    /**
+     * Not authenticated or museum token rejected
+     */
+    401: unknown;
+    /**
+     * File not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Ente server error
+     */
+    502: unknown;
+};
+
+export type EnteAccountDownloadApiV1IntegrationsEnteAccountDownloadFileIdGetError = EnteAccountDownloadApiV1IntegrationsEnteAccountDownloadFileIdGetErrors[keyof EnteAccountDownloadApiV1IntegrationsEnteAccountDownloadFileIdGetErrors];
+
+export type EnteAccountDownloadApiV1IntegrationsEnteAccountDownloadFileIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type EnteAccountLogoutApiV1IntegrationsEnteAccountLogoutPostData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Auth-Token
+         */
+        'X-Auth-Token'?: string | null;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/integrations/ente/account/logout';
+};
+
+export type EnteAccountLogoutApiV1IntegrationsEnteAccountLogoutPostErrors = {
+    /**
+     * Invalid request
+     */
+    400: unknown;
+    /**
+     * Not authenticated or museum token rejected
+     */
+    401: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Ente server error
+     */
+    502: unknown;
+};
+
+export type EnteAccountLogoutApiV1IntegrationsEnteAccountLogoutPostError = EnteAccountLogoutApiV1IntegrationsEnteAccountLogoutPostErrors[keyof EnteAccountLogoutApiV1IntegrationsEnteAccountLogoutPostErrors];
+
+export type EnteAccountLogoutApiV1IntegrationsEnteAccountLogoutPostResponses = {
+    /**
+     * Response Ente Account Logout Api V1 Integrations Ente Account Logout Post
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type EnteAccountLogoutApiV1IntegrationsEnteAccountLogoutPostResponse = EnteAccountLogoutApiV1IntegrationsEnteAccountLogoutPostResponses[keyof EnteAccountLogoutApiV1IntegrationsEnteAccountLogoutPostResponses];
+
+export type EnteAccountPreviewApiV1IntegrationsEnteAccountPreviewFileIdGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * X-Auth-Token
+         */
+        'X-Auth-Token'?: string | null;
+    };
+    path: {
+        /**
+         * File Id
+         */
+        file_id: number;
+    };
+    query?: never;
+    url: '/api/v1/integrations/ente/account/preview/{file_id}';
+};
+
+export type EnteAccountPreviewApiV1IntegrationsEnteAccountPreviewFileIdGetErrors = {
+    /**
+     * Invalid file id
+     */
+    400: unknown;
+    /**
+     * Not authenticated or museum token rejected
+     */
+    401: unknown;
+    /**
+     * File not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Ente server error
+     */
+    502: unknown;
+};
+
+export type EnteAccountPreviewApiV1IntegrationsEnteAccountPreviewFileIdGetError = EnteAccountPreviewApiV1IntegrationsEnteAccountPreviewFileIdGetErrors[keyof EnteAccountPreviewApiV1IntegrationsEnteAccountPreviewFileIdGetErrors];
+
+export type EnteAccountPreviewApiV1IntegrationsEnteAccountPreviewFileIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type EnteAccountSrpAttributesApiV1IntegrationsEnteAccountSrpAttributesGetData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Email
+         */
+        email: string;
+    };
+    url: '/api/v1/integrations/ente/account/srp-attributes';
+};
+
+export type EnteAccountSrpAttributesApiV1IntegrationsEnteAccountSrpAttributesGetErrors = {
+    /**
+     * Invalid email or Ente server error
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * No Ente account with that email
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Ente server error
+     */
+    502: unknown;
+};
+
+export type EnteAccountSrpAttributesApiV1IntegrationsEnteAccountSrpAttributesGetError = EnteAccountSrpAttributesApiV1IntegrationsEnteAccountSrpAttributesGetErrors[keyof EnteAccountSrpAttributesApiV1IntegrationsEnteAccountSrpAttributesGetErrors];
+
+export type EnteAccountSrpAttributesApiV1IntegrationsEnteAccountSrpAttributesGetResponses = {
+    /**
+     * Response Ente Account Srp Attributes Api V1 Integrations Ente Account Srp Attributes Get
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type EnteAccountSrpAttributesApiV1IntegrationsEnteAccountSrpAttributesGetResponse = EnteAccountSrpAttributesApiV1IntegrationsEnteAccountSrpAttributesGetResponses[keyof EnteAccountSrpAttributesApiV1IntegrationsEnteAccountSrpAttributesGetResponses];
+
+export type EnteAccountTwoFactorVerifyApiV1IntegrationsEnteAccountTwoFactorVerifyPostData = {
+    /**
+     * Body
+     */
+    body: {
+        [key: string]: unknown;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/integrations/ente/account/two-factor-verify';
+};
+
+export type EnteAccountTwoFactorVerifyApiV1IntegrationsEnteAccountTwoFactorVerifyPostErrors = {
+    /**
+     * Invalid TOTP code
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Ente server error
+     */
+    502: unknown;
+};
+
+export type EnteAccountTwoFactorVerifyApiV1IntegrationsEnteAccountTwoFactorVerifyPostError = EnteAccountTwoFactorVerifyApiV1IntegrationsEnteAccountTwoFactorVerifyPostErrors[keyof EnteAccountTwoFactorVerifyApiV1IntegrationsEnteAccountTwoFactorVerifyPostErrors];
+
+export type EnteAccountTwoFactorVerifyApiV1IntegrationsEnteAccountTwoFactorVerifyPostResponses = {
+    /**
+     * Response Ente Account Two Factor Verify Api V1 Integrations Ente Account Two Factor Verify Post
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type EnteAccountTwoFactorVerifyApiV1IntegrationsEnteAccountTwoFactorVerifyPostResponse = EnteAccountTwoFactorVerifyApiV1IntegrationsEnteAccountTwoFactorVerifyPostResponses[keyof EnteAccountTwoFactorVerifyApiV1IntegrationsEnteAccountTwoFactorVerifyPostResponses];
+
+export type EnteAccountVerifySessionApiV1IntegrationsEnteAccountVerifySessionPostData = {
+    /**
+     * Body
+     */
+    body: {
+        [key: string]: unknown;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/integrations/ente/account/verify-session';
+};
+
+export type EnteAccountVerifySessionApiV1IntegrationsEnteAccountVerifySessionPostErrors = {
+    /**
+     * Invalid SRP payload
+     */
+    400: unknown;
+    /**
+     * Not authenticated (journiv or museum SRP failure)
+     */
+    401: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Ente server error
+     */
+    502: unknown;
+};
+
+export type EnteAccountVerifySessionApiV1IntegrationsEnteAccountVerifySessionPostError = EnteAccountVerifySessionApiV1IntegrationsEnteAccountVerifySessionPostErrors[keyof EnteAccountVerifySessionApiV1IntegrationsEnteAccountVerifySessionPostErrors];
+
+export type EnteAccountVerifySessionApiV1IntegrationsEnteAccountVerifySessionPostResponses = {
+    /**
+     * Response Ente Account Verify Session Api V1 Integrations Ente Account Verify Session Post
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type EnteAccountVerifySessionApiV1IntegrationsEnteAccountVerifySessionPostResponse = EnteAccountVerifySessionApiV1IntegrationsEnteAccountVerifySessionPostResponses[keyof EnteAccountVerifySessionApiV1IntegrationsEnteAccountVerifySessionPostResponses];
+
+export type EnteDiffApiV1IntegrationsEnteDiffGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Sincetime
+         */
+        sinceTime?: number;
+    };
+    url: '/api/v1/integrations/ente/diff';
+};
+
+export type EnteDiffApiV1IntegrationsEnteDiffGetErrors = {
+    /**
+     * Ente integration not connected or invalid request
+     */
+    400: unknown;
+    /**
+     * Not authenticated or Ente token rejected
+     */
+    401: unknown;
+    /**
+     * Album not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Ente server error
+     */
+    502: unknown;
+};
+
+export type EnteDiffApiV1IntegrationsEnteDiffGetError = EnteDiffApiV1IntegrationsEnteDiffGetErrors[keyof EnteDiffApiV1IntegrationsEnteDiffGetErrors];
+
+export type EnteDiffApiV1IntegrationsEnteDiffGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type EnteDownloadApiV1IntegrationsEnteDownloadFileIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * File Id
+         */
+        file_id: number;
+    };
+    query?: never;
+    url: '/api/v1/integrations/ente/download/{file_id}';
+};
+
+export type EnteDownloadApiV1IntegrationsEnteDownloadFileIdGetErrors = {
+    /**
+     * Ente integration not connected or invalid file id
+     */
+    400: unknown;
+    /**
+     * Not authenticated or Ente token rejected
+     */
+    401: unknown;
+    /**
+     * Asset not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Ente server error
+     */
+    502: unknown;
+};
+
+export type EnteDownloadApiV1IntegrationsEnteDownloadFileIdGetError = EnteDownloadApiV1IntegrationsEnteDownloadFileIdGetErrors[keyof EnteDownloadApiV1IntegrationsEnteDownloadFileIdGetErrors];
+
+export type EnteDownloadApiV1IntegrationsEnteDownloadFileIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type EntePreviewApiV1IntegrationsEntePreviewFileIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * File Id
+         */
+        file_id: number;
+    };
+    query?: never;
+    url: '/api/v1/integrations/ente/preview/{file_id}';
+};
+
+export type EntePreviewApiV1IntegrationsEntePreviewFileIdGetErrors = {
+    /**
+     * Ente integration not connected or invalid file id
+     */
+    400: unknown;
+    /**
+     * Not authenticated or Ente token rejected
+     */
+    401: unknown;
+    /**
+     * Asset not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Ente server error
+     */
+    502: unknown;
+};
+
+export type EntePreviewApiV1IntegrationsEntePreviewFileIdGetError = EntePreviewApiV1IntegrationsEntePreviewFileIdGetErrors[keyof EntePreviewApiV1IntegrationsEntePreviewFileIdGetErrors];
+
+export type EntePreviewApiV1IntegrationsEntePreviewFileIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type GetImmichAssetFacesBatchApiV1IntegrationsImmichAssetsFacesBatchPostData = {
+    body: ImmichBatchFacesRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/integrations/immich/assets/faces:batch';
+};
+
+export type GetImmichAssetFacesBatchApiV1IntegrationsImmichAssetsFacesBatchPostErrors = {
+    /**
+     * Immich integration not connected or invalid request
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Failed to retrieve Immich faces
+     */
+    500: unknown;
+};
+
+export type GetImmichAssetFacesBatchApiV1IntegrationsImmichAssetsFacesBatchPostError = GetImmichAssetFacesBatchApiV1IntegrationsImmichAssetsFacesBatchPostErrors[keyof GetImmichAssetFacesBatchApiV1IntegrationsImmichAssetsFacesBatchPostErrors];
+
+export type GetImmichAssetFacesBatchApiV1IntegrationsImmichAssetsFacesBatchPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: ImmichBatchFacesResponse;
+};
+
+export type GetImmichAssetFacesBatchApiV1IntegrationsImmichAssetsFacesBatchPostResponse = GetImmichAssetFacesBatchApiV1IntegrationsImmichAssetsFacesBatchPostResponses[keyof GetImmichAssetFacesBatchApiV1IntegrationsImmichAssetsFacesBatchPostResponses];
+
+export type GetImmichAssetFacesApiV1IntegrationsImmichAssetsAssetIdFacesGetData = {
+    body?: never;
+    path: {
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query?: {
+        /**
+         * Refresh
+         */
+        refresh?: boolean;
+    };
+    url: '/api/v1/integrations/immich/assets/{asset_id}/faces';
+};
+
+export type GetImmichAssetFacesApiV1IntegrationsImmichAssetsAssetIdFacesGetErrors = {
+    /**
+     * Immich integration not connected or invalid request
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Failed to retrieve Immich faces
+     */
+    500: unknown;
+};
+
+export type GetImmichAssetFacesApiV1IntegrationsImmichAssetsAssetIdFacesGetError = GetImmichAssetFacesApiV1IntegrationsImmichAssetsAssetIdFacesGetErrors[keyof GetImmichAssetFacesApiV1IntegrationsImmichAssetsAssetIdFacesGetErrors];
+
+export type GetImmichAssetFacesApiV1IntegrationsImmichAssetsAssetIdFacesGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ImmichAssetFacesResponse;
+};
+
+export type GetImmichAssetFacesApiV1IntegrationsImmichAssetsAssetIdFacesGetResponse = GetImmichAssetFacesApiV1IntegrationsImmichAssetsAssetIdFacesGetResponses[keyof GetImmichAssetFacesApiV1IntegrationsImmichAssetsAssetIdFacesGetResponses];
+
+export type ListImmichPeopleApiV1IntegrationsImmichPeopleGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Page
+         */
+        page?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Search
+         */
+        search?: string | null;
+        /**
+         * Include Hidden
+         */
+        include_hidden?: boolean;
+        /**
+         * Mapped
+         */
+        mapped?: string;
+    };
+    url: '/api/v1/integrations/immich/people';
+};
+
+export type ListImmichPeopleApiV1IntegrationsImmichPeopleGetErrors = {
+    /**
+     * Immich integration not connected or invalid request
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Failed to retrieve Immich people
+     */
+    500: unknown;
+};
+
+export type ListImmichPeopleApiV1IntegrationsImmichPeopleGetError = ListImmichPeopleApiV1IntegrationsImmichPeopleGetErrors[keyof ListImmichPeopleApiV1IntegrationsImmichPeopleGetErrors];
+
+export type ListImmichPeopleApiV1IntegrationsImmichPeopleGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ImmichPeopleListResponse;
+};
+
+export type ListImmichPeopleApiV1IntegrationsImmichPeopleGetResponse = ListImmichPeopleApiV1IntegrationsImmichPeopleGetResponses[keyof ListImmichPeopleApiV1IntegrationsImmichPeopleGetResponses];
+
+export type ImportImmichPeopleApiV1IntegrationsImmichPeopleImportPostData = {
+    body: ImmichPeopleImportRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/integrations/immich/people/import';
+};
+
+export type ImportImmichPeopleApiV1IntegrationsImmichPeopleImportPostErrors = {
+    /**
+     * Immich integration not connected or invalid request
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Failed to import Immich people
+     */
+    500: unknown;
+};
+
+export type ImportImmichPeopleApiV1IntegrationsImmichPeopleImportPostError = ImportImmichPeopleApiV1IntegrationsImmichPeopleImportPostErrors[keyof ImportImmichPeopleApiV1IntegrationsImmichPeopleImportPostErrors];
+
+export type ImportImmichPeopleApiV1IntegrationsImmichPeopleImportPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: ImmichPeopleImportResponse;
+};
+
+export type ImportImmichPeopleApiV1IntegrationsImmichPeopleImportPostResponse = ImportImmichPeopleApiV1IntegrationsImmichPeopleImportPostResponses[keyof ImportImmichPeopleApiV1IntegrationsImmichPeopleImportPostResponses];
+
+export type ProxyImmichPersonThumbnailApiV1IntegrationsImmichProxyPeopleExternalPersonIdThumbnailGetData = {
+    body?: never;
+    path: {
+        /**
+         * External Person Id
+         */
+        external_person_id: string;
+    };
+    query: {
+        /**
+         * Uid
+         */
+        uid: string;
+        /**
+         * Exp
+         */
+        exp: number;
+        /**
+         * Sig
+         */
+        sig: string;
+    };
+    url: '/api/v1/integrations/immich/proxy/people/{external_person_id}/thumbnail';
+};
+
+export type ProxyImmichPersonThumbnailApiV1IntegrationsImmichProxyPeopleExternalPersonIdThumbnailGetErrors = {
+    /**
+     * Invalid signature or provider authentication failed
+     */
+    401: unknown;
+    /**
+     * Person thumbnail not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Failed to fetch person thumbnail
+     */
+    500: unknown;
+};
+
+export type ProxyImmichPersonThumbnailApiV1IntegrationsImmichProxyPeopleExternalPersonIdThumbnailGetError = ProxyImmichPersonThumbnailApiV1IntegrationsImmichProxyPeopleExternalPersonIdThumbnailGetErrors[keyof ProxyImmichPersonThumbnailApiV1IntegrationsImmichProxyPeopleExternalPersonIdThumbnailGetErrors];
+
+export type ProxyImmichPersonThumbnailApiV1IntegrationsImmichProxyPeopleExternalPersonIdThumbnailGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type ListAssetsApiV1IntegrationsProviderAssetsGetData = {
+    body?: never;
+    path: {
+        provider: IntegrationProvider;
+    };
+    query?: {
+        /**
+         * Page
+         */
+        page?: number;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Force Refresh
+         */
+        force_refresh?: boolean;
+    };
+    url: '/api/v1/integrations/{provider}/assets';
+};
+
+export type ListAssetsApiV1IntegrationsProviderAssetsGetErrors = {
+    /**
+     * Invalid request parameters
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Failed to retrieve assets
+     */
+    500: unknown;
+};
+
+export type ListAssetsApiV1IntegrationsProviderAssetsGetError = ListAssetsApiV1IntegrationsProviderAssetsGetErrors[keyof ListAssetsApiV1IntegrationsProviderAssetsGetErrors];
+
+export type ListAssetsApiV1IntegrationsProviderAssetsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: IntegrationAssetsListResponse;
+};
+
+export type ListAssetsApiV1IntegrationsProviderAssetsGetResponse = ListAssetsApiV1IntegrationsProviderAssetsGetResponses[keyof ListAssetsApiV1IntegrationsProviderAssetsGetResponses];
+
+export type DisconnectApiV1IntegrationsProviderDisconnectDeleteData = {
+    body?: never;
+    path: {
+        provider: IntegrationProvider;
+    };
+    query?: never;
+    url: '/api/v1/integrations/{provider}/disconnect';
+};
+
+export type DisconnectApiV1IntegrationsProviderDisconnectDeleteErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Integration not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Failed to disconnect
+     */
+    500: unknown;
+};
+
+export type DisconnectApiV1IntegrationsProviderDisconnectDeleteError = DisconnectApiV1IntegrationsProviderDisconnectDeleteErrors[keyof DisconnectApiV1IntegrationsProviderDisconnectDeleteErrors];
+
+export type DisconnectApiV1IntegrationsProviderDisconnectDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DisconnectApiV1IntegrationsProviderDisconnectDeleteResponse = DisconnectApiV1IntegrationsProviderDisconnectDeleteResponses[keyof DisconnectApiV1IntegrationsProviderDisconnectDeleteResponses];
+
+export type ProxyOriginalApiV1IntegrationsProviderProxyAssetIdOriginalGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * Range
+         */
+        Range?: string | null;
+    };
+    path: {
+        provider: IntegrationProvider;
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query: {
+        /**
+         * Uid
+         */
+        uid: string;
+        /**
+         * Exp
+         */
+        exp: number;
+        /**
+         * Sig
+         */
+        sig: string;
+    };
+    url: '/api/v1/integrations/{provider}/proxy/{asset_id}/original';
+};
+
+export type ProxyOriginalApiV1IntegrationsProviderProxyAssetIdOriginalGetErrors = {
+    /**
+     * Integration not found or inactive
+     */
+    400: unknown;
+    /**
+     * Not authenticated or provider authentication failed
+     */
+    401: unknown;
+    /**
+     * Asset not found
+     */
+    404: unknown;
+    /**
+     * Range not satisfiable
+     */
+    416: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Failed to fetch original file
+     */
+    500: unknown;
+};
+
+export type ProxyOriginalApiV1IntegrationsProviderProxyAssetIdOriginalGetError = ProxyOriginalApiV1IntegrationsProviderProxyAssetIdOriginalGetErrors[keyof ProxyOriginalApiV1IntegrationsProviderProxyAssetIdOriginalGetErrors];
+
+export type ProxyOriginalApiV1IntegrationsProviderProxyAssetIdOriginalGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type ProxyThumbnailApiV1IntegrationsProviderProxyAssetIdThumbnailGetData = {
+    body?: never;
+    path: {
+        provider: IntegrationProvider;
+        /**
+         * Asset Id
+         */
+        asset_id: string;
+    };
+    query: {
+        /**
+         * Uid
+         */
+        uid: string;
+        /**
+         * Exp
+         */
+        exp: number;
+        /**
+         * Sig
+         */
+        sig: string;
+    };
+    url: '/api/v1/integrations/{provider}/proxy/{asset_id}/thumbnail';
+};
+
+export type ProxyThumbnailApiV1IntegrationsProviderProxyAssetIdThumbnailGetErrors = {
+    /**
+     * Integration not found or inactive
+     */
+    400: unknown;
+    /**
+     * Not authenticated or provider authentication failed
+     */
+    401: unknown;
+    /**
+     * Asset not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Failed to fetch thumbnail
+     */
+    500: unknown;
+};
+
+export type ProxyThumbnailApiV1IntegrationsProviderProxyAssetIdThumbnailGetError = ProxyThumbnailApiV1IntegrationsProviderProxyAssetIdThumbnailGetErrors[keyof ProxyThumbnailApiV1IntegrationsProviderProxyAssetIdThumbnailGetErrors];
+
+export type ProxyThumbnailApiV1IntegrationsProviderProxyAssetIdThumbnailGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type UpdateSettingsApiV1IntegrationsProviderSettingsPutData = {
+    body: IntegrationSettingsUpdateRequest;
+    path: {
+        provider: IntegrationProvider;
+    };
+    query?: never;
+    url: '/api/v1/integrations/{provider}/settings';
+};
+
+export type UpdateSettingsApiV1IntegrationsProviderSettingsPutErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Integration not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Failed to update settings
+     */
+    500: unknown;
+};
+
+export type UpdateSettingsApiV1IntegrationsProviderSettingsPutError = UpdateSettingsApiV1IntegrationsProviderSettingsPutErrors[keyof UpdateSettingsApiV1IntegrationsProviderSettingsPutErrors];
+
+export type UpdateSettingsApiV1IntegrationsProviderSettingsPutResponses = {
+    /**
+     * Successful Response
+     */
+    200: IntegrationStatusResponse;
+};
+
+export type UpdateSettingsApiV1IntegrationsProviderSettingsPutResponse = UpdateSettingsApiV1IntegrationsProviderSettingsPutResponses[keyof UpdateSettingsApiV1IntegrationsProviderSettingsPutResponses];
+
+export type GetStatusApiV1IntegrationsProviderStatusGetData = {
+    body?: never;
+    path: {
+        provider: IntegrationProvider;
+    };
+    query?: never;
+    url: '/api/v1/integrations/{provider}/status';
+};
+
+export type GetStatusApiV1IntegrationsProviderStatusGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Failed to retrieve status
+     */
+    500: unknown;
+};
+
+export type GetStatusApiV1IntegrationsProviderStatusGetError = GetStatusApiV1IntegrationsProviderStatusGetErrors[keyof GetStatusApiV1IntegrationsProviderStatusGetErrors];
+
+export type GetStatusApiV1IntegrationsProviderStatusGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: IntegrationStatusResponse;
+};
+
+export type GetStatusApiV1IntegrationsProviderStatusGetResponse = GetStatusApiV1IntegrationsProviderStatusGetResponses[keyof GetStatusApiV1IntegrationsProviderStatusGetResponses];
+
+export type TriggerSyncApiV1IntegrationsProviderSyncPostData = {
+    body?: never;
+    path: {
+        provider: IntegrationProvider;
+    };
+    query?: never;
+    url: '/api/v1/integrations/{provider}/sync';
+};
+
+export type TriggerSyncApiV1IntegrationsProviderSyncPostErrors = {
+    /**
+     * Integration not connected or disabled
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Failed to start sync
+     */
+    500: unknown;
+};
+
+export type TriggerSyncApiV1IntegrationsProviderSyncPostError = TriggerSyncApiV1IntegrationsProviderSyncPostErrors[keyof TriggerSyncApiV1IntegrationsProviderSyncPostErrors];
+
+export type TriggerSyncApiV1IntegrationsProviderSyncPostResponses = {
+    /**
+     * Response Trigger Sync Api V1 Integrations  Provider  Sync Post
+     *
+     * Successful Response
+     */
+    202: {
+        [key: string]: unknown;
+    };
+};
+
+export type TriggerSyncApiV1IntegrationsProviderSyncPostResponse = TriggerSyncApiV1IntegrationsProviderSyncPostResponses[keyof TriggerSyncApiV1IntegrationsProviderSyncPostResponses];
 
 export type GetUserJournalsApiV1JournalsGetData = {
     body?: never;
@@ -6345,52 +10455,6 @@ export type UpdateJournalApiV1JournalsJournalIdPutResponses = {
 
 export type UpdateJournalApiV1JournalsJournalIdPutResponse = UpdateJournalApiV1JournalsJournalIdPutResponses[keyof UpdateJournalApiV1JournalsJournalIdPutResponses];
 
-export type ToggleFavoriteApiV1JournalsJournalIdFavoritePostData = {
-    body?: never;
-    path: {
-        /**
-         * Journal Id
-         */
-        journal_id: string;
-    };
-    query?: never;
-    url: '/api/v1/journals/{journal_id}/favorite';
-};
-
-export type ToggleFavoriteApiV1JournalsJournalIdFavoritePostErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Journal not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type ToggleFavoriteApiV1JournalsJournalIdFavoritePostError = ToggleFavoriteApiV1JournalsJournalIdFavoritePostErrors[keyof ToggleFavoriteApiV1JournalsJournalIdFavoritePostErrors];
-
-export type ToggleFavoriteApiV1JournalsJournalIdFavoritePostResponses = {
-    /**
-     * Successful Response
-     */
-    200: JournalResponse;
-};
-
-export type ToggleFavoriteApiV1JournalsJournalIdFavoritePostResponse = ToggleFavoriteApiV1JournalsJournalIdFavoritePostResponses[keyof ToggleFavoriteApiV1JournalsJournalIdFavoritePostResponses];
-
 export type ArchiveJournalApiV1JournalsJournalIdArchivePostData = {
     body?: never;
     path: {
@@ -6436,6 +10500,52 @@ export type ArchiveJournalApiV1JournalsJournalIdArchivePostResponses = {
 };
 
 export type ArchiveJournalApiV1JournalsJournalIdArchivePostResponse = ArchiveJournalApiV1JournalsJournalIdArchivePostResponses[keyof ArchiveJournalApiV1JournalsJournalIdArchivePostResponses];
+
+export type ToggleFavoriteApiV1JournalsJournalIdFavoritePostData = {
+    body?: never;
+    path: {
+        /**
+         * Journal Id
+         */
+        journal_id: string;
+    };
+    query?: never;
+    url: '/api/v1/journals/{journal_id}/favorite';
+};
+
+export type ToggleFavoriteApiV1JournalsJournalIdFavoritePostErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Journal not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type ToggleFavoriteApiV1JournalsJournalIdFavoritePostError = ToggleFavoriteApiV1JournalsJournalIdFavoritePostErrors[keyof ToggleFavoriteApiV1JournalsJournalIdFavoritePostErrors];
+
+export type ToggleFavoriteApiV1JournalsJournalIdFavoritePostResponses = {
+    /**
+     * Successful Response
+     */
+    200: JournalResponse;
+};
+
+export type ToggleFavoriteApiV1JournalsJournalIdFavoritePostResponse = ToggleFavoriteApiV1JournalsJournalIdFavoritePostResponses[keyof ToggleFavoriteApiV1JournalsJournalIdFavoritePostResponses];
 
 export type UnarchiveJournalApiV1JournalsJournalIdUnarchivePostData = {
     body?: never;
@@ -6483,68 +10593,16 @@ export type UnarchiveJournalApiV1JournalsJournalIdUnarchivePostResponses = {
 
 export type UnarchiveJournalApiV1JournalsJournalIdUnarchivePostResponse = UnarchiveJournalApiV1JournalsJournalIdUnarchivePostResponses[keyof UnarchiveJournalApiV1JournalsJournalIdUnarchivePostResponses];
 
-export type GetUserEntriesApiV1EntriesGetData = {
-    body?: never;
-    path?: never;
-    query?: {
-        /**
-         * Limit
-         */
-        limit?: number;
-        /**
-         * Offset
-         */
-        offset?: number;
-        /**
-         * Include Drafts
-         */
-        include_drafts?: boolean;
-    };
-    url: '/api/v1/entries/';
-};
-
-export type GetUserEntriesApiV1EntriesGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type GetUserEntriesApiV1EntriesGetError = GetUserEntriesApiV1EntriesGetErrors[keyof GetUserEntriesApiV1EntriesGetErrors];
-
-export type GetUserEntriesApiV1EntriesGetResponses = {
-    /**
-     * Response Get User Entries Api V1 Entries  Get
-     *
-     * Successful Response
-     */
-    200: Array<EntryResponse>;
-};
-
-export type GetUserEntriesApiV1EntriesGetResponse = GetUserEntriesApiV1EntriesGetResponses[keyof GetUserEntriesApiV1EntriesGetResponses];
-
-export type CreateEntryApiV1EntriesPostData = {
-    body: EntryCreate;
+export type ReverseGeocodeApiV1LocationReversePostData = {
+    body: ReverseGeocodeRequest;
     path?: never;
     query?: never;
-    url: '/api/v1/entries/';
+    url: '/api/v1/location/reverse';
 };
 
-export type CreateEntryApiV1EntriesPostErrors = {
+export type ReverseGeocodeApiV1LocationReversePostErrors = {
     /**
-     * Invalid entry data
+     * Invalid coordinates
      */
     400: unknown;
     /**
@@ -6556,7 +10614,7 @@ export type CreateEntryApiV1EntriesPostErrors = {
      */
     403: unknown;
     /**
-     * Journal not found
+     * Location not found
      */
     404: unknown;
     /**
@@ -6567,29 +10625,33 @@ export type CreateEntryApiV1EntriesPostErrors = {
      * Internal server error
      */
     500: unknown;
+    /**
+     * Location service unavailable
+     */
+    503: unknown;
 };
 
-export type CreateEntryApiV1EntriesPostError = CreateEntryApiV1EntriesPostErrors[keyof CreateEntryApiV1EntriesPostErrors];
+export type ReverseGeocodeApiV1LocationReversePostError = ReverseGeocodeApiV1LocationReversePostErrors[keyof ReverseGeocodeApiV1LocationReversePostErrors];
 
-export type CreateEntryApiV1EntriesPostResponses = {
+export type ReverseGeocodeApiV1LocationReversePostResponses = {
     /**
      * Successful Response
      */
-    201: EntryResponse;
+    200: LocationResult;
 };
 
-export type CreateEntryApiV1EntriesPostResponse = CreateEntryApiV1EntriesPostResponses[keyof CreateEntryApiV1EntriesPostResponses];
+export type ReverseGeocodeApiV1LocationReversePostResponse = ReverseGeocodeApiV1LocationReversePostResponses[keyof ReverseGeocodeApiV1LocationReversePostResponses];
 
-export type CreateDraftEntryApiV1EntriesDraftPostData = {
-    body: EntryDraftCreate;
+export type SearchLocationApiV1LocationSearchPostData = {
+    body: LocationSearchRequest;
     path?: never;
     query?: never;
-    url: '/api/v1/entries/draft';
+    url: '/api/v1/location/search';
 };
 
-export type CreateDraftEntryApiV1EntriesDraftPostErrors = {
+export type SearchLocationApiV1LocationSearchPostErrors = {
     /**
-     * Invalid entry data
+     * Invalid search query
      */
     400: unknown;
     /**
@@ -6601,10 +10663,6 @@ export type CreateDraftEntryApiV1EntriesDraftPostErrors = {
      */
     403: unknown;
     /**
-     * Journal not found
-     */
-    404: unknown;
-    /**
      * Validation Error
      */
     422: HttpValidationError;
@@ -6612,20 +10670,24 @@ export type CreateDraftEntryApiV1EntriesDraftPostErrors = {
      * Internal server error
      */
     500: unknown;
+    /**
+     * Location service unavailable
+     */
+    503: unknown;
 };
 
-export type CreateDraftEntryApiV1EntriesDraftPostError = CreateDraftEntryApiV1EntriesDraftPostErrors[keyof CreateDraftEntryApiV1EntriesDraftPostErrors];
+export type SearchLocationApiV1LocationSearchPostError = SearchLocationApiV1LocationSearchPostErrors[keyof SearchLocationApiV1LocationSearchPostErrors];
 
-export type CreateDraftEntryApiV1EntriesDraftPostResponses = {
+export type SearchLocationApiV1LocationSearchPostResponses = {
     /**
      * Successful Response
      */
-    201: EntryResponse;
+    200: LocationSearchResponse;
 };
 
-export type CreateDraftEntryApiV1EntriesDraftPostResponse = CreateDraftEntryApiV1EntriesDraftPostResponses[keyof CreateDraftEntryApiV1EntriesDraftPostResponses];
+export type SearchLocationApiV1LocationSearchPostResponse = SearchLocationApiV1LocationSearchPostResponses[keyof SearchLocationApiV1LocationSearchPostResponses];
 
-export type GetUserDraftsApiV1EntriesDraftsGetData = {
+export type GetMediaLibraryApiV1MediaGetData = {
     body?: never;
     path?: never;
     query?: {
@@ -6634,18 +10696,26 @@ export type GetUserDraftsApiV1EntriesDraftsGetData = {
          */
         limit?: number;
         /**
-         * Offset
+         * Cursor Logged At Utc
          */
-        offset?: number;
+        cursor_logged_at_utc?: string | null;
+        /**
+         * Cursor Id
+         */
+        cursor_id?: string | null;
         /**
          * Journal Id
          */
         journal_id?: string | null;
+        /**
+         * Media Type
+         */
+        media_type?: MediaType | null;
     };
-    url: '/api/v1/entries/drafts';
+    url: '/api/v1/media';
 };
 
-export type GetUserDraftsApiV1EntriesDraftsGetErrors = {
+export type GetMediaLibraryApiV1MediaGetErrors = {
     /**
      * Not authenticated
      */
@@ -6664,191 +10734,27 @@ export type GetUserDraftsApiV1EntriesDraftsGetErrors = {
     500: unknown;
 };
 
-export type GetUserDraftsApiV1EntriesDraftsGetError = GetUserDraftsApiV1EntriesDraftsGetErrors[keyof GetUserDraftsApiV1EntriesDraftsGetErrors];
+export type GetMediaLibraryApiV1MediaGetError = GetMediaLibraryApiV1MediaGetErrors[keyof GetMediaLibraryApiV1MediaGetErrors];
 
-export type GetUserDraftsApiV1EntriesDraftsGetResponses = {
+export type GetMediaLibraryApiV1MediaGetResponses = {
     /**
-     * Response Get User Drafts Api V1 Entries Drafts Get
-     *
      * Successful Response
      */
-    200: Array<EntryResponse>;
+    200: MediaLibraryPageResponse;
 };
 
-export type GetUserDraftsApiV1EntriesDraftsGetResponse = GetUserDraftsApiV1EntriesDraftsGetResponses[keyof GetUserDraftsApiV1EntriesDraftsGetResponses];
+export type GetMediaLibraryApiV1MediaGetResponse = GetMediaLibraryApiV1MediaGetResponses[keyof GetMediaLibraryApiV1MediaGetResponses];
 
-export type GetJournalEntriesApiV1EntriesJournalJournalIdGetData = {
-    body?: never;
-    path: {
-        /**
-         * Journal Id
-         */
-        journal_id: string;
-    };
-    query?: {
-        /**
-         * Limit
-         */
-        limit?: number;
-        /**
-         * Offset
-         */
-        offset?: number;
-        /**
-         * Include Drafts
-         */
-        include_drafts?: boolean;
-        /**
-         * Include Pinned
-         */
-        include_pinned?: boolean;
-    };
-    url: '/api/v1/entries/journal/{journal_id}';
-};
-
-export type GetJournalEntriesApiV1EntriesJournalJournalIdGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Journal not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type GetJournalEntriesApiV1EntriesJournalJournalIdGetError = GetJournalEntriesApiV1EntriesJournalJournalIdGetErrors[keyof GetJournalEntriesApiV1EntriesJournalJournalIdGetErrors];
-
-export type GetJournalEntriesApiV1EntriesJournalJournalIdGetResponses = {
-    /**
-     * Response Get Journal Entries Api V1 Entries Journal  Journal Id  Get
-     *
-     * Successful Response
-     */
-    200: Array<EntryResponse>;
-};
-
-export type GetJournalEntriesApiV1EntriesJournalJournalIdGetResponse = GetJournalEntriesApiV1EntriesJournalJournalIdGetResponses[keyof GetJournalEntriesApiV1EntriesJournalJournalIdGetResponses];
-
-export type DeleteEntryApiV1EntriesEntryIdDeleteData = {
-    body?: never;
-    path: {
-        /**
-         * Entry Id
-         */
-        entry_id: string;
-    };
+export type AttachEnteApiV1MediaAttachEntePostData = {
+    body: EnteAttachRequest;
+    path?: never;
     query?: never;
-    url: '/api/v1/entries/{entry_id}';
+    url: '/api/v1/media/attach-ente';
 };
 
-export type DeleteEntryApiV1EntriesEntryIdDeleteErrors = {
+export type AttachEnteApiV1MediaAttachEntePostErrors = {
     /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Entry not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type DeleteEntryApiV1EntriesEntryIdDeleteError = DeleteEntryApiV1EntriesEntryIdDeleteErrors[keyof DeleteEntryApiV1EntriesEntryIdDeleteErrors];
-
-export type DeleteEntryApiV1EntriesEntryIdDeleteResponses = {
-    /**
-     * Successful Response
-     */
-    204: void;
-};
-
-export type DeleteEntryApiV1EntriesEntryIdDeleteResponse = DeleteEntryApiV1EntriesEntryIdDeleteResponses[keyof DeleteEntryApiV1EntriesEntryIdDeleteResponses];
-
-export type GetEntryApiV1EntriesEntryIdGetData = {
-    body?: never;
-    path: {
-        /**
-         * Entry Id
-         */
-        entry_id: string;
-    };
-    query?: never;
-    url: '/api/v1/entries/{entry_id}';
-};
-
-export type GetEntryApiV1EntriesEntryIdGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Entry not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type GetEntryApiV1EntriesEntryIdGetError = GetEntryApiV1EntriesEntryIdGetErrors[keyof GetEntryApiV1EntriesEntryIdGetErrors];
-
-export type GetEntryApiV1EntriesEntryIdGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: EntryResponse;
-};
-
-export type GetEntryApiV1EntriesEntryIdGetResponse = GetEntryApiV1EntriesEntryIdGetResponses[keyof GetEntryApiV1EntriesEntryIdGetResponses];
-
-export type UpdateEntryApiV1EntriesEntryIdPutData = {
-    body: EntryUpdate;
-    path: {
-        /**
-         * Entry Id
-         */
-        entry_id: string;
-    };
-    query?: never;
-    url: '/api/v1/entries/{entry_id}';
-};
-
-export type UpdateEntryApiV1EntriesEntryIdPutErrors = {
-    /**
-     * Invalid entry data
+     * Ente not connected or invalid request
      */
     400: unknown;
     /**
@@ -6860,59 +10766,553 @@ export type UpdateEntryApiV1EntriesEntryIdPutErrors = {
      */
     403: unknown;
     /**
-     * Entry not found
+     * Moment not found
      */
     404: unknown;
-    /**
-     * The entry changed since `expected_updated_at`; saving would discard that other edit
-     */
-    409: unknown;
-    /**
-     * Validation error (e.g., cannot move to archived journal)
-     */
-    422: unknown;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type UpdateEntryApiV1EntriesEntryIdPutResponses = {
-    /**
-     * Successful Response
-     */
-    200: EntryResponse;
-};
-
-export type UpdateEntryApiV1EntriesEntryIdPutResponse = UpdateEntryApiV1EntriesEntryIdPutResponses[keyof UpdateEntryApiV1EntriesEntryIdPutResponses];
-
-export type DownloadEntryPdfApiV1EntriesEntryIdPdfGetData = {
-    body?: never;
-    path: {
-        /**
-         * Entry Id
-         */
-        entry_id: string;
-    };
-    query?: never;
-    url: '/api/v1/entries/{entry_id}/pdf';
-};
-
-export type DownloadEntryPdfApiV1EntriesEntryIdPdfGetErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type DownloadEntryPdfApiV1EntriesEntryIdPdfGetError = DownloadEntryPdfApiV1EntriesEntryIdPdfGetErrors[keyof DownloadEntryPdfApiV1EntriesEntryIdPdfGetErrors];
+export type AttachEnteApiV1MediaAttachEntePostError = AttachEnteApiV1MediaAttachEntePostErrors[keyof AttachEnteApiV1MediaAttachEntePostErrors];
 
-export type DownloadEntryPdfApiV1EntriesEntryIdPdfGetResponses = {
+export type AttachEnteApiV1MediaAttachEntePostResponses = {
+    /**
+     * Successful Response
+     */
+    201: EnteAttachResponse;
+};
+
+export type AttachEnteApiV1MediaAttachEntePostResponse = AttachEnteApiV1MediaAttachEntePostResponses[keyof AttachEnteApiV1MediaAttachEntePostResponses];
+
+export type BatchSignMediaApiV1MediaBatchSignPostData = {
+    body: MediaBatchSignRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/media/batch-sign';
+};
+
+export type BatchSignMediaApiV1MediaBatchSignPostErrors = {
+    /**
+     * Invalid request
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive or forbidden
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type BatchSignMediaApiV1MediaBatchSignPostError = BatchSignMediaApiV1MediaBatchSignPostErrors[keyof BatchSignMediaApiV1MediaBatchSignPostErrors];
+
+export type BatchSignMediaApiV1MediaBatchSignPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: MediaBatchSignResponse;
+};
+
+export type BatchSignMediaApiV1MediaBatchSignPostResponse = BatchSignMediaApiV1MediaBatchSignPostResponses[keyof BatchSignMediaApiV1MediaBatchSignPostResponses];
+
+export type GetSupportedFormatsApiV1MediaFormatsGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/media/formats';
+};
+
+export type GetSupportedFormatsApiV1MediaFormatsGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetSupportedFormatsApiV1MediaFormatsGetError = GetSupportedFormatsApiV1MediaFormatsGetErrors[keyof GetSupportedFormatsApiV1MediaFormatsGetErrors];
+
+export type GetSupportedFormatsApiV1MediaFormatsGetResponses = {
     /**
      * Successful Response
      */
     200: unknown;
 };
+
+export type RepairImmichThumbnailsApiV1MediaImmichRepairThumbnailsPostData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/media/immich/repair-thumbnails';
+};
+
+export type RepairImmichThumbnailsApiV1MediaImmichRepairThumbnailsPostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type RepairImmichThumbnailsApiV1MediaImmichRepairThumbnailsPostError = RepairImmichThumbnailsApiV1MediaImmichRepairThumbnailsPostErrors[keyof RepairImmichThumbnailsApiV1MediaImmichRepairThumbnailsPostErrors];
+
+export type RepairImmichThumbnailsApiV1MediaImmichRepairThumbnailsPostResponses = {
+    /**
+     * Successful Response
+     */
+    202: unknown;
+};
+
+export type ImportFromImmichAsyncApiV1MediaImportFromImmichAsyncPostData = {
+    body: ImmichImportRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/media/import-from-immich-async';
+};
+
+export type ImportFromImmichAsyncApiV1MediaImportFromImmichAsyncPostErrors = {
+    /**
+     * Invalid request or Immich not connected
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Moment not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type ImportFromImmichAsyncApiV1MediaImportFromImmichAsyncPostError = ImportFromImmichAsyncApiV1MediaImportFromImmichAsyncPostErrors[keyof ImportFromImmichAsyncApiV1MediaImportFromImmichAsyncPostErrors];
+
+export type ImportFromImmichAsyncApiV1MediaImportFromImmichAsyncPostResponses = {
+    /**
+     * Successful Response
+     */
+    202: ImmichImportStartResponse;
+};
+
+export type ImportFromImmichAsyncApiV1MediaImportFromImmichAsyncPostResponse = ImportFromImmichAsyncApiV1MediaImportFromImmichAsyncPostResponses[keyof ImportFromImmichAsyncApiV1MediaImportFromImmichAsyncPostResponses];
+
+export type GetImportJobStatusApiV1MediaImportJobsJobIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * Job Id
+         */
+        job_id: string;
+    };
+    query?: never;
+    url: '/api/v1/media/import-jobs/{job_id}';
+};
+
+export type GetImportJobStatusApiV1MediaImportJobsJobIdGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Job not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetImportJobStatusApiV1MediaImportJobsJobIdGetError = GetImportJobStatusApiV1MediaImportJobsJobIdGetErrors[keyof GetImportJobStatusApiV1MediaImportJobsJobIdGetErrors];
+
+export type GetImportJobStatusApiV1MediaImportJobsJobIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: ImmichImportJobResponse;
+};
+
+export type GetImportJobStatusApiV1MediaImportJobsJobIdGetResponse = GetImportJobStatusApiV1MediaImportJobsJobIdGetResponses[keyof GetImportJobStatusApiV1MediaImportJobsJobIdGetResponses];
+
+export type ProcessMomentMediaApiV1MediaProcessMomentMomentIdPostData = {
+    body?: never;
+    path: {
+        /**
+         * Moment Id
+         */
+        moment_id: string;
+    };
+    query?: never;
+    url: '/api/v1/media/process/moment/{moment_id}';
+};
+
+export type ProcessMomentMediaApiV1MediaProcessMomentMomentIdPostErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Moment not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Processing failed
+     */
+    500: unknown;
+};
+
+export type ProcessMomentMediaApiV1MediaProcessMomentMomentIdPostError = ProcessMomentMediaApiV1MediaProcessMomentMomentIdPostErrors[keyof ProcessMomentMediaApiV1MediaProcessMomentMomentIdPostErrors];
+
+export type ProcessMomentMediaApiV1MediaProcessMomentMomentIdPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type UploadMediaApiV1MediaUploadPostData = {
+    body: BodyUploadMediaApiV1MediaUploadPost;
+    path?: never;
+    query?: never;
+    url: '/api/v1/media/upload';
+};
+
+export type UploadMediaApiV1MediaUploadPostErrors = {
+    /**
+     * Invalid file or validation failed
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Moment not found
+     */
+    404: unknown;
+    /**
+     * File too large
+     */
+    413: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type UploadMediaApiV1MediaUploadPostError = UploadMediaApiV1MediaUploadPostErrors[keyof UploadMediaApiV1MediaUploadPostErrors];
+
+export type UploadMediaApiV1MediaUploadPostResponses = {
+    /**
+     * Successful Response
+     */
+    201: MomentMediaResponse;
+};
+
+export type UploadMediaApiV1MediaUploadPostResponse = UploadMediaApiV1MediaUploadPostResponses[keyof UploadMediaApiV1MediaUploadPostResponses];
+
+export type DeleteMediaApiV1MediaMediaIdDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * Media Id
+         */
+        media_id: string;
+    };
+    query?: never;
+    url: '/api/v1/media/{media_id}';
+};
+
+export type DeleteMediaApiV1MediaMediaIdDeleteErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive or permission denied
+     */
+    403: unknown;
+    /**
+     * Media not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Failed to delete media
+     */
+    500: unknown;
+};
+
+export type DeleteMediaApiV1MediaMediaIdDeleteError = DeleteMediaApiV1MediaMediaIdDeleteErrors[keyof DeleteMediaApiV1MediaMediaIdDeleteErrors];
+
+export type DeleteMediaApiV1MediaMediaIdDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type GetMediaInfoApiV1MediaMediaIdInfoGetData = {
+    body?: never;
+    path: {
+        /**
+         * Media Id
+         */
+        media_id: string;
+    };
+    query?: never;
+    url: '/api/v1/media/{media_id}/info';
+};
+
+export type GetMediaInfoApiV1MediaMediaIdInfoGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive or forbidden
+     */
+    403: unknown;
+    /**
+     * Media not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetMediaInfoApiV1MediaMediaIdInfoGetError = GetMediaInfoApiV1MediaMediaIdInfoGetErrors[keyof GetMediaInfoApiV1MediaMediaIdInfoGetErrors];
+
+export type GetMediaInfoApiV1MediaMediaIdInfoGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type SignMediaUrlApiV1MediaMediaIdSignGetData = {
+    body?: never;
+    path: {
+        /**
+         * Media Id
+         */
+        media_id: string;
+    };
+    query?: never;
+    url: '/api/v1/media/{media_id}/sign';
+};
+
+export type SignMediaUrlApiV1MediaMediaIdSignGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive or forbidden
+     */
+    403: unknown;
+    /**
+     * Media not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SignMediaUrlApiV1MediaMediaIdSignGetError = SignMediaUrlApiV1MediaMediaIdSignGetErrors[keyof SignMediaUrlApiV1MediaMediaIdSignGetErrors];
+
+export type SignMediaUrlApiV1MediaMediaIdSignGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: MediaSignedUrlResponse;
+};
+
+export type SignMediaUrlApiV1MediaMediaIdSignGetResponse = SignMediaUrlApiV1MediaMediaIdSignGetResponses[keyof SignMediaUrlApiV1MediaMediaIdSignGetResponses];
+
+export type GetMediaSignedApiV1MediaMediaIdSignedGetData = {
+    body?: never;
+    headers?: {
+        /**
+         * Range
+         */
+        range?: string | null;
+    };
+    path: {
+        /**
+         * Media Id
+         */
+        media_id: string;
+    };
+    query: {
+        /**
+         * Uid
+         */
+        uid: string;
+        /**
+         * Exp
+         */
+        exp: number;
+        /**
+         * Sig
+         */
+        sig: string;
+    };
+    url: '/api/v1/media/{media_id}/signed';
+};
+
+export type GetMediaSignedApiV1MediaMediaIdSignedGetErrors = {
+    /**
+     * Invalid or expired signature
+     */
+    403: unknown;
+    /**
+     * Media not found
+     */
+    404: unknown;
+    /**
+     * Range Not Satisfiable
+     */
+    416: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetMediaSignedApiV1MediaMediaIdSignedGetError = GetMediaSignedApiV1MediaMediaIdSignedGetErrors[keyof GetMediaSignedApiV1MediaMediaIdSignedGetErrors];
+
+export type GetMediaSignedApiV1MediaMediaIdSignedGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type GetMediaThumbnailSignedApiV1MediaMediaIdThumbnailSignedGetData = {
+    body?: never;
+    path: {
+        /**
+         * Media Id
+         */
+        media_id: string;
+    };
+    query: {
+        /**
+         * Uid
+         */
+        uid: string;
+        /**
+         * Exp
+         */
+        exp: number;
+        /**
+         * Sig
+         */
+        sig: string;
+    };
+    url: '/api/v1/media/{media_id}/thumbnail/signed';
+};
+
+export type GetMediaThumbnailSignedApiV1MediaMediaIdThumbnailSignedGetErrors = {
+    /**
+     * Invalid or expired signature
+     */
+    403: unknown;
+    /**
+     * Thumbnail not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetMediaThumbnailSignedApiV1MediaMediaIdThumbnailSignedGetError = GetMediaThumbnailSignedApiV1MediaMediaIdThumbnailSignedGetErrors[keyof GetMediaThumbnailSignedApiV1MediaMediaIdThumbnailSignedGetErrors];
+
+export type GetMediaThumbnailSignedApiV1MediaMediaIdThumbnailSignedGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: unknown;
+};
+
+export type MemoryStatusApiV1MemoryGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/memory';
+};
+
+export type MemoryStatusApiV1MemoryGetErrors = {
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type MemoryStatusApiV1MemoryGetResponses = {
+    /**
+     * Response Memory Status Api V1 Memory Get
+     *
+     * Successful Response
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type MemoryStatusApiV1MemoryGetResponse = MemoryStatusApiV1MemoryGetResponses[keyof MemoryStatusApiV1MemoryGetResponses];
 
 export type GetMomentsApiV1MomentsGetData = {
     body?: never;
@@ -7108,407 +11508,6 @@ export type GetMomentCalendarApiV1MomentsCalendarGetResponses = {
 };
 
 export type GetMomentCalendarApiV1MomentsCalendarGetResponse = GetMomentCalendarApiV1MomentsCalendarGetResponses[keyof GetMomentCalendarApiV1MomentsCalendarGetResponses];
-
-export type GetMomentMediaApiV1MomentsMomentIdMediaGetData = {
-    body?: never;
-    path: {
-        /**
-         * Moment Id
-         */
-        moment_id: string;
-    };
-    query?: never;
-    url: '/api/v1/moments/{moment_id}/media';
-};
-
-export type GetMomentMediaApiV1MomentsMomentIdMediaGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Moment not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type GetMomentMediaApiV1MomentsMomentIdMediaGetError = GetMomentMediaApiV1MomentsMomentIdMediaGetErrors[keyof GetMomentMediaApiV1MomentsMomentIdMediaGetErrors];
-
-export type GetMomentMediaApiV1MomentsMomentIdMediaGetResponses = {
-    /**
-     * Response Get Moment Media Api V1 Moments  Moment Id  Media Get
-     *
-     * Successful Response
-     */
-    200: Array<MomentMediaResponse>;
-};
-
-export type GetMomentMediaApiV1MomentsMomentIdMediaGetResponse = GetMomentMediaApiV1MomentsMomentIdMediaGetResponses[keyof GetMomentMediaApiV1MomentsMomentIdMediaGetResponses];
-
-export type GetMomentTagsApiV1MomentsMomentIdTagsGetData = {
-    body?: never;
-    path: {
-        /**
-         * Moment Id
-         */
-        moment_id: string;
-    };
-    query?: never;
-    url: '/api/v1/moments/{moment_id}/tags';
-};
-
-export type GetMomentTagsApiV1MomentsMomentIdTagsGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Moment not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type GetMomentTagsApiV1MomentsMomentIdTagsGetError = GetMomentTagsApiV1MomentsMomentIdTagsGetErrors[keyof GetMomentTagsApiV1MomentsMomentIdTagsGetErrors];
-
-export type GetMomentTagsApiV1MomentsMomentIdTagsGetResponses = {
-    /**
-     * Response Get Moment Tags Api V1 Moments  Moment Id  Tags Get
-     *
-     * Successful Response
-     */
-    200: Array<TagResponse>;
-};
-
-export type GetMomentTagsApiV1MomentsMomentIdTagsGetResponse = GetMomentTagsApiV1MomentsMomentIdTagsGetResponses[keyof GetMomentTagsApiV1MomentsMomentIdTagsGetResponses];
-
-export type BulkAddTagsToMomentApiV1MomentsMomentIdTagsPostData = {
-    /**
-     * Tag Names
-     */
-    body: Array<string>;
-    path: {
-        /**
-         * Moment Id
-         */
-        moment_id: string;
-    };
-    query?: never;
-    url: '/api/v1/moments/{moment_id}/tags';
-};
-
-export type BulkAddTagsToMomentApiV1MomentsMomentIdTagsPostErrors = {
-    /**
-     * Invalid tag names or empty list
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Moment not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type BulkAddTagsToMomentApiV1MomentsMomentIdTagsPostError = BulkAddTagsToMomentApiV1MomentsMomentIdTagsPostErrors[keyof BulkAddTagsToMomentApiV1MomentsMomentIdTagsPostErrors];
-
-export type BulkAddTagsToMomentApiV1MomentsMomentIdTagsPostResponses = {
-    /**
-     * Response Bulk Add Tags To Moment Api V1 Moments  Moment Id  Tags Post
-     *
-     * Successful Response
-     */
-    200: Array<TagResponse>;
-};
-
-export type BulkAddTagsToMomentApiV1MomentsMomentIdTagsPostResponse = BulkAddTagsToMomentApiV1MomentsMomentIdTagsPostResponses[keyof BulkAddTagsToMomentApiV1MomentsMomentIdTagsPostResponses];
-
-export type RemoveTagFromMomentApiV1MomentsMomentIdTagsTagIdDeleteData = {
-    body?: never;
-    path: {
-        /**
-         * Moment Id
-         */
-        moment_id: string;
-        /**
-         * Tag Id
-         */
-        tag_id: string;
-    };
-    query?: never;
-    url: '/api/v1/moments/{moment_id}/tags/{tag_id}';
-};
-
-export type RemoveTagFromMomentApiV1MomentsMomentIdTagsTagIdDeleteErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Moment or tag not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type RemoveTagFromMomentApiV1MomentsMomentIdTagsTagIdDeleteError = RemoveTagFromMomentApiV1MomentsMomentIdTagsTagIdDeleteErrors[keyof RemoveTagFromMomentApiV1MomentsMomentIdTagsTagIdDeleteErrors];
-
-export type RemoveTagFromMomentApiV1MomentsMomentIdTagsTagIdDeleteResponses = {
-    /**
-     * Successful Response
-     */
-    204: void;
-};
-
-export type RemoveTagFromMomentApiV1MomentsMomentIdTagsTagIdDeleteResponse = RemoveTagFromMomentApiV1MomentsMomentIdTagsTagIdDeleteResponses[keyof RemoveTagFromMomentApiV1MomentsMomentIdTagsTagIdDeleteResponses];
-
-export type GetMomentPeopleApiV1MomentsMomentIdPeopleGetData = {
-    body?: never;
-    path: {
-        /**
-         * Moment Id
-         */
-        moment_id: string;
-    };
-    query?: never;
-    url: '/api/v1/moments/{moment_id}/people';
-};
-
-export type GetMomentPeopleApiV1MomentsMomentIdPeopleGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Moment not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type GetMomentPeopleApiV1MomentsMomentIdPeopleGetError = GetMomentPeopleApiV1MomentsMomentIdPeopleGetErrors[keyof GetMomentPeopleApiV1MomentsMomentIdPeopleGetErrors];
-
-export type GetMomentPeopleApiV1MomentsMomentIdPeopleGetResponses = {
-    /**
-     * Response Get Moment People Api V1 Moments  Moment Id  People Get
-     *
-     * Successful Response
-     */
-    200: Array<PersonResponse>;
-};
-
-export type GetMomentPeopleApiV1MomentsMomentIdPeopleGetResponse = GetMomentPeopleApiV1MomentsMomentIdPeopleGetResponses[keyof GetMomentPeopleApiV1MomentsMomentIdPeopleGetResponses];
-
-export type ReplaceMomentPeopleApiV1MomentsMomentIdPeoplePutData = {
-    body: MomentPeopleReplaceRequest;
-    path: {
-        /**
-         * Moment Id
-         */
-        moment_id: string;
-    };
-    query?: never;
-    url: '/api/v1/moments/{moment_id}/people';
-};
-
-export type ReplaceMomentPeopleApiV1MomentsMomentIdPeoplePutErrors = {
-    /**
-     * Invalid people payload
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Moment not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type ReplaceMomentPeopleApiV1MomentsMomentIdPeoplePutError = ReplaceMomentPeopleApiV1MomentsMomentIdPeoplePutErrors[keyof ReplaceMomentPeopleApiV1MomentsMomentIdPeoplePutErrors];
-
-export type ReplaceMomentPeopleApiV1MomentsMomentIdPeoplePutResponses = {
-    /**
-     * Response Replace Moment People Api V1 Moments  Moment Id  People Put
-     *
-     * Successful Response
-     */
-    200: Array<PersonResponse>;
-};
-
-export type ReplaceMomentPeopleApiV1MomentsMomentIdPeoplePutResponse = ReplaceMomentPeopleApiV1MomentsMomentIdPeoplePutResponses[keyof ReplaceMomentPeopleApiV1MomentsMomentIdPeoplePutResponses];
-
-export type RemovePersonFromMomentApiV1MomentsMomentIdPeoplePersonIdDeleteData = {
-    body?: never;
-    path: {
-        /**
-         * Moment Id
-         */
-        moment_id: string;
-        /**
-         * Person Id
-         */
-        person_id: string;
-    };
-    query?: never;
-    url: '/api/v1/moments/{moment_id}/people/{person_id}';
-};
-
-export type RemovePersonFromMomentApiV1MomentsMomentIdPeoplePersonIdDeleteErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Moment or person not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type RemovePersonFromMomentApiV1MomentsMomentIdPeoplePersonIdDeleteError = RemovePersonFromMomentApiV1MomentsMomentIdPeoplePersonIdDeleteErrors[keyof RemovePersonFromMomentApiV1MomentsMomentIdPeoplePersonIdDeleteErrors];
-
-export type RemovePersonFromMomentApiV1MomentsMomentIdPeoplePersonIdDeleteResponses = {
-    /**
-     * Successful Response
-     */
-    204: void;
-};
-
-export type RemovePersonFromMomentApiV1MomentsMomentIdPeoplePersonIdDeleteResponse = RemovePersonFromMomentApiV1MomentsMomentIdPeoplePersonIdDeleteResponses[keyof RemovePersonFromMomentApiV1MomentsMomentIdPeoplePersonIdDeleteResponses];
-
-export type GetImmichPeopleSuggestionsApiV1MomentsMomentIdPeopleSuggestionsImmichPostData = {
-    body?: never;
-    path: {
-        /**
-         * Moment Id
-         */
-        moment_id: string;
-    };
-    query?: never;
-    url: '/api/v1/moments/{moment_id}/people/suggestions/immich';
-};
-
-export type GetImmichPeopleSuggestionsApiV1MomentsMomentIdPeopleSuggestionsImmichPostErrors = {
-    /**
-     * Immich integration not connected or invalid request
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Moment not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type GetImmichPeopleSuggestionsApiV1MomentsMomentIdPeopleSuggestionsImmichPostError = GetImmichPeopleSuggestionsApiV1MomentsMomentIdPeopleSuggestionsImmichPostErrors[keyof GetImmichPeopleSuggestionsApiV1MomentsMomentIdPeopleSuggestionsImmichPostErrors];
-
-export type GetImmichPeopleSuggestionsApiV1MomentsMomentIdPeopleSuggestionsImmichPostResponses = {
-    /**
-     * Successful Response
-     */
-    200: MomentImmichPeopleSuggestionsResponse;
-};
-
-export type GetImmichPeopleSuggestionsApiV1MomentsMomentIdPeopleSuggestionsImmichPostResponse = GetImmichPeopleSuggestionsApiV1MomentsMomentIdPeopleSuggestionsImmichPostResponses[keyof GetImmichPeopleSuggestionsApiV1MomentsMomentIdPeopleSuggestionsImmichPostResponses];
 
 export type GetMemoriesApiV1MomentsMemoriesGetData = {
     body?: never;
@@ -7706,19 +11705,19 @@ export type UpdateMomentApiV1MomentsMomentIdPutResponses = {
 
 export type UpdateMomentApiV1MomentsMomentIdPutResponse = UpdateMomentApiV1MomentsMomentIdPutResponses[keyof UpdateMomentApiV1MomentsMomentIdPutResponses];
 
-export type GetGoalsApiV1GoalsGetData = {
+export type GetMomentMediaApiV1MomentsMomentIdMediaGetData = {
     body?: never;
-    path?: never;
-    query?: {
+    path: {
         /**
-         * Include Archived
+         * Moment Id
          */
-        include_archived?: boolean;
+        moment_id: string;
     };
-    url: '/api/v1/goals';
+    query?: never;
+    url: '/api/v1/moments/{moment_id}/media';
 };
 
-export type GetGoalsApiV1GoalsGetErrors = {
+export type GetMomentMediaApiV1MomentsMomentIdMediaGetErrors = {
     /**
      * Not authenticated
      */
@@ -7728,34 +11727,95 @@ export type GetGoalsApiV1GoalsGetErrors = {
      */
     403: unknown;
     /**
+     * Moment not found
+     */
+    404: unknown;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
 };
 
-export type GetGoalsApiV1GoalsGetError = GetGoalsApiV1GoalsGetErrors[keyof GetGoalsApiV1GoalsGetErrors];
+export type GetMomentMediaApiV1MomentsMomentIdMediaGetError = GetMomentMediaApiV1MomentsMomentIdMediaGetErrors[keyof GetMomentMediaApiV1MomentsMomentIdMediaGetErrors];
 
-export type GetGoalsApiV1GoalsGetResponses = {
+export type GetMomentMediaApiV1MomentsMomentIdMediaGetResponses = {
     /**
-     * Response Get Goals Api V1 Goals Get
+     * Response Get Moment Media Api V1 Moments  Moment Id  Media Get
      *
      * Successful Response
      */
-    200: Array<GoalWithProgressResponse>;
+    200: Array<MomentMediaResponse>;
 };
 
-export type GetGoalsApiV1GoalsGetResponse = GetGoalsApiV1GoalsGetResponses[keyof GetGoalsApiV1GoalsGetResponses];
+export type GetMomentMediaApiV1MomentsMomentIdMediaGetResponse = GetMomentMediaApiV1MomentsMomentIdMediaGetResponses[keyof GetMomentMediaApiV1MomentsMomentIdMediaGetResponses];
 
-export type CreateGoalApiV1GoalsPostData = {
-    body: GoalCreate;
-    path?: never;
+export type GetMomentPeopleApiV1MomentsMomentIdPeopleGetData = {
+    body?: never;
+    path: {
+        /**
+         * Moment Id
+         */
+        moment_id: string;
+    };
     query?: never;
-    url: '/api/v1/goals';
+    url: '/api/v1/moments/{moment_id}/people';
 };
 
-export type CreateGoalApiV1GoalsPostErrors = {
+export type GetMomentPeopleApiV1MomentsMomentIdPeopleGetErrors = {
     /**
-     * Invalid goal data
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Moment not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type GetMomentPeopleApiV1MomentsMomentIdPeopleGetError = GetMomentPeopleApiV1MomentsMomentIdPeopleGetErrors[keyof GetMomentPeopleApiV1MomentsMomentIdPeopleGetErrors];
+
+export type GetMomentPeopleApiV1MomentsMomentIdPeopleGetResponses = {
+    /**
+     * Response Get Moment People Api V1 Moments  Moment Id  People Get
+     *
+     * Successful Response
+     */
+    200: Array<PersonResponse>;
+};
+
+export type GetMomentPeopleApiV1MomentsMomentIdPeopleGetResponse = GetMomentPeopleApiV1MomentsMomentIdPeopleGetResponses[keyof GetMomentPeopleApiV1MomentsMomentIdPeopleGetResponses];
+
+export type ReplaceMomentPeopleApiV1MomentsMomentIdPeoplePutData = {
+    body: MomentPeopleReplaceRequest;
+    path: {
+        /**
+         * Moment Id
+         */
+        moment_id: string;
+    };
+    query?: never;
+    url: '/api/v1/moments/{moment_id}/people';
+};
+
+export type ReplaceMomentPeopleApiV1MomentsMomentIdPeoplePutErrors = {
+    /**
+     * Invalid people payload
      */
     400: unknown;
     /**
@@ -7767,154 +11827,145 @@ export type CreateGoalApiV1GoalsPostErrors = {
      */
     403: unknown;
     /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type CreateGoalApiV1GoalsPostError = CreateGoalApiV1GoalsPostErrors[keyof CreateGoalApiV1GoalsPostErrors];
-
-export type CreateGoalApiV1GoalsPostResponses = {
-    /**
-     * Successful Response
-     */
-    200: GoalResponse;
-};
-
-export type CreateGoalApiV1GoalsPostResponse = CreateGoalApiV1GoalsPostResponses[keyof CreateGoalApiV1GoalsPostResponses];
-
-export type ReorderGoalsApiV1GoalsReorderPutData = {
-    body: GoalReorderRequest;
-    path?: never;
-    query?: never;
-    url: '/api/v1/goals/reorder';
-};
-
-export type ReorderGoalsApiV1GoalsReorderPutErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ReorderGoalsApiV1GoalsReorderPutError = ReorderGoalsApiV1GoalsReorderPutErrors[keyof ReorderGoalsApiV1GoalsReorderPutErrors];
-
-export type ReorderGoalsApiV1GoalsReorderPutResponses = {
-    /**
-     * Successful Response
-     */
-    200: unknown;
-};
-
-export type DeleteGoalPermanentlyApiV1GoalsGoalIdDeleteData = {
-    body?: never;
-    path: {
-        /**
-         * Goal Id
-         */
-        goal_id: string;
-    };
-    query?: never;
-    url: '/api/v1/goals/{goal_id}';
-};
-
-export type DeleteGoalPermanentlyApiV1GoalsGoalIdDeleteErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Goal not found
+     * Moment not found
      */
     404: unknown;
     /**
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
 };
 
-export type DeleteGoalPermanentlyApiV1GoalsGoalIdDeleteError = DeleteGoalPermanentlyApiV1GoalsGoalIdDeleteErrors[keyof DeleteGoalPermanentlyApiV1GoalsGoalIdDeleteErrors];
+export type ReplaceMomentPeopleApiV1MomentsMomentIdPeoplePutError = ReplaceMomentPeopleApiV1MomentsMomentIdPeoplePutErrors[keyof ReplaceMomentPeopleApiV1MomentsMomentIdPeoplePutErrors];
 
-export type DeleteGoalPermanentlyApiV1GoalsGoalIdDeleteResponses = {
+export type ReplaceMomentPeopleApiV1MomentsMomentIdPeoplePutResponses = {
+    /**
+     * Response Replace Moment People Api V1 Moments  Moment Id  People Put
+     *
+     * Successful Response
+     */
+    200: Array<PersonResponse>;
+};
+
+export type ReplaceMomentPeopleApiV1MomentsMomentIdPeoplePutResponse = ReplaceMomentPeopleApiV1MomentsMomentIdPeoplePutResponses[keyof ReplaceMomentPeopleApiV1MomentsMomentIdPeoplePutResponses];
+
+export type GetImmichPeopleSuggestionsApiV1MomentsMomentIdPeopleSuggestionsImmichPostData = {
+    body?: never;
+    path: {
+        /**
+         * Moment Id
+         */
+        moment_id: string;
+    };
+    query?: never;
+    url: '/api/v1/moments/{moment_id}/people/suggestions/immich';
+};
+
+export type GetImmichPeopleSuggestionsApiV1MomentsMomentIdPeopleSuggestionsImmichPostErrors = {
+    /**
+     * Immich integration not connected or invalid request
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Moment not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type GetImmichPeopleSuggestionsApiV1MomentsMomentIdPeopleSuggestionsImmichPostError = GetImmichPeopleSuggestionsApiV1MomentsMomentIdPeopleSuggestionsImmichPostErrors[keyof GetImmichPeopleSuggestionsApiV1MomentsMomentIdPeopleSuggestionsImmichPostErrors];
+
+export type GetImmichPeopleSuggestionsApiV1MomentsMomentIdPeopleSuggestionsImmichPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: MomentImmichPeopleSuggestionsResponse;
+};
+
+export type GetImmichPeopleSuggestionsApiV1MomentsMomentIdPeopleSuggestionsImmichPostResponse = GetImmichPeopleSuggestionsApiV1MomentsMomentIdPeopleSuggestionsImmichPostResponses[keyof GetImmichPeopleSuggestionsApiV1MomentsMomentIdPeopleSuggestionsImmichPostResponses];
+
+export type RemovePersonFromMomentApiV1MomentsMomentIdPeoplePersonIdDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * Moment Id
+         */
+        moment_id: string;
+        /**
+         * Person Id
+         */
+        person_id: string;
+    };
+    query?: never;
+    url: '/api/v1/moments/{moment_id}/people/{person_id}';
+};
+
+export type RemovePersonFromMomentApiV1MomentsMomentIdPeoplePersonIdDeleteErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Moment or person not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type RemovePersonFromMomentApiV1MomentsMomentIdPeoplePersonIdDeleteError = RemovePersonFromMomentApiV1MomentsMomentIdPeoplePersonIdDeleteErrors[keyof RemovePersonFromMomentApiV1MomentsMomentIdPeoplePersonIdDeleteErrors];
+
+export type RemovePersonFromMomentApiV1MomentsMomentIdPeoplePersonIdDeleteResponses = {
     /**
      * Successful Response
      */
     204: void;
 };
 
-export type DeleteGoalPermanentlyApiV1GoalsGoalIdDeleteResponse = DeleteGoalPermanentlyApiV1GoalsGoalIdDeleteResponses[keyof DeleteGoalPermanentlyApiV1GoalsGoalIdDeleteResponses];
+export type RemovePersonFromMomentApiV1MomentsMomentIdPeoplePersonIdDeleteResponse = RemovePersonFromMomentApiV1MomentsMomentIdPeoplePersonIdDeleteResponses[keyof RemovePersonFromMomentApiV1MomentsMomentIdPeoplePersonIdDeleteResponses];
 
-export type UpdateGoalApiV1GoalsGoalIdPutData = {
-    body: GoalUpdate;
-    path: {
-        /**
-         * Goal Id
-         */
-        goal_id: string;
-    };
-    query?: never;
-    url: '/api/v1/goals/{goal_id}';
-};
-
-export type UpdateGoalApiV1GoalsGoalIdPutErrors = {
-    /**
-     * Invalid goal data
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Goal not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type UpdateGoalApiV1GoalsGoalIdPutError = UpdateGoalApiV1GoalsGoalIdPutErrors[keyof UpdateGoalApiV1GoalsGoalIdPutErrors];
-
-export type UpdateGoalApiV1GoalsGoalIdPutResponses = {
-    /**
-     * Successful Response
-     */
-    200: GoalResponse;
-};
-
-export type UpdateGoalApiV1GoalsGoalIdPutResponse = UpdateGoalApiV1GoalsGoalIdPutResponses[keyof UpdateGoalApiV1GoalsGoalIdPutResponses];
-
-export type ArchiveGoalApiV1GoalsGoalIdArchivePatchData = {
+export type GetMomentTagsApiV1MomentsMomentIdTagsGetData = {
     body?: never;
     path: {
         /**
-         * Goal Id
+         * Moment Id
          */
-        goal_id: string;
+        moment_id: string;
     };
     query?: never;
-    url: '/api/v1/goals/{goal_id}/archive';
+    url: '/api/v1/moments/{moment_id}/tags';
 };
 
-export type ArchiveGoalApiV1GoalsGoalIdArchivePatchErrors = {
+export type GetMomentTagsApiV1MomentsMomentIdTagsGetErrors = {
     /**
      * Not authenticated
      */
@@ -7924,165 +11975,52 @@ export type ArchiveGoalApiV1GoalsGoalIdArchivePatchErrors = {
      */
     403: unknown;
     /**
-     * Goal not found
+     * Moment not found
      */
     404: unknown;
     /**
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
 };
 
-export type ArchiveGoalApiV1GoalsGoalIdArchivePatchError = ArchiveGoalApiV1GoalsGoalIdArchivePatchErrors[keyof ArchiveGoalApiV1GoalsGoalIdArchivePatchErrors];
+export type GetMomentTagsApiV1MomentsMomentIdTagsGetError = GetMomentTagsApiV1MomentsMomentIdTagsGetErrors[keyof GetMomentTagsApiV1MomentsMomentIdTagsGetErrors];
 
-export type ArchiveGoalApiV1GoalsGoalIdArchivePatchResponses = {
+export type GetMomentTagsApiV1MomentsMomentIdTagsGetResponses = {
     /**
-     * Successful Response
-     */
-    200: GoalResponse;
-};
-
-export type ArchiveGoalApiV1GoalsGoalIdArchivePatchResponse = ArchiveGoalApiV1GoalsGoalIdArchivePatchResponses[keyof ArchiveGoalApiV1GoalsGoalIdArchivePatchResponses];
-
-export type UnarchiveGoalApiV1GoalsGoalIdUnarchivePostData = {
-    body?: never;
-    path: {
-        /**
-         * Goal Id
-         */
-        goal_id: string;
-    };
-    query?: never;
-    url: '/api/v1/goals/{goal_id}/unarchive';
-};
-
-export type UnarchiveGoalApiV1GoalsGoalIdUnarchivePostErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Goal not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type UnarchiveGoalApiV1GoalsGoalIdUnarchivePostError = UnarchiveGoalApiV1GoalsGoalIdUnarchivePostErrors[keyof UnarchiveGoalApiV1GoalsGoalIdUnarchivePostErrors];
-
-export type UnarchiveGoalApiV1GoalsGoalIdUnarchivePostResponses = {
-    /**
-     * Successful Response
-     */
-    200: GoalResponse;
-};
-
-export type UnarchiveGoalApiV1GoalsGoalIdUnarchivePostResponse = UnarchiveGoalApiV1GoalsGoalIdUnarchivePostResponses[keyof UnarchiveGoalApiV1GoalsGoalIdUnarchivePostResponses];
-
-export type ToggleGoalCompletionApiV1GoalsGoalIdTogglePostData = {
-    body: GoalToggleRequest;
-    path: {
-        /**
-         * Goal Id
-         */
-        goal_id: string;
-    };
-    query?: never;
-    url: '/api/v1/goals/{goal_id}/toggle';
-};
-
-export type ToggleGoalCompletionApiV1GoalsGoalIdTogglePostErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Goal not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ToggleGoalCompletionApiV1GoalsGoalIdTogglePostError = ToggleGoalCompletionApiV1GoalsGoalIdTogglePostErrors[keyof ToggleGoalCompletionApiV1GoalsGoalIdTogglePostErrors];
-
-export type ToggleGoalCompletionApiV1GoalsGoalIdTogglePostResponses = {
-    /**
-     * Successful Response
-     */
-    200: unknown;
-};
-
-export type GetGoalLogsApiV1GoalsGoalIdLogsGetData = {
-    body?: never;
-    path: {
-        /**
-         * Goal Id
-         */
-        goal_id: string;
-    };
-    query?: {
-        /**
-         * Limit
-         */
-        limit?: number;
-    };
-    url: '/api/v1/goals/{goal_id}/logs';
-};
-
-export type GetGoalLogsApiV1GoalsGoalIdLogsGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Goal not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetGoalLogsApiV1GoalsGoalIdLogsGetError = GetGoalLogsApiV1GoalsGoalIdLogsGetErrors[keyof GetGoalLogsApiV1GoalsGoalIdLogsGetErrors];
-
-export type GetGoalLogsApiV1GoalsGoalIdLogsGetResponses = {
-    /**
-     * Response Get Goal Logs Api V1 Goals  Goal Id  Logs Get
+     * Response Get Moment Tags Api V1 Moments  Moment Id  Tags Get
      *
      * Successful Response
      */
-    200: Array<GoalLogResponse>;
+    200: Array<TagResponse>;
 };
 
-export type GetGoalLogsApiV1GoalsGoalIdLogsGetResponse = GetGoalLogsApiV1GoalsGoalIdLogsGetResponses[keyof GetGoalLogsApiV1GoalsGoalIdLogsGetResponses];
+export type GetMomentTagsApiV1MomentsMomentIdTagsGetResponse = GetMomentTagsApiV1MomentsMomentIdTagsGetResponses[keyof GetMomentTagsApiV1MomentsMomentIdTagsGetResponses];
 
-export type GetGoalCategoriesApiV1GoalCategoriesGetData = {
-    body?: never;
-    path?: never;
+export type BulkAddTagsToMomentApiV1MomentsMomentIdTagsPostData = {
+    /**
+     * Tag Names
+     */
+    body: Array<string>;
+    path: {
+        /**
+         * Moment Id
+         */
+        moment_id: string;
+    };
     query?: never;
-    url: '/api/v1/goal-categories';
+    url: '/api/v1/moments/{moment_id}/tags';
 };
 
-export type GetGoalCategoriesApiV1GoalCategoriesGetErrors = {
+export type BulkAddTagsToMomentApiV1MomentsMomentIdTagsPostErrors = {
+    /**
+     * Invalid tag names or empty list
+     */
+    400: unknown;
     /**
      * Not authenticated
      */
@@ -8092,149 +12030,49 @@ export type GetGoalCategoriesApiV1GoalCategoriesGetErrors = {
      */
     403: unknown;
     /**
+     * Moment not found
+     */
+    404: unknown;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
 };
 
-export type GetGoalCategoriesApiV1GoalCategoriesGetError = GetGoalCategoriesApiV1GoalCategoriesGetErrors[keyof GetGoalCategoriesApiV1GoalCategoriesGetErrors];
+export type BulkAddTagsToMomentApiV1MomentsMomentIdTagsPostError = BulkAddTagsToMomentApiV1MomentsMomentIdTagsPostErrors[keyof BulkAddTagsToMomentApiV1MomentsMomentIdTagsPostErrors];
 
-export type GetGoalCategoriesApiV1GoalCategoriesGetResponses = {
+export type BulkAddTagsToMomentApiV1MomentsMomentIdTagsPostResponses = {
     /**
-     * Response Get Goal Categories Api V1 Goal Categories Get
+     * Response Bulk Add Tags To Moment Api V1 Moments  Moment Id  Tags Post
      *
      * Successful Response
      */
-    200: Array<GoalCategoryResponse>;
+    200: Array<TagResponse>;
 };
 
-export type GetGoalCategoriesApiV1GoalCategoriesGetResponse = GetGoalCategoriesApiV1GoalCategoriesGetResponses[keyof GetGoalCategoriesApiV1GoalCategoriesGetResponses];
+export type BulkAddTagsToMomentApiV1MomentsMomentIdTagsPostResponse = BulkAddTagsToMomentApiV1MomentsMomentIdTagsPostResponses[keyof BulkAddTagsToMomentApiV1MomentsMomentIdTagsPostResponses];
 
-export type CreateGoalCategoryApiV1GoalCategoriesPostData = {
-    body: GoalCategoryCreate;
-    path?: never;
-    query?: never;
-    url: '/api/v1/goal-categories';
-};
-
-export type CreateGoalCategoryApiV1GoalCategoriesPostErrors = {
-    /**
-     * Invalid category data
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type CreateGoalCategoryApiV1GoalCategoriesPostError = CreateGoalCategoryApiV1GoalCategoriesPostErrors[keyof CreateGoalCategoryApiV1GoalCategoriesPostErrors];
-
-export type CreateGoalCategoryApiV1GoalCategoriesPostResponses = {
-    /**
-     * Successful Response
-     */
-    200: GoalCategoryResponse;
-};
-
-export type CreateGoalCategoryApiV1GoalCategoriesPostResponse = CreateGoalCategoryApiV1GoalCategoriesPostResponses[keyof CreateGoalCategoryApiV1GoalCategoriesPostResponses];
-
-export type ReorderGoalCategoriesApiV1GoalCategoriesReorderPutData = {
-    body: GoalCategoryReorderRequest;
-    path?: never;
-    query?: never;
-    url: '/api/v1/goal-categories/reorder';
-};
-
-export type ReorderGoalCategoriesApiV1GoalCategoriesReorderPutErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ReorderGoalCategoriesApiV1GoalCategoriesReorderPutError = ReorderGoalCategoriesApiV1GoalCategoriesReorderPutErrors[keyof ReorderGoalCategoriesApiV1GoalCategoriesReorderPutErrors];
-
-export type ReorderGoalCategoriesApiV1GoalCategoriesReorderPutResponses = {
-    /**
-     * Successful Response
-     */
-    200: unknown;
-};
-
-export type DeleteGoalCategoryApiV1GoalCategoriesCategoryIdDeleteData = {
+export type RemoveTagFromMomentApiV1MomentsMomentIdTagsTagIdDeleteData = {
     body?: never;
     path: {
         /**
-         * Category Id
+         * Moment Id
          */
-        category_id: string;
-    };
-    query?: never;
-    url: '/api/v1/goal-categories/{category_id}';
-};
-
-export type DeleteGoalCategoryApiV1GoalCategoriesCategoryIdDeleteErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Category not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type DeleteGoalCategoryApiV1GoalCategoriesCategoryIdDeleteError = DeleteGoalCategoryApiV1GoalCategoriesCategoryIdDeleteErrors[keyof DeleteGoalCategoryApiV1GoalCategoriesCategoryIdDeleteErrors];
-
-export type DeleteGoalCategoryApiV1GoalCategoriesCategoryIdDeleteResponses = {
-    /**
-     * Successful Response
-     */
-    200: unknown;
-};
-
-export type UpdateGoalCategoryApiV1GoalCategoriesCategoryIdPutData = {
-    body: GoalCategoryUpdate;
-    path: {
+        moment_id: string;
         /**
-         * Category Id
+         * Tag Id
          */
-        category_id: string;
+        tag_id: string;
     };
     query?: never;
-    url: '/api/v1/goal-categories/{category_id}';
+    url: '/api/v1/moments/{moment_id}/tags/{tag_id}';
 };
 
-export type UpdateGoalCategoryApiV1GoalCategoriesCategoryIdPutErrors = {
-    /**
-     * Invalid category data
-     */
-    400: unknown;
+export type RemoveTagFromMomentApiV1MomentsMomentIdTagsTagIdDeleteErrors = {
     /**
      * Not authenticated
      */
@@ -8244,25 +12082,29 @@ export type UpdateGoalCategoryApiV1GoalCategoriesCategoryIdPutErrors = {
      */
     403: unknown;
     /**
-     * Category not found
+     * Moment or tag not found
      */
     404: unknown;
     /**
      * Validation Error
      */
     422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
 };
 
-export type UpdateGoalCategoryApiV1GoalCategoriesCategoryIdPutError = UpdateGoalCategoryApiV1GoalCategoriesCategoryIdPutErrors[keyof UpdateGoalCategoryApiV1GoalCategoriesCategoryIdPutErrors];
+export type RemoveTagFromMomentApiV1MomentsMomentIdTagsTagIdDeleteError = RemoveTagFromMomentApiV1MomentsMomentIdTagsTagIdDeleteErrors[keyof RemoveTagFromMomentApiV1MomentsMomentIdTagsTagIdDeleteErrors];
 
-export type UpdateGoalCategoryApiV1GoalCategoriesCategoryIdPutResponses = {
+export type RemoveTagFromMomentApiV1MomentsMomentIdTagsTagIdDeleteResponses = {
     /**
      * Successful Response
      */
-    200: GoalCategoryResponse;
+    204: void;
 };
 
-export type UpdateGoalCategoryApiV1GoalCategoriesCategoryIdPutResponse = UpdateGoalCategoryApiV1GoalCategoriesCategoryIdPutResponses[keyof UpdateGoalCategoryApiV1GoalCategoriesCategoryIdPutResponses];
+export type RemoveTagFromMomentApiV1MomentsMomentIdTagsTagIdDeleteResponse = RemoveTagFromMomentApiV1MomentsMomentIdTagsTagIdDeleteResponses[keyof RemoveTagFromMomentApiV1MomentsMomentIdTagsTagIdDeleteResponses];
 
 export type GetAllMoodsApiV1MoodsGetData = {
     body?: never;
@@ -8341,18 +12183,23 @@ export type CreateMoodApiV1MoodsPostResponses = {
 
 export type CreateMoodApiV1MoodsPostResponse = CreateMoodApiV1MoodsPostResponses[keyof CreateMoodApiV1MoodsPostResponses];
 
-export type ReorderMoodsApiV1MoodsReorderPutData = {
-    body: MoodReorderRequest;
+export type GetMoodStatisticsApiV1MoodsAnalyticsStatisticsGetData = {
+    body?: never;
     path?: never;
-    query?: never;
-    url: '/api/v1/moods/reorder';
+    query?: {
+        /**
+         * Start Date
+         */
+        start_date?: string | null;
+        /**
+         * End Date
+         */
+        end_date?: string | null;
+    };
+    url: '/api/v1/moods/analytics/statistics';
 };
 
-export type ReorderMoodsApiV1MoodsReorderPutErrors = {
-    /**
-     * Invalid input
-     */
-    400: unknown;
+export type GetMoodStatisticsApiV1MoodsAnalyticsStatisticsGetErrors = {
     /**
      * Not authenticated
      */
@@ -8367,16 +12214,49 @@ export type ReorderMoodsApiV1MoodsReorderPutErrors = {
     422: HttpValidationError;
 };
 
-export type ReorderMoodsApiV1MoodsReorderPutError = ReorderMoodsApiV1MoodsReorderPutErrors[keyof ReorderMoodsApiV1MoodsReorderPutErrors];
+export type GetMoodStatisticsApiV1MoodsAnalyticsStatisticsGetError = GetMoodStatisticsApiV1MoodsAnalyticsStatisticsGetErrors[keyof GetMoodStatisticsApiV1MoodsAnalyticsStatisticsGetErrors];
 
-export type ReorderMoodsApiV1MoodsReorderPutResponses = {
+export type GetMoodStatisticsApiV1MoodsAnalyticsStatisticsGetResponses = {
     /**
      * Successful Response
      */
-    204: void;
+    200: MoodStatistics;
 };
 
-export type ReorderMoodsApiV1MoodsReorderPutResponse = ReorderMoodsApiV1MoodsReorderPutResponses[keyof ReorderMoodsApiV1MoodsReorderPutResponses];
+export type GetMoodStatisticsApiV1MoodsAnalyticsStatisticsGetResponse = GetMoodStatisticsApiV1MoodsAnalyticsStatisticsGetResponses[keyof GetMoodStatisticsApiV1MoodsAnalyticsStatisticsGetResponses];
+
+export type GetMoodStreakApiV1MoodsAnalyticsStreakGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/moods/analytics/streak';
+};
+
+export type GetMoodStreakApiV1MoodsAnalyticsStreakGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetMoodStreakApiV1MoodsAnalyticsStreakGetError = GetMoodStreakApiV1MoodsAnalyticsStreakGetErrors[keyof GetMoodStreakApiV1MoodsAnalyticsStreakGetErrors];
+
+export type GetMoodStreakApiV1MoodsAnalyticsStreakGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: MoodStreak;
+};
+
+export type GetMoodStreakApiV1MoodsAnalyticsStreakGetResponse = GetMoodStreakApiV1MoodsAnalyticsStreakGetResponses[keyof GetMoodStreakApiV1MoodsAnalyticsStreakGetResponses];
 
 export type GetMoodGroupsApiV1MoodsGroupsGetData = {
     body?: never;
@@ -8487,52 +12367,6 @@ export type ReorderMoodGroupsApiV1MoodsGroupsReorderPutResponses = {
 
 export type ReorderMoodGroupsApiV1MoodsGroupsReorderPutResponse = ReorderMoodGroupsApiV1MoodsGroupsReorderPutResponses[keyof ReorderMoodGroupsApiV1MoodsGroupsReorderPutResponses];
 
-export type ReorderMoodGroupMoodsApiV1MoodsGroupsGroupIdMoodsReorderPutData = {
-    body: MoodGroupMoodReorderRequest;
-    path: {
-        /**
-         * Group Id
-         */
-        group_id: string;
-    };
-    query?: never;
-    url: '/api/v1/moods/groups/{group_id}/moods/reorder';
-};
-
-export type ReorderMoodGroupMoodsApiV1MoodsGroupsGroupIdMoodsReorderPutErrors = {
-    /**
-     * Invalid input
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Mood group not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ReorderMoodGroupMoodsApiV1MoodsGroupsGroupIdMoodsReorderPutError = ReorderMoodGroupMoodsApiV1MoodsGroupsGroupIdMoodsReorderPutErrors[keyof ReorderMoodGroupMoodsApiV1MoodsGroupsGroupIdMoodsReorderPutErrors];
-
-export type ReorderMoodGroupMoodsApiV1MoodsGroupsGroupIdMoodsReorderPutResponses = {
-    /**
-     * Successful Response
-     */
-    204: void;
-};
-
-export type ReorderMoodGroupMoodsApiV1MoodsGroupsGroupIdMoodsReorderPutResponse = ReorderMoodGroupMoodsApiV1MoodsGroupsGroupIdMoodsReorderPutResponses[keyof ReorderMoodGroupMoodsApiV1MoodsGroupsGroupIdMoodsReorderPutResponses];
-
 export type DeleteMoodGroupApiV1MoodsGroupsGroupIdDeleteData = {
     body?: never;
     path: {
@@ -8621,23 +12455,23 @@ export type UpdateMoodGroupApiV1MoodsGroupsGroupIdPutResponses = {
 
 export type UpdateMoodGroupApiV1MoodsGroupsGroupIdPutResponse = UpdateMoodGroupApiV1MoodsGroupsGroupIdPutResponses[keyof UpdateMoodGroupApiV1MoodsGroupsGroupIdPutResponses];
 
-export type GetMoodStatisticsApiV1MoodsAnalyticsStatisticsGetData = {
-    body?: never;
-    path?: never;
-    query?: {
+export type ReorderMoodGroupMoodsApiV1MoodsGroupsGroupIdMoodsReorderPutData = {
+    body: MoodGroupMoodReorderRequest;
+    path: {
         /**
-         * Start Date
+         * Group Id
          */
-        start_date?: string | null;
-        /**
-         * End Date
-         */
-        end_date?: string | null;
+        group_id: string;
     };
-    url: '/api/v1/moods/analytics/statistics';
+    query?: never;
+    url: '/api/v1/moods/groups/{group_id}/moods/reorder';
 };
 
-export type GetMoodStatisticsApiV1MoodsAnalyticsStatisticsGetErrors = {
+export type ReorderMoodGroupMoodsApiV1MoodsGroupsGroupIdMoodsReorderPutErrors = {
+    /**
+     * Invalid input
+     */
+    400: unknown;
     /**
      * Not authenticated
      */
@@ -8647,30 +12481,38 @@ export type GetMoodStatisticsApiV1MoodsAnalyticsStatisticsGetErrors = {
      */
     403: unknown;
     /**
+     * Mood group not found
+     */
+    404: unknown;
+    /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type GetMoodStatisticsApiV1MoodsAnalyticsStatisticsGetError = GetMoodStatisticsApiV1MoodsAnalyticsStatisticsGetErrors[keyof GetMoodStatisticsApiV1MoodsAnalyticsStatisticsGetErrors];
+export type ReorderMoodGroupMoodsApiV1MoodsGroupsGroupIdMoodsReorderPutError = ReorderMoodGroupMoodsApiV1MoodsGroupsGroupIdMoodsReorderPutErrors[keyof ReorderMoodGroupMoodsApiV1MoodsGroupsGroupIdMoodsReorderPutErrors];
 
-export type GetMoodStatisticsApiV1MoodsAnalyticsStatisticsGetResponses = {
+export type ReorderMoodGroupMoodsApiV1MoodsGroupsGroupIdMoodsReorderPutResponses = {
     /**
      * Successful Response
      */
-    200: MoodStatistics;
+    204: void;
 };
 
-export type GetMoodStatisticsApiV1MoodsAnalyticsStatisticsGetResponse = GetMoodStatisticsApiV1MoodsAnalyticsStatisticsGetResponses[keyof GetMoodStatisticsApiV1MoodsAnalyticsStatisticsGetResponses];
+export type ReorderMoodGroupMoodsApiV1MoodsGroupsGroupIdMoodsReorderPutResponse = ReorderMoodGroupMoodsApiV1MoodsGroupsGroupIdMoodsReorderPutResponses[keyof ReorderMoodGroupMoodsApiV1MoodsGroupsGroupIdMoodsReorderPutResponses];
 
-export type GetMoodStreakApiV1MoodsAnalyticsStreakGetData = {
-    body?: never;
+export type ReorderMoodsApiV1MoodsReorderPutData = {
+    body: MoodReorderRequest;
     path?: never;
     query?: never;
-    url: '/api/v1/moods/analytics/streak';
+    url: '/api/v1/moods/reorder';
 };
 
-export type GetMoodStreakApiV1MoodsAnalyticsStreakGetErrors = {
+export type ReorderMoodsApiV1MoodsReorderPutErrors = {
+    /**
+     * Invalid input
+     */
+    400: unknown;
     /**
      * Not authenticated
      */
@@ -8685,16 +12527,16 @@ export type GetMoodStreakApiV1MoodsAnalyticsStreakGetErrors = {
     422: HttpValidationError;
 };
 
-export type GetMoodStreakApiV1MoodsAnalyticsStreakGetError = GetMoodStreakApiV1MoodsAnalyticsStreakGetErrors[keyof GetMoodStreakApiV1MoodsAnalyticsStreakGetErrors];
+export type ReorderMoodsApiV1MoodsReorderPutError = ReorderMoodsApiV1MoodsReorderPutErrors[keyof ReorderMoodsApiV1MoodsReorderPutErrors];
 
-export type GetMoodStreakApiV1MoodsAnalyticsStreakGetResponses = {
+export type ReorderMoodsApiV1MoodsReorderPutResponses = {
     /**
      * Successful Response
      */
-    200: MoodStreak;
+    204: void;
 };
 
-export type GetMoodStreakApiV1MoodsAnalyticsStreakGetResponse = GetMoodStreakApiV1MoodsAnalyticsStreakGetResponses[keyof GetMoodStreakApiV1MoodsAnalyticsStreakGetResponses];
+export type ReorderMoodsApiV1MoodsReorderPutResponse = ReorderMoodsApiV1MoodsReorderPutResponses[keyof ReorderMoodsApiV1MoodsReorderPutResponses];
 
 export type DeleteMoodApiV1MoodsMoodIdDeleteData = {
     body?: never;
@@ -8822,587 +12664,50 @@ export type UpdateMoodApiV1MoodsMoodIdPutResponses = {
 
 export type UpdateMoodApiV1MoodsMoodIdPutResponse = UpdateMoodApiV1MoodsMoodIdPutResponses[keyof UpdateMoodApiV1MoodsMoodIdPutResponses];
 
-export type GetSystemPromptsApiV1PromptsGetData = {
-    body?: never;
-    path?: never;
-    query?: {
-        /**
-         * Category
-         */
-        category?: string | null;
-        /**
-         * Difficulty Level
-         */
-        difficulty_level?: number | null;
-        /**
-         * Q
-         */
-        q?: string | null;
-        /**
-         * Min Minutes
-         */
-        min_minutes?: number | null;
-        /**
-         * Max Minutes
-         */
-        max_minutes?: number | null;
-        /**
-         * Limit
-         */
-        limit?: number;
-        /**
-         * Offset
-         */
-        offset?: number;
-    };
-    url: '/api/v1/prompts/';
-};
-
-export type GetSystemPromptsApiV1PromptsGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetSystemPromptsApiV1PromptsGetError = GetSystemPromptsApiV1PromptsGetErrors[keyof GetSystemPromptsApiV1PromptsGetErrors];
-
-export type GetSystemPromptsApiV1PromptsGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: PromptPageResponse;
-};
-
-export type GetSystemPromptsApiV1PromptsGetResponse = GetSystemPromptsApiV1PromptsGetResponses[keyof GetSystemPromptsApiV1PromptsGetResponses];
-
-export type GetRandomPromptApiV1PromptsRandomGetData = {
-    body?: never;
-    path?: never;
-    query?: {
-        /**
-         * Category
-         */
-        category?: string | null;
-        /**
-         * Difficulty Level
-         */
-        difficulty_level?: number | null;
-    };
-    url: '/api/v1/prompts/random';
-};
-
-export type GetRandomPromptApiV1PromptsRandomGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * No prompts available
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetRandomPromptApiV1PromptsRandomGetError = GetRandomPromptApiV1PromptsRandomGetErrors[keyof GetRandomPromptApiV1PromptsRandomGetErrors];
-
-export type GetRandomPromptApiV1PromptsRandomGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: PromptResponse;
-};
-
-export type GetRandomPromptApiV1PromptsRandomGetResponse = GetRandomPromptApiV1PromptsRandomGetResponses[keyof GetRandomPromptApiV1PromptsRandomGetResponses];
-
-export type GetDailyPromptApiV1PromptsDailyGetData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/prompts/daily';
-};
-
-export type GetDailyPromptApiV1PromptsDailyGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetDailyPromptApiV1PromptsDailyGetError = GetDailyPromptApiV1PromptsDailyGetErrors[keyof GetDailyPromptApiV1PromptsDailyGetErrors];
-
-export type GetDailyPromptApiV1PromptsDailyGetResponses = {
-    /**
-     * Daily prompt available
-     */
-    200: PromptResponse;
-    /**
-     * No daily prompt available
-     */
-    204: void;
-};
-
-export type GetDailyPromptApiV1PromptsDailyGetResponse = GetDailyPromptApiV1PromptsDailyGetResponses[keyof GetDailyPromptApiV1PromptsDailyGetResponses];
-
-export type SearchPromptsApiV1PromptsSearchGetData = {
+export type GetOembedApiV1OembedGetData = {
     body?: never;
     path?: never;
     query: {
         /**
-         * Q
-         */
-        q: string;
-    };
-    url: '/api/v1/prompts/search';
-};
-
-export type SearchPromptsApiV1PromptsSearchGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type SearchPromptsApiV1PromptsSearchGetError = SearchPromptsApiV1PromptsSearchGetErrors[keyof SearchPromptsApiV1PromptsSearchGetErrors];
-
-export type SearchPromptsApiV1PromptsSearchGetResponses = {
-    /**
-     * Response Search Prompts Api V1 Prompts Search Get
-     *
-     * Successful Response
-     */
-    200: Array<PromptResponse>;
-};
-
-export type SearchPromptsApiV1PromptsSearchGetResponse = SearchPromptsApiV1PromptsSearchGetResponses[keyof SearchPromptsApiV1PromptsSearchGetResponses];
-
-export type GetPromptStatisticsApiV1PromptsAnalyticsStatisticsGetData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/prompts/analytics/statistics';
-};
-
-export type GetPromptStatisticsApiV1PromptsAnalyticsStatisticsGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetPromptStatisticsApiV1PromptsAnalyticsStatisticsGetError = GetPromptStatisticsApiV1PromptsAnalyticsStatisticsGetErrors[keyof GetPromptStatisticsApiV1PromptsAnalyticsStatisticsGetErrors];
-
-export type GetPromptStatisticsApiV1PromptsAnalyticsStatisticsGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: PromptAnalyticsResponse;
-};
-
-export type GetPromptStatisticsApiV1PromptsAnalyticsStatisticsGetResponse = GetPromptStatisticsApiV1PromptsAnalyticsStatisticsGetResponses[keyof GetPromptStatisticsApiV1PromptsAnalyticsStatisticsGetResponses];
-
-export type GetPromptApiV1PromptsPromptIdGetData = {
-    body?: never;
-    path: {
-        /**
-         * Prompt Id
-         */
-        prompt_id: string;
-    };
-    query?: never;
-    url: '/api/v1/prompts/{prompt_id}';
-};
-
-export type GetPromptApiV1PromptsPromptIdGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Prompt not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetPromptApiV1PromptsPromptIdGetError = GetPromptApiV1PromptsPromptIdGetErrors[keyof GetPromptApiV1PromptsPromptIdGetErrors];
-
-export type GetPromptApiV1PromptsPromptIdGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: PromptResponse;
-};
-
-export type GetPromptApiV1PromptsPromptIdGetResponse = GetPromptApiV1PromptsPromptIdGetResponses[keyof GetPromptApiV1PromptsPromptIdGetResponses];
-
-export type GetUserTagsApiV1TagsGetData = {
-    body?: never;
-    path?: never;
-    query?: {
-        /**
-         * Limit
-         */
-        limit?: number;
-        /**
-         * Offset
-         */
-        offset?: number;
-        /**
-         * Search
-         */
-        search?: string | null;
-    };
-    url: '/api/v1/tags/';
-};
-
-export type GetUserTagsApiV1TagsGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetUserTagsApiV1TagsGetError = GetUserTagsApiV1TagsGetErrors[keyof GetUserTagsApiV1TagsGetErrors];
-
-export type GetUserTagsApiV1TagsGetResponses = {
-    /**
-     * Response Get User Tags Api V1 Tags  Get
-     *
-     * Successful Response
-     */
-    200: Array<TagResponse>;
-};
-
-export type GetUserTagsApiV1TagsGetResponse = GetUserTagsApiV1TagsGetResponses[keyof GetUserTagsApiV1TagsGetResponses];
-
-export type CreateTagApiV1TagsPostData = {
-    body: TagCreate;
-    path?: never;
-    query?: never;
-    url: '/api/v1/tags/';
-};
-
-export type CreateTagApiV1TagsPostErrors = {
-    /**
-     * Invalid tag data
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type CreateTagApiV1TagsPostError = CreateTagApiV1TagsPostErrors[keyof CreateTagApiV1TagsPostErrors];
-
-export type CreateTagApiV1TagsPostResponses = {
-    /**
-     * Successful Response
-     */
-    201: TagResponse;
-};
-
-export type CreateTagApiV1TagsPostResponse = CreateTagApiV1TagsPostResponses[keyof CreateTagApiV1TagsPostResponses];
-
-export type GetPopularTagsApiV1TagsPopularGetData = {
-    body?: never;
-    path?: never;
-    query?: {
-        /**
-         * Limit
-         */
-        limit?: number;
-    };
-    url: '/api/v1/tags/popular';
-};
-
-export type GetPopularTagsApiV1TagsPopularGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetPopularTagsApiV1TagsPopularGetError = GetPopularTagsApiV1TagsPopularGetErrors[keyof GetPopularTagsApiV1TagsPopularGetErrors];
-
-export type GetPopularTagsApiV1TagsPopularGetResponses = {
-    /**
-     * Response Get Popular Tags Api V1 Tags Popular Get
-     *
-     * Successful Response
-     */
-    200: Array<TagResponse>;
-};
-
-export type GetPopularTagsApiV1TagsPopularGetResponse = GetPopularTagsApiV1TagsPopularGetResponses[keyof GetPopularTagsApiV1TagsPopularGetResponses];
-
-export type SearchTagsApiV1TagsSearchGetData = {
-    body?: never;
-    path?: never;
-    query: {
-        /**
-         * Q
-         */
-        q: string;
-        /**
-         * Limit
-         */
-        limit?: number;
-        /**
-         * Include Unused
-         */
-        include_unused?: boolean;
-    };
-    url: '/api/v1/tags/search';
-};
-
-export type SearchTagsApiV1TagsSearchGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type SearchTagsApiV1TagsSearchGetError = SearchTagsApiV1TagsSearchGetErrors[keyof SearchTagsApiV1TagsSearchGetErrors];
-
-export type SearchTagsApiV1TagsSearchGetResponses = {
-    /**
-     * Response Search Tags Api V1 Tags Search Get
-     *
-     * Successful Response
-     */
-    200: Array<TagResponse>;
-};
-
-export type SearchTagsApiV1TagsSearchGetResponse = SearchTagsApiV1TagsSearchGetResponses[keyof SearchTagsApiV1TagsSearchGetResponses];
-
-export type DeleteUnusedTagsApiV1TagsUnusedDeleteData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/tags/unused';
-};
-
-export type DeleteUnusedTagsApiV1TagsUnusedDeleteErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type DeleteUnusedTagsApiV1TagsUnusedDeleteError = DeleteUnusedTagsApiV1TagsUnusedDeleteErrors[keyof DeleteUnusedTagsApiV1TagsUnusedDeleteErrors];
-
-export type DeleteUnusedTagsApiV1TagsUnusedDeleteResponses = {
-    /**
-     * Successful Response
-     */
-    200: UnusedTagsCleanupResponse;
-};
-
-export type DeleteUnusedTagsApiV1TagsUnusedDeleteResponse = DeleteUnusedTagsApiV1TagsUnusedDeleteResponses[keyof DeleteUnusedTagsApiV1TagsUnusedDeleteResponses];
-
-export type GetTagAnalyticsApiV1TagsAnalyticsGetData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/tags/analytics';
-};
-
-export type GetTagAnalyticsApiV1TagsAnalyticsGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Plus license required or invalid
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-    /**
-     * Plus features not available in this build
-     */
-    503: unknown;
-};
-
-export type GetTagAnalyticsApiV1TagsAnalyticsGetError = GetTagAnalyticsApiV1TagsAnalyticsGetErrors[keyof GetTagAnalyticsApiV1TagsAnalyticsGetErrors];
-
-export type GetTagAnalyticsApiV1TagsAnalyticsGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: TagAnalyticsResponse;
-};
-
-export type GetTagAnalyticsApiV1TagsAnalyticsGetResponse = GetTagAnalyticsApiV1TagsAnalyticsGetResponses[keyof GetTagAnalyticsApiV1TagsAnalyticsGetResponses];
-
-export type GetTagDetailAnalyticsApiV1TagsTagIdAnalyticsGetData = {
-    body?: never;
-    path: {
-        /**
-         * Tag Id
-         */
-        tag_id: string;
-    };
-    query?: {
-        /**
-         * Days
+         * Url
          *
-         * Number of days to analyze
+         * Public URL of the entry
          */
-        days?: number;
+        url: string;
     };
-    url: '/api/v1/tags/{tag_id}/analytics';
+    url: '/api/v1/oembed';
 };
 
-export type GetTagDetailAnalyticsApiV1TagsTagIdAnalyticsGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Plus license required or invalid
-     */
-    403: unknown;
-    /**
-     * Tag not found
-     */
-    404: unknown;
+export type GetOembedApiV1OembedGetErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-    /**
-     * Plus features not available in this build
-     */
-    503: unknown;
 };
 
-export type GetTagDetailAnalyticsApiV1TagsTagIdAnalyticsGetError = GetTagDetailAnalyticsApiV1TagsTagIdAnalyticsGetErrors[keyof GetTagDetailAnalyticsApiV1TagsTagIdAnalyticsGetErrors];
+export type GetOembedApiV1OembedGetError = GetOembedApiV1OembedGetErrors[keyof GetOembedApiV1OembedGetErrors];
 
-export type GetTagDetailAnalyticsApiV1TagsTagIdAnalyticsGetResponses = {
+export type GetOembedApiV1OembedGetResponses = {
     /**
+     * Response Get Oembed Api V1 Oembed Get
+     *
      * Successful Response
      */
-    200: TagDetailAnalyticsResponse;
-};
-
-export type GetTagDetailAnalyticsApiV1TagsTagIdAnalyticsGetResponse = GetTagDetailAnalyticsApiV1TagsTagIdAnalyticsGetResponses[keyof GetTagDetailAnalyticsApiV1TagsTagIdAnalyticsGetResponses];
-
-export type DeleteTagApiV1TagsTagIdDeleteData = {
-    body?: never;
-    path: {
-        /**
-         * Tag Id
-         */
-        tag_id: string;
+    200: {
+        [key: string]: unknown;
     };
-    query?: never;
-    url: '/api/v1/tags/{tag_id}';
 };
 
-export type DeleteTagApiV1TagsTagIdDeleteErrors = {
+export type GetOembedApiV1OembedGetResponse = GetOembedApiV1OembedGetResponses[keyof GetOembedApiV1OembedGetResponses];
+
+export type GetPersonGroupsApiV1PeopleGroupsGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/people-groups/';
+};
+
+export type GetPersonGroupsApiV1PeopleGroupsGetErrors = {
     /**
      * Not authenticated
      */
@@ -9412,43 +12717,115 @@ export type DeleteTagApiV1TagsTagIdDeleteErrors = {
      */
     403: unknown;
     /**
-     * Tag not found
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetPersonGroupsApiV1PeopleGroupsGetError = GetPersonGroupsApiV1PeopleGroupsGetErrors[keyof GetPersonGroupsApiV1PeopleGroupsGetErrors];
+
+export type GetPersonGroupsApiV1PeopleGroupsGetResponses = {
+    /**
+     * Response Get Person Groups Api V1 People Groups  Get
+     *
+     * Successful Response
+     */
+    200: Array<PersonGroupWithPeopleResponse>;
+};
+
+export type GetPersonGroupsApiV1PeopleGroupsGetResponse = GetPersonGroupsApiV1PeopleGroupsGetResponses[keyof GetPersonGroupsApiV1PeopleGroupsGetResponses];
+
+export type CreatePersonGroupApiV1PeopleGroupsPostData = {
+    body: PersonGroupCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/people-groups/';
+};
+
+export type CreatePersonGroupApiV1PeopleGroupsPostErrors = {
+    /**
+     * Invalid group data
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreatePersonGroupApiV1PeopleGroupsPostError = CreatePersonGroupApiV1PeopleGroupsPostErrors[keyof CreatePersonGroupApiV1PeopleGroupsPostErrors];
+
+export type CreatePersonGroupApiV1PeopleGroupsPostResponses = {
+    /**
+     * Successful Response
+     */
+    201: PersonGroupResponse;
+};
+
+export type CreatePersonGroupApiV1PeopleGroupsPostResponse = CreatePersonGroupApiV1PeopleGroupsPostResponses[keyof CreatePersonGroupApiV1PeopleGroupsPostResponses];
+
+export type ReorderPersonGroupsApiV1PeopleGroupsReorderPutData = {
+    body: PersonGroupReorderRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/people-groups/reorder';
+};
+
+export type ReorderPersonGroupsApiV1PeopleGroupsReorderPutErrors = {
+    /**
+     * Bad request - invalid reorder data
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Group not found
      */
     404: unknown;
     /**
      * Validation Error
      */
     422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
 };
 
-export type DeleteTagApiV1TagsTagIdDeleteError = DeleteTagApiV1TagsTagIdDeleteErrors[keyof DeleteTagApiV1TagsTagIdDeleteErrors];
+export type ReorderPersonGroupsApiV1PeopleGroupsReorderPutError = ReorderPersonGroupsApiV1PeopleGroupsReorderPutErrors[keyof ReorderPersonGroupsApiV1PeopleGroupsReorderPutErrors];
 
-export type DeleteTagApiV1TagsTagIdDeleteResponses = {
+export type ReorderPersonGroupsApiV1PeopleGroupsReorderPutResponses = {
     /**
      * Successful Response
      */
     204: void;
 };
 
-export type DeleteTagApiV1TagsTagIdDeleteResponse = DeleteTagApiV1TagsTagIdDeleteResponses[keyof DeleteTagApiV1TagsTagIdDeleteResponses];
+export type ReorderPersonGroupsApiV1PeopleGroupsReorderPutResponse = ReorderPersonGroupsApiV1PeopleGroupsReorderPutResponses[keyof ReorderPersonGroupsApiV1PeopleGroupsReorderPutResponses];
 
-export type GetTagApiV1TagsTagIdGetData = {
+export type DeletePersonGroupApiV1PeopleGroupsGroupIdDeleteData = {
     body?: never;
     path: {
         /**
-         * Tag Id
+         * Group Id
          */
-        tag_id: string;
+        group_id: string;
     };
     query?: never;
-    url: '/api/v1/tags/{tag_id}';
+    url: '/api/v1/people-groups/{group_id}';
 };
 
-export type GetTagApiV1TagsTagIdGetErrors = {
+export type DeletePersonGroupApiV1PeopleGroupsGroupIdDeleteErrors = {
     /**
      * Not authenticated
      */
@@ -9458,7 +12835,7 @@ export type GetTagApiV1TagsTagIdGetErrors = {
      */
     403: unknown;
     /**
-     * Tag not found
+     * Group not found
      */
     404: unknown;
     /**
@@ -9467,32 +12844,74 @@ export type GetTagApiV1TagsTagIdGetErrors = {
     422: HttpValidationError;
 };
 
-export type GetTagApiV1TagsTagIdGetError = GetTagApiV1TagsTagIdGetErrors[keyof GetTagApiV1TagsTagIdGetErrors];
+export type DeletePersonGroupApiV1PeopleGroupsGroupIdDeleteError = DeletePersonGroupApiV1PeopleGroupsGroupIdDeleteErrors[keyof DeletePersonGroupApiV1PeopleGroupsGroupIdDeleteErrors];
 
-export type GetTagApiV1TagsTagIdGetResponses = {
+export type DeletePersonGroupApiV1PeopleGroupsGroupIdDeleteResponses = {
     /**
      * Successful Response
      */
-    200: TagResponse;
+    204: void;
 };
 
-export type GetTagApiV1TagsTagIdGetResponse = GetTagApiV1TagsTagIdGetResponses[keyof GetTagApiV1TagsTagIdGetResponses];
+export type DeletePersonGroupApiV1PeopleGroupsGroupIdDeleteResponse = DeletePersonGroupApiV1PeopleGroupsGroupIdDeleteResponses[keyof DeletePersonGroupApiV1PeopleGroupsGroupIdDeleteResponses];
 
-export type UpdateTagApiV1TagsTagIdPutData = {
-    body: TagUpdate;
+export type GetPersonGroupApiV1PeopleGroupsGroupIdGetData = {
+    body?: never;
     path: {
         /**
-         * Tag Id
+         * Group Id
          */
-        tag_id: string;
+        group_id: string;
     };
     query?: never;
-    url: '/api/v1/tags/{tag_id}';
+    url: '/api/v1/people-groups/{group_id}';
 };
 
-export type UpdateTagApiV1TagsTagIdPutErrors = {
+export type GetPersonGroupApiV1PeopleGroupsGroupIdGetErrors = {
     /**
-     * Invalid tag data
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Group not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetPersonGroupApiV1PeopleGroupsGroupIdGetError = GetPersonGroupApiV1PeopleGroupsGroupIdGetErrors[keyof GetPersonGroupApiV1PeopleGroupsGroupIdGetErrors];
+
+export type GetPersonGroupApiV1PeopleGroupsGroupIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: PersonGroupWithPeopleResponse;
+};
+
+export type GetPersonGroupApiV1PeopleGroupsGroupIdGetResponse = GetPersonGroupApiV1PeopleGroupsGroupIdGetResponses[keyof GetPersonGroupApiV1PeopleGroupsGroupIdGetResponses];
+
+export type UpdatePersonGroupApiV1PeopleGroupsGroupIdPutData = {
+    body: PersonGroupUpdate;
+    path: {
+        /**
+         * Group Id
+         */
+        group_id: string;
+    };
+    query?: never;
+    url: '/api/v1/people-groups/{group_id}';
+};
+
+export type UpdatePersonGroupApiV1PeopleGroupsGroupIdPutErrors = {
+    /**
+     * Invalid group data
      */
     400: unknown;
     /**
@@ -9504,120 +12923,7 @@ export type UpdateTagApiV1TagsTagIdPutErrors = {
      */
     403: unknown;
     /**
-     * Tag not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type UpdateTagApiV1TagsTagIdPutError = UpdateTagApiV1TagsTagIdPutErrors[keyof UpdateTagApiV1TagsTagIdPutErrors];
-
-export type UpdateTagApiV1TagsTagIdPutResponses = {
-    /**
-     * Successful Response
-     */
-    200: TagResponse;
-};
-
-export type UpdateTagApiV1TagsTagIdPutResponse = UpdateTagApiV1TagsTagIdPutResponses[keyof UpdateTagApiV1TagsTagIdPutResponses];
-
-export type MergeTagsApiV1TagsSourceIdMergeTargetIdPostData = {
-    body?: never;
-    path: {
-        /**
-         * Source Id
-         */
-        source_id: string;
-        /**
-         * Target Id
-         */
-        target_id: string;
-    };
-    query?: never;
-    url: '/api/v1/tags/{source_id}/merge/{target_id}';
-};
-
-export type MergeTagsApiV1TagsSourceIdMergeTargetIdPostErrors = {
-    /**
-     * Invalid merge operation (e.g., merging into self)
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Source or target tag not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type MergeTagsApiV1TagsSourceIdMergeTargetIdPostError = MergeTagsApiV1TagsSourceIdMergeTargetIdPostErrors[keyof MergeTagsApiV1TagsSourceIdMergeTargetIdPostErrors];
-
-export type MergeTagsApiV1TagsSourceIdMergeTargetIdPostResponses = {
-    /**
-     * Successful Response
-     */
-    200: TagResponse;
-};
-
-export type MergeTagsApiV1TagsSourceIdMergeTargetIdPostResponse = MergeTagsApiV1TagsSourceIdMergeTargetIdPostResponses[keyof MergeTagsApiV1TagsSourceIdMergeTargetIdPostResponses];
-
-export type GetMomentsByTagApiV1TagsTagIdMomentsGetData = {
-    body?: never;
-    path: {
-        /**
-         * Tag Id
-         */
-        tag_id: string;
-    };
-    query?: {
-        /**
-         * Limit
-         */
-        limit?: number;
-        /**
-         * Offset
-         */
-        offset?: number;
-        /**
-         * Include Media
-         */
-        include_media?: string | null;
-    };
-    url: '/api/v1/tags/{tag_id}/moments';
-};
-
-export type GetMomentsByTagApiV1TagsTagIdMomentsGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Tag not found
+     * Group not found
      */
     404: unknown;
     /**
@@ -9626,18 +12932,16 @@ export type GetMomentsByTagApiV1TagsTagIdMomentsGetErrors = {
     422: HttpValidationError;
 };
 
-export type GetMomentsByTagApiV1TagsTagIdMomentsGetError = GetMomentsByTagApiV1TagsTagIdMomentsGetErrors[keyof GetMomentsByTagApiV1TagsTagIdMomentsGetErrors];
+export type UpdatePersonGroupApiV1PeopleGroupsGroupIdPutError = UpdatePersonGroupApiV1PeopleGroupsGroupIdPutErrors[keyof UpdatePersonGroupApiV1PeopleGroupsGroupIdPutErrors];
 
-export type GetMomentsByTagApiV1TagsTagIdMomentsGetResponses = {
+export type UpdatePersonGroupApiV1PeopleGroupsGroupIdPutResponses = {
     /**
-     * Response Get Moments By Tag Api V1 Tags  Tag Id  Moments Get
-     *
      * Successful Response
      */
-    200: Array<TaggedMomentSummary>;
+    200: PersonGroupResponse;
 };
 
-export type GetMomentsByTagApiV1TagsTagIdMomentsGetResponse = GetMomentsByTagApiV1TagsTagIdMomentsGetResponses[keyof GetMomentsByTagApiV1TagsTagIdMomentsGetResponses];
+export type UpdatePersonGroupApiV1PeopleGroupsGroupIdPutResponse = UpdatePersonGroupApiV1PeopleGroupsGroupIdPutResponses[keyof UpdatePersonGroupApiV1PeopleGroupsGroupIdPutResponses];
 
 export type GetPeopleApiV1PeopleGetData = {
     body?: never;
@@ -10050,3613 +13354,6 @@ export type MergePeopleApiV1PeopleSourceIdMergeTargetIdPostResponses = {
 
 export type MergePeopleApiV1PeopleSourceIdMergeTargetIdPostResponse = MergePeopleApiV1PeopleSourceIdMergeTargetIdPostResponses[keyof MergePeopleApiV1PeopleSourceIdMergeTargetIdPostResponses];
 
-export type GetPersonGroupsApiV1PeopleGroupsGetData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/people-groups/';
-};
-
-export type GetPersonGroupsApiV1PeopleGroupsGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetPersonGroupsApiV1PeopleGroupsGetError = GetPersonGroupsApiV1PeopleGroupsGetErrors[keyof GetPersonGroupsApiV1PeopleGroupsGetErrors];
-
-export type GetPersonGroupsApiV1PeopleGroupsGetResponses = {
-    /**
-     * Response Get Person Groups Api V1 People Groups  Get
-     *
-     * Successful Response
-     */
-    200: Array<PersonGroupWithPeopleResponse>;
-};
-
-export type GetPersonGroupsApiV1PeopleGroupsGetResponse = GetPersonGroupsApiV1PeopleGroupsGetResponses[keyof GetPersonGroupsApiV1PeopleGroupsGetResponses];
-
-export type CreatePersonGroupApiV1PeopleGroupsPostData = {
-    body: PersonGroupCreate;
-    path?: never;
-    query?: never;
-    url: '/api/v1/people-groups/';
-};
-
-export type CreatePersonGroupApiV1PeopleGroupsPostErrors = {
-    /**
-     * Invalid group data
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type CreatePersonGroupApiV1PeopleGroupsPostError = CreatePersonGroupApiV1PeopleGroupsPostErrors[keyof CreatePersonGroupApiV1PeopleGroupsPostErrors];
-
-export type CreatePersonGroupApiV1PeopleGroupsPostResponses = {
-    /**
-     * Successful Response
-     */
-    201: PersonGroupResponse;
-};
-
-export type CreatePersonGroupApiV1PeopleGroupsPostResponse = CreatePersonGroupApiV1PeopleGroupsPostResponses[keyof CreatePersonGroupApiV1PeopleGroupsPostResponses];
-
-export type DeletePersonGroupApiV1PeopleGroupsGroupIdDeleteData = {
-    body?: never;
-    path: {
-        /**
-         * Group Id
-         */
-        group_id: string;
-    };
-    query?: never;
-    url: '/api/v1/people-groups/{group_id}';
-};
-
-export type DeletePersonGroupApiV1PeopleGroupsGroupIdDeleteErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Group not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type DeletePersonGroupApiV1PeopleGroupsGroupIdDeleteError = DeletePersonGroupApiV1PeopleGroupsGroupIdDeleteErrors[keyof DeletePersonGroupApiV1PeopleGroupsGroupIdDeleteErrors];
-
-export type DeletePersonGroupApiV1PeopleGroupsGroupIdDeleteResponses = {
-    /**
-     * Successful Response
-     */
-    204: void;
-};
-
-export type DeletePersonGroupApiV1PeopleGroupsGroupIdDeleteResponse = DeletePersonGroupApiV1PeopleGroupsGroupIdDeleteResponses[keyof DeletePersonGroupApiV1PeopleGroupsGroupIdDeleteResponses];
-
-export type GetPersonGroupApiV1PeopleGroupsGroupIdGetData = {
-    body?: never;
-    path: {
-        /**
-         * Group Id
-         */
-        group_id: string;
-    };
-    query?: never;
-    url: '/api/v1/people-groups/{group_id}';
-};
-
-export type GetPersonGroupApiV1PeopleGroupsGroupIdGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Group not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetPersonGroupApiV1PeopleGroupsGroupIdGetError = GetPersonGroupApiV1PeopleGroupsGroupIdGetErrors[keyof GetPersonGroupApiV1PeopleGroupsGroupIdGetErrors];
-
-export type GetPersonGroupApiV1PeopleGroupsGroupIdGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: PersonGroupWithPeopleResponse;
-};
-
-export type GetPersonGroupApiV1PeopleGroupsGroupIdGetResponse = GetPersonGroupApiV1PeopleGroupsGroupIdGetResponses[keyof GetPersonGroupApiV1PeopleGroupsGroupIdGetResponses];
-
-export type UpdatePersonGroupApiV1PeopleGroupsGroupIdPutData = {
-    body: PersonGroupUpdate;
-    path: {
-        /**
-         * Group Id
-         */
-        group_id: string;
-    };
-    query?: never;
-    url: '/api/v1/people-groups/{group_id}';
-};
-
-export type UpdatePersonGroupApiV1PeopleGroupsGroupIdPutErrors = {
-    /**
-     * Invalid group data
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Group not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type UpdatePersonGroupApiV1PeopleGroupsGroupIdPutError = UpdatePersonGroupApiV1PeopleGroupsGroupIdPutErrors[keyof UpdatePersonGroupApiV1PeopleGroupsGroupIdPutErrors];
-
-export type UpdatePersonGroupApiV1PeopleGroupsGroupIdPutResponses = {
-    /**
-     * Successful Response
-     */
-    200: PersonGroupResponse;
-};
-
-export type UpdatePersonGroupApiV1PeopleGroupsGroupIdPutResponse = UpdatePersonGroupApiV1PeopleGroupsGroupIdPutResponses[keyof UpdatePersonGroupApiV1PeopleGroupsGroupIdPutResponses];
-
-export type ReorderPersonGroupsApiV1PeopleGroupsReorderPutData = {
-    body: PersonGroupReorderRequest;
-    path?: never;
-    query?: never;
-    url: '/api/v1/people-groups/reorder';
-};
-
-export type ReorderPersonGroupsApiV1PeopleGroupsReorderPutErrors = {
-    /**
-     * Bad request - invalid reorder data
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Group not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ReorderPersonGroupsApiV1PeopleGroupsReorderPutError = ReorderPersonGroupsApiV1PeopleGroupsReorderPutErrors[keyof ReorderPersonGroupsApiV1PeopleGroupsReorderPutErrors];
-
-export type ReorderPersonGroupsApiV1PeopleGroupsReorderPutResponses = {
-    /**
-     * Successful Response
-     */
-    204: void;
-};
-
-export type ReorderPersonGroupsApiV1PeopleGroupsReorderPutResponse = ReorderPersonGroupsApiV1PeopleGroupsReorderPutResponses[keyof ReorderPersonGroupsApiV1PeopleGroupsReorderPutResponses];
-
-export type GetWritingStreakApiV1AnalyticsWritingStreakGetData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/analytics/writing-streak';
-};
-
-export type GetWritingStreakApiV1AnalyticsWritingStreakGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type GetWritingStreakApiV1AnalyticsWritingStreakGetError = GetWritingStreakApiV1AnalyticsWritingStreakGetErrors[keyof GetWritingStreakApiV1AnalyticsWritingStreakGetErrors];
-
-export type GetWritingStreakApiV1AnalyticsWritingStreakGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: WritingStreakAnalytics;
-};
-
-export type GetWritingStreakApiV1AnalyticsWritingStreakGetResponse = GetWritingStreakApiV1AnalyticsWritingStreakGetResponses[keyof GetWritingStreakApiV1AnalyticsWritingStreakGetResponses];
-
-export type GetWritingPatternsApiV1AnalyticsWritingPatternsGetData = {
-    body?: never;
-    path?: never;
-    query?: {
-        /**
-         * Days
-         */
-        days?: number;
-    };
-    url: '/api/v1/analytics/writing-patterns';
-};
-
-export type GetWritingPatternsApiV1AnalyticsWritingPatternsGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type GetWritingPatternsApiV1AnalyticsWritingPatternsGetError = GetWritingPatternsApiV1AnalyticsWritingPatternsGetErrors[keyof GetWritingPatternsApiV1AnalyticsWritingPatternsGetErrors];
-
-export type GetWritingPatternsApiV1AnalyticsWritingPatternsGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: WritingPatterns;
-};
-
-export type GetWritingPatternsApiV1AnalyticsWritingPatternsGetResponse = GetWritingPatternsApiV1AnalyticsWritingPatternsGetResponses[keyof GetWritingPatternsApiV1AnalyticsWritingPatternsGetResponses];
-
-export type GetProductivityMetricsApiV1AnalyticsProductivityGetData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/analytics/productivity';
-};
-
-export type GetProductivityMetricsApiV1AnalyticsProductivityGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type GetProductivityMetricsApiV1AnalyticsProductivityGetError = GetProductivityMetricsApiV1AnalyticsProductivityGetErrors[keyof GetProductivityMetricsApiV1AnalyticsProductivityGetErrors];
-
-export type GetProductivityMetricsApiV1AnalyticsProductivityGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: ProductivityMetrics;
-};
-
-export type GetProductivityMetricsApiV1AnalyticsProductivityGetResponse = GetProductivityMetricsApiV1AnalyticsProductivityGetResponses[keyof GetProductivityMetricsApiV1AnalyticsProductivityGetResponses];
-
-export type GetJournalAnalyticsApiV1AnalyticsJournalsGetData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/analytics/journals';
-};
-
-export type GetJournalAnalyticsApiV1AnalyticsJournalsGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type GetJournalAnalyticsApiV1AnalyticsJournalsGetError = GetJournalAnalyticsApiV1AnalyticsJournalsGetErrors[keyof GetJournalAnalyticsApiV1AnalyticsJournalsGetErrors];
-
-export type GetJournalAnalyticsApiV1AnalyticsJournalsGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: JournalAnalytics;
-};
-
-export type GetJournalAnalyticsApiV1AnalyticsJournalsGetResponse = GetJournalAnalyticsApiV1AnalyticsJournalsGetResponses[keyof GetJournalAnalyticsApiV1AnalyticsJournalsGetResponses];
-
-export type GetAnalyticsDashboardApiV1AnalyticsDashboardGetData = {
-    body?: never;
-    path?: never;
-    query?: {
-        /**
-         * Days
-         */
-        days?: number;
-    };
-    url: '/api/v1/analytics/dashboard';
-};
-
-export type GetAnalyticsDashboardApiV1AnalyticsDashboardGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type GetAnalyticsDashboardApiV1AnalyticsDashboardGetError = GetAnalyticsDashboardApiV1AnalyticsDashboardGetErrors[keyof GetAnalyticsDashboardApiV1AnalyticsDashboardGetErrors];
-
-export type GetAnalyticsDashboardApiV1AnalyticsDashboardGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: AnalyticsDashboard;
-};
-
-export type GetAnalyticsDashboardApiV1AnalyticsDashboardGetResponse = GetAnalyticsDashboardApiV1AnalyticsDashboardGetResponses[keyof GetAnalyticsDashboardApiV1AnalyticsDashboardGetResponses];
-
-export type UploadMediaApiV1MediaUploadPostData = {
-    body: BodyUploadMediaApiV1MediaUploadPost;
-    path?: never;
-    query?: never;
-    url: '/api/v1/media/upload';
-};
-
-export type UploadMediaApiV1MediaUploadPostErrors = {
-    /**
-     * Invalid file or validation failed
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Moment not found
-     */
-    404: unknown;
-    /**
-     * File too large
-     */
-    413: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type UploadMediaApiV1MediaUploadPostError = UploadMediaApiV1MediaUploadPostErrors[keyof UploadMediaApiV1MediaUploadPostErrors];
-
-export type UploadMediaApiV1MediaUploadPostResponses = {
-    /**
-     * Successful Response
-     */
-    201: MomentMediaResponse;
-};
-
-export type UploadMediaApiV1MediaUploadPostResponse = UploadMediaApiV1MediaUploadPostResponses[keyof UploadMediaApiV1MediaUploadPostResponses];
-
-export type DeleteMediaApiV1MediaMediaIdDeleteData = {
-    body?: never;
-    path: {
-        /**
-         * Media Id
-         */
-        media_id: string;
-    };
-    query?: never;
-    url: '/api/v1/media/{media_id}';
-};
-
-export type DeleteMediaApiV1MediaMediaIdDeleteErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive or permission denied
-     */
-    403: unknown;
-    /**
-     * Media not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Failed to delete media
-     */
-    500: unknown;
-};
-
-export type DeleteMediaApiV1MediaMediaIdDeleteError = DeleteMediaApiV1MediaMediaIdDeleteErrors[keyof DeleteMediaApiV1MediaMediaIdDeleteErrors];
-
-export type DeleteMediaApiV1MediaMediaIdDeleteResponses = {
-    /**
-     * Successful Response
-     */
-    200: unknown;
-};
-
-export type SignMediaUrlApiV1MediaMediaIdSignGetData = {
-    body?: never;
-    path: {
-        /**
-         * Media Id
-         */
-        media_id: string;
-    };
-    query?: never;
-    url: '/api/v1/media/{media_id}/sign';
-};
-
-export type SignMediaUrlApiV1MediaMediaIdSignGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive or forbidden
-     */
-    403: unknown;
-    /**
-     * Media not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type SignMediaUrlApiV1MediaMediaIdSignGetError = SignMediaUrlApiV1MediaMediaIdSignGetErrors[keyof SignMediaUrlApiV1MediaMediaIdSignGetErrors];
-
-export type SignMediaUrlApiV1MediaMediaIdSignGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: MediaSignedUrlResponse;
-};
-
-export type SignMediaUrlApiV1MediaMediaIdSignGetResponse = SignMediaUrlApiV1MediaMediaIdSignGetResponses[keyof SignMediaUrlApiV1MediaMediaIdSignGetResponses];
-
-export type BatchSignMediaApiV1MediaBatchSignPostData = {
-    body: MediaBatchSignRequest;
-    path?: never;
-    query?: never;
-    url: '/api/v1/media/batch-sign';
-};
-
-export type BatchSignMediaApiV1MediaBatchSignPostErrors = {
-    /**
-     * Invalid request
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive or forbidden
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type BatchSignMediaApiV1MediaBatchSignPostError = BatchSignMediaApiV1MediaBatchSignPostErrors[keyof BatchSignMediaApiV1MediaBatchSignPostErrors];
-
-export type BatchSignMediaApiV1MediaBatchSignPostResponses = {
-    /**
-     * Successful Response
-     */
-    200: MediaBatchSignResponse;
-};
-
-export type BatchSignMediaApiV1MediaBatchSignPostResponse = BatchSignMediaApiV1MediaBatchSignPostResponses[keyof BatchSignMediaApiV1MediaBatchSignPostResponses];
-
-export type GetMediaSignedApiV1MediaMediaIdSignedGetData = {
-    body?: never;
-    headers?: {
-        /**
-         * Range
-         */
-        range?: string | null;
-    };
-    path: {
-        /**
-         * Media Id
-         */
-        media_id: string;
-    };
-    query: {
-        /**
-         * Uid
-         */
-        uid: string;
-        /**
-         * Exp
-         */
-        exp: number;
-        /**
-         * Sig
-         */
-        sig: string;
-    };
-    url: '/api/v1/media/{media_id}/signed';
-};
-
-export type GetMediaSignedApiV1MediaMediaIdSignedGetErrors = {
-    /**
-     * Invalid or expired signature
-     */
-    403: unknown;
-    /**
-     * Media not found
-     */
-    404: unknown;
-    /**
-     * Range Not Satisfiable
-     */
-    416: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetMediaSignedApiV1MediaMediaIdSignedGetError = GetMediaSignedApiV1MediaMediaIdSignedGetErrors[keyof GetMediaSignedApiV1MediaMediaIdSignedGetErrors];
-
-export type GetMediaSignedApiV1MediaMediaIdSignedGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: unknown;
-};
-
-export type GetMediaThumbnailSignedApiV1MediaMediaIdThumbnailSignedGetData = {
-    body?: never;
-    path: {
-        /**
-         * Media Id
-         */
-        media_id: string;
-    };
-    query: {
-        /**
-         * Uid
-         */
-        uid: string;
-        /**
-         * Exp
-         */
-        exp: number;
-        /**
-         * Sig
-         */
-        sig: string;
-    };
-    url: '/api/v1/media/{media_id}/thumbnail/signed';
-};
-
-export type GetMediaThumbnailSignedApiV1MediaMediaIdThumbnailSignedGetErrors = {
-    /**
-     * Invalid or expired signature
-     */
-    403: unknown;
-    /**
-     * Thumbnail not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetMediaThumbnailSignedApiV1MediaMediaIdThumbnailSignedGetError = GetMediaThumbnailSignedApiV1MediaMediaIdThumbnailSignedGetErrors[keyof GetMediaThumbnailSignedApiV1MediaMediaIdThumbnailSignedGetErrors];
-
-export type GetMediaThumbnailSignedApiV1MediaMediaIdThumbnailSignedGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: unknown;
-};
-
-export type GetMediaInfoApiV1MediaMediaIdInfoGetData = {
-    body?: never;
-    path: {
-        /**
-         * Media Id
-         */
-        media_id: string;
-    };
-    query?: never;
-    url: '/api/v1/media/{media_id}/info';
-};
-
-export type GetMediaInfoApiV1MediaMediaIdInfoGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive or forbidden
-     */
-    403: unknown;
-    /**
-     * Media not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetMediaInfoApiV1MediaMediaIdInfoGetError = GetMediaInfoApiV1MediaMediaIdInfoGetErrors[keyof GetMediaInfoApiV1MediaMediaIdInfoGetErrors];
-
-export type GetMediaInfoApiV1MediaMediaIdInfoGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: unknown;
-};
-
-export type GetSupportedFormatsApiV1MediaFormatsGetData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/media/formats';
-};
-
-export type GetSupportedFormatsApiV1MediaFormatsGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetSupportedFormatsApiV1MediaFormatsGetError = GetSupportedFormatsApiV1MediaFormatsGetErrors[keyof GetSupportedFormatsApiV1MediaFormatsGetErrors];
-
-export type GetSupportedFormatsApiV1MediaFormatsGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: unknown;
-};
-
-export type GetMediaLibraryApiV1MediaGetData = {
-    body?: never;
-    path?: never;
-    query?: {
-        /**
-         * Limit
-         */
-        limit?: number;
-        /**
-         * Cursor Logged At Utc
-         */
-        cursor_logged_at_utc?: string | null;
-        /**
-         * Cursor Id
-         */
-        cursor_id?: string | null;
-        /**
-         * Journal Id
-         */
-        journal_id?: string | null;
-        /**
-         * Media Type
-         */
-        media_type?: MediaType | null;
-    };
-    url: '/api/v1/media';
-};
-
-export type GetMediaLibraryApiV1MediaGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type GetMediaLibraryApiV1MediaGetError = GetMediaLibraryApiV1MediaGetErrors[keyof GetMediaLibraryApiV1MediaGetErrors];
-
-export type GetMediaLibraryApiV1MediaGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: MediaLibraryPageResponse;
-};
-
-export type GetMediaLibraryApiV1MediaGetResponse = GetMediaLibraryApiV1MediaGetResponses[keyof GetMediaLibraryApiV1MediaGetResponses];
-
-export type ImportFromImmichAsyncApiV1MediaImportFromImmichAsyncPostData = {
-    body: ImmichImportRequest;
-    path?: never;
-    query?: never;
-    url: '/api/v1/media/import-from-immich-async';
-};
-
-export type ImportFromImmichAsyncApiV1MediaImportFromImmichAsyncPostErrors = {
-    /**
-     * Invalid request or Immich not connected
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Moment not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ImportFromImmichAsyncApiV1MediaImportFromImmichAsyncPostError = ImportFromImmichAsyncApiV1MediaImportFromImmichAsyncPostErrors[keyof ImportFromImmichAsyncApiV1MediaImportFromImmichAsyncPostErrors];
-
-export type ImportFromImmichAsyncApiV1MediaImportFromImmichAsyncPostResponses = {
-    /**
-     * Successful Response
-     */
-    202: ImmichImportStartResponse;
-};
-
-export type ImportFromImmichAsyncApiV1MediaImportFromImmichAsyncPostResponse = ImportFromImmichAsyncApiV1MediaImportFromImmichAsyncPostResponses[keyof ImportFromImmichAsyncApiV1MediaImportFromImmichAsyncPostResponses];
-
-export type GetImportJobStatusApiV1MediaImportJobsJobIdGetData = {
-    body?: never;
-    path: {
-        /**
-         * Job Id
-         */
-        job_id: string;
-    };
-    query?: never;
-    url: '/api/v1/media/import-jobs/{job_id}';
-};
-
-export type GetImportJobStatusApiV1MediaImportJobsJobIdGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Job not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetImportJobStatusApiV1MediaImportJobsJobIdGetError = GetImportJobStatusApiV1MediaImportJobsJobIdGetErrors[keyof GetImportJobStatusApiV1MediaImportJobsJobIdGetErrors];
-
-export type GetImportJobStatusApiV1MediaImportJobsJobIdGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: ImmichImportJobResponse;
-};
-
-export type GetImportJobStatusApiV1MediaImportJobsJobIdGetResponse = GetImportJobStatusApiV1MediaImportJobsJobIdGetResponses[keyof GetImportJobStatusApiV1MediaImportJobsJobIdGetResponses];
-
-export type RepairImmichThumbnailsApiV1MediaImmichRepairThumbnailsPostData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/media/immich/repair-thumbnails';
-};
-
-export type RepairImmichThumbnailsApiV1MediaImmichRepairThumbnailsPostErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type RepairImmichThumbnailsApiV1MediaImmichRepairThumbnailsPostError = RepairImmichThumbnailsApiV1MediaImmichRepairThumbnailsPostErrors[keyof RepairImmichThumbnailsApiV1MediaImmichRepairThumbnailsPostErrors];
-
-export type RepairImmichThumbnailsApiV1MediaImmichRepairThumbnailsPostResponses = {
-    /**
-     * Successful Response
-     */
-    202: unknown;
-};
-
-export type ProcessMomentMediaApiV1MediaProcessMomentMomentIdPostData = {
-    body?: never;
-    path: {
-        /**
-         * Moment Id
-         */
-        moment_id: string;
-    };
-    query?: never;
-    url: '/api/v1/media/process/moment/{moment_id}';
-};
-
-export type ProcessMomentMediaApiV1MediaProcessMomentMomentIdPostErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Moment not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Processing failed
-     */
-    500: unknown;
-};
-
-export type ProcessMomentMediaApiV1MediaProcessMomentMomentIdPostError = ProcessMomentMediaApiV1MediaProcessMomentMomentIdPostErrors[keyof ProcessMomentMediaApiV1MediaProcessMomentMomentIdPostErrors];
-
-export type ProcessMomentMediaApiV1MediaProcessMomentMomentIdPostResponses = {
-    /**
-     * Successful Response
-     */
-    200: unknown;
-};
-
-export type AttachEnteApiV1MediaAttachEntePostData = {
-    body: EnteAttachRequest;
-    path?: never;
-    query?: never;
-    url: '/api/v1/media/attach-ente';
-};
-
-export type AttachEnteApiV1MediaAttachEntePostErrors = {
-    /**
-     * Ente not connected or invalid request
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Moment not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type AttachEnteApiV1MediaAttachEntePostError = AttachEnteApiV1MediaAttachEntePostErrors[keyof AttachEnteApiV1MediaAttachEntePostErrors];
-
-export type AttachEnteApiV1MediaAttachEntePostResponses = {
-    /**
-     * Successful Response
-     */
-    201: EnteAttachResponse;
-};
-
-export type AttachEnteApiV1MediaAttachEntePostResponse = AttachEnteApiV1MediaAttachEntePostResponses[keyof AttachEnteApiV1MediaAttachEntePostResponses];
-
-export type ListExportsApiV1ExportGetData = {
-    body?: never;
-    path?: never;
-    query?: {
-        /**
-         * Limit
-         */
-        limit?: number;
-        /**
-         * Offset
-         */
-        offset?: number;
-        /**
-         * Cursor Created At
-         */
-        cursor_created_at?: string | null;
-        /**
-         * Cursor Id
-         */
-        cursor_id?: string | null;
-        /**
-         * Format
-         */
-        format?: 'page' | null;
-    };
-    url: '/api/v1/export/';
-};
-
-export type ListExportsApiV1ExportGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type ListExportsApiV1ExportGetError = ListExportsApiV1ExportGetErrors[keyof ListExportsApiV1ExportGetErrors];
-
-export type ListExportsApiV1ExportGetResponses = {
-    /**
-     * Response List Exports Api V1 Export  Get
-     *
-     * List of export jobs
-     */
-    200: Array<ExportJobStatusResponse> | ExportJobListResponse;
-};
-
-export type ListExportsApiV1ExportGetResponse = ListExportsApiV1ExportGetResponses[keyof ListExportsApiV1ExportGetResponses];
-
-export type CreateExportApiV1ExportPostData = {
-    body: ExportJobCreateRequest;
-    path?: never;
-    query?: never;
-    url: '/api/v1/export/';
-};
-
-export type CreateExportApiV1ExportPostErrors = {
-    /**
-     * Invalid export request
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Not authorized
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-    /**
-     * Not implemented
-     */
-    501: unknown;
-};
-
-export type CreateExportApiV1ExportPostError = CreateExportApiV1ExportPostErrors[keyof CreateExportApiV1ExportPostErrors];
-
-export type CreateExportApiV1ExportPostResponses = {
-    /**
-     * Export job created and queued
-     */
-    202: ExportJobStatusResponse;
-};
-
-export type CreateExportApiV1ExportPostResponse = CreateExportApiV1ExportPostResponses[keyof CreateExportApiV1ExportPostResponses];
-
-export type DeleteExportJobApiV1ExportJobIdDeleteData = {
-    body?: never;
-    path: {
-        /**
-         * Job Id
-         */
-        job_id: string;
-    };
-    query?: never;
-    url: '/api/v1/export/{job_id}';
-};
-
-export type DeleteExportJobApiV1ExportJobIdDeleteErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Not authorized
-     */
-    403: unknown;
-    /**
-     * Export job not found
-     */
-    404: unknown;
-    /**
-     * Cannot delete running job
-     */
-    409: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type DeleteExportJobApiV1ExportJobIdDeleteError = DeleteExportJobApiV1ExportJobIdDeleteErrors[keyof DeleteExportJobApiV1ExportJobIdDeleteErrors];
-
-export type DeleteExportJobApiV1ExportJobIdDeleteResponses = {
-    /**
-     * Export job deleted
-     */
-    204: void;
-};
-
-export type DeleteExportJobApiV1ExportJobIdDeleteResponse = DeleteExportJobApiV1ExportJobIdDeleteResponses[keyof DeleteExportJobApiV1ExportJobIdDeleteResponses];
-
-export type GetExportStatusApiV1ExportJobIdGetData = {
-    body?: never;
-    path: {
-        /**
-         * Job Id
-         */
-        job_id: string;
-    };
-    query?: never;
-    url: '/api/v1/export/{job_id}';
-};
-
-export type GetExportStatusApiV1ExportJobIdGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Not authorized
-     */
-    403: unknown;
-    /**
-     * Export job not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type GetExportStatusApiV1ExportJobIdGetError = GetExportStatusApiV1ExportJobIdGetErrors[keyof GetExportStatusApiV1ExportJobIdGetErrors];
-
-export type GetExportStatusApiV1ExportJobIdGetResponses = {
-    /**
-     * Export job status
-     */
-    200: ExportJobStatusResponse;
-};
-
-export type GetExportStatusApiV1ExportJobIdGetResponse = GetExportStatusApiV1ExportJobIdGetResponses[keyof GetExportStatusApiV1ExportJobIdGetResponses];
-
-export type DownloadExportApiV1ExportJobIdDownloadGetData = {
-    body?: never;
-    path: {
-        /**
-         * Job Id
-         */
-        job_id: string;
-    };
-    query?: never;
-    url: '/api/v1/export/{job_id}/download';
-};
-
-export type DownloadExportApiV1ExportJobIdDownloadGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Not authorized
-     */
-    403: unknown;
-    /**
-     * Export job not found or file not ready
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type DownloadExportApiV1ExportJobIdDownloadGetError = DownloadExportApiV1ExportJobIdDownloadGetErrors[keyof DownloadExportApiV1ExportJobIdDownloadGetErrors];
-
-export type DownloadExportApiV1ExportJobIdDownloadGetResponses = {
-    /**
-     * Export file
-     */
-    200: unknown;
-};
-
-export type SignExportUrlApiV1ExportJobIdSignGetData = {
-    body?: never;
-    path: {
-        /**
-         * Job Id
-         */
-        job_id: string;
-    };
-    query?: never;
-    url: '/api/v1/export/{job_id}/sign';
-};
-
-export type SignExportUrlApiV1ExportJobIdSignGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Not authorized
-     */
-    403: unknown;
-    /**
-     * Export job not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type SignExportUrlApiV1ExportJobIdSignGetError = SignExportUrlApiV1ExportJobIdSignGetErrors[keyof SignExportUrlApiV1ExportJobIdSignGetErrors];
-
-export type SignExportUrlApiV1ExportJobIdSignGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: MediaSignedUrlResponse;
-};
-
-export type SignExportUrlApiV1ExportJobIdSignGetResponse = SignExportUrlApiV1ExportJobIdSignGetResponses[keyof SignExportUrlApiV1ExportJobIdSignGetResponses];
-
-export type DownloadExportSignedApiV1ExportJobIdDownloadSignedGetData = {
-    body?: never;
-    path: {
-        /**
-         * Job Id
-         */
-        job_id: string;
-    };
-    query: {
-        /**
-         * Uid
-         */
-        uid: string;
-        /**
-         * Exp
-         */
-        exp: number;
-        /**
-         * Sig
-         */
-        sig: string;
-    };
-    url: '/api/v1/export/{job_id}/download/signed';
-};
-
-export type DownloadExportSignedApiV1ExportJobIdDownloadSignedGetErrors = {
-    /**
-     * Invalid signature or expired
-     */
-    403: unknown;
-    /**
-     * Export job not found or file not ready
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type DownloadExportSignedApiV1ExportJobIdDownloadSignedGetError = DownloadExportSignedApiV1ExportJobIdDownloadSignedGetErrors[keyof DownloadExportSignedApiV1ExportJobIdDownloadSignedGetErrors];
-
-export type DownloadExportSignedApiV1ExportJobIdDownloadSignedGetResponses = {
-    /**
-     * Export file
-     */
-    200: unknown;
-};
-
-export type CancelExportJobApiV1ExportJobIdCancelPostData = {
-    body?: never;
-    path: {
-        /**
-         * Job Id
-         */
-        job_id: string;
-    };
-    query?: never;
-    url: '/api/v1/export/{job_id}/cancel';
-};
-
-export type CancelExportJobApiV1ExportJobIdCancelPostErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Not authorized
-     */
-    403: unknown;
-    /**
-     * Export job not found
-     */
-    404: unknown;
-    /**
-     * Job already finished
-     */
-    409: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type CancelExportJobApiV1ExportJobIdCancelPostError = CancelExportJobApiV1ExportJobIdCancelPostErrors[keyof CancelExportJobApiV1ExportJobIdCancelPostErrors];
-
-export type CancelExportJobApiV1ExportJobIdCancelPostResponses = {
-    /**
-     * Cancellation requested; job is now cancelled
-     */
-    200: ExportJobStatusResponse;
-};
-
-export type CancelExportJobApiV1ExportJobIdCancelPostResponse = CancelExportJobApiV1ExportJobIdCancelPostResponses[keyof CancelExportJobApiV1ExportJobIdCancelPostResponses];
-
-export type UploadImportApiV1ImportUploadPostData = {
-    body: BodyUploadImportApiV1ImportUploadPost;
-    path?: never;
-    query?: never;
-    url: '/api/v1/import/upload';
-};
-
-export type UploadImportApiV1ImportUploadPostErrors = {
-    /**
-     * Invalid import file or request
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * File too large
-     */
-    413: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type UploadImportApiV1ImportUploadPostError = UploadImportApiV1ImportUploadPostErrors[keyof UploadImportApiV1ImportUploadPostErrors];
-
-export type UploadImportApiV1ImportUploadPostResponses = {
-    /**
-     * Import job created and queued
-     */
-    202: ImportJobStatusResponse;
-};
-
-export type UploadImportApiV1ImportUploadPostResponse = UploadImportApiV1ImportUploadPostResponses[keyof UploadImportApiV1ImportUploadPostResponses];
-
-export type DeleteImportJobApiV1ImportJobIdDeleteData = {
-    body?: never;
-    path: {
-        /**
-         * Job Id
-         */
-        job_id: string;
-    };
-    query?: never;
-    url: '/api/v1/import/{job_id}';
-};
-
-export type DeleteImportJobApiV1ImportJobIdDeleteErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Not authorized
-     */
-    403: unknown;
-    /**
-     * Import job not found
-     */
-    404: unknown;
-    /**
-     * Cannot delete running job
-     */
-    409: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type DeleteImportJobApiV1ImportJobIdDeleteError = DeleteImportJobApiV1ImportJobIdDeleteErrors[keyof DeleteImportJobApiV1ImportJobIdDeleteErrors];
-
-export type DeleteImportJobApiV1ImportJobIdDeleteResponses = {
-    /**
-     * Import job deleted
-     */
-    204: void;
-};
-
-export type DeleteImportJobApiV1ImportJobIdDeleteResponse = DeleteImportJobApiV1ImportJobIdDeleteResponses[keyof DeleteImportJobApiV1ImportJobIdDeleteResponses];
-
-export type GetImportStatusApiV1ImportJobIdGetData = {
-    body?: never;
-    path: {
-        /**
-         * Job Id
-         */
-        job_id: string;
-    };
-    query?: never;
-    url: '/api/v1/import/{job_id}';
-};
-
-export type GetImportStatusApiV1ImportJobIdGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Not authorized
-     */
-    403: unknown;
-    /**
-     * Import job not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type GetImportStatusApiV1ImportJobIdGetError = GetImportStatusApiV1ImportJobIdGetErrors[keyof GetImportStatusApiV1ImportJobIdGetErrors];
-
-export type GetImportStatusApiV1ImportJobIdGetResponses = {
-    /**
-     * Import job status
-     */
-    200: ImportJobStatusResponse;
-};
-
-export type GetImportStatusApiV1ImportJobIdGetResponse = GetImportStatusApiV1ImportJobIdGetResponses[keyof GetImportStatusApiV1ImportJobIdGetResponses];
-
-export type ListImportsApiV1ImportGetData = {
-    body?: never;
-    path?: never;
-    query?: {
-        /**
-         * Limit
-         */
-        limit?: number;
-        /**
-         * Offset
-         */
-        offset?: number;
-        /**
-         * Cursor Created At
-         */
-        cursor_created_at?: string | null;
-        /**
-         * Cursor Id
-         */
-        cursor_id?: string | null;
-        /**
-         * Format
-         */
-        format?: 'page' | null;
-    };
-    url: '/api/v1/import/';
-};
-
-export type ListImportsApiV1ImportGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type ListImportsApiV1ImportGetError = ListImportsApiV1ImportGetErrors[keyof ListImportsApiV1ImportGetErrors];
-
-export type ListImportsApiV1ImportGetResponses = {
-    /**
-     * Response List Imports Api V1 Import  Get
-     *
-     * List of import jobs
-     */
-    200: Array<ImportJobStatusResponse> | ImportJobListResponse;
-};
-
-export type ListImportsApiV1ImportGetResponse = ListImportsApiV1ImportGetResponses[keyof ListImportsApiV1ImportGetResponses];
-
-export type CancelImportJobApiV1ImportJobIdCancelPostData = {
-    body?: never;
-    path: {
-        /**
-         * Job Id
-         */
-        job_id: string;
-    };
-    query?: never;
-    url: '/api/v1/import/{job_id}/cancel';
-};
-
-export type CancelImportJobApiV1ImportJobIdCancelPostErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Not authorized
-     */
-    403: unknown;
-    /**
-     * Import job not found
-     */
-    404: unknown;
-    /**
-     * Job already finished
-     */
-    409: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type CancelImportJobApiV1ImportJobIdCancelPostError = CancelImportJobApiV1ImportJobIdCancelPostErrors[keyof CancelImportJobApiV1ImportJobIdCancelPostErrors];
-
-export type CancelImportJobApiV1ImportJobIdCancelPostResponses = {
-    /**
-     * Cancellation requested; job is now cancelled
-     */
-    200: ImportJobStatusResponse;
-};
-
-export type CancelImportJobApiV1ImportJobIdCancelPostResponse = CancelImportJobApiV1ImportJobIdCancelPostResponses[keyof CancelImportJobApiV1ImportJobIdCancelPostResponses];
-
-export type HealthCheckApiV1HealthGetData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/health';
-};
-
-export type HealthCheckApiV1HealthGetErrors = {
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type HealthCheckApiV1HealthGetResponses = {
-    /**
-     * Response Health Check Api V1 Health Get
-     *
-     * Successful Response
-     */
-    200: {
-        [key: string]: unknown;
-    };
-};
-
-export type HealthCheckApiV1HealthGetResponse = HealthCheckApiV1HealthGetResponses[keyof HealthCheckApiV1HealthGetResponses];
-
-export type MemoryStatusApiV1MemoryGetData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/memory';
-};
-
-export type MemoryStatusApiV1MemoryGetErrors = {
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type MemoryStatusApiV1MemoryGetResponses = {
-    /**
-     * Response Memory Status Api V1 Memory Get
-     *
-     * Successful Response
-     */
-    200: {
-        [key: string]: unknown;
-    };
-};
-
-export type MemoryStatusApiV1MemoryGetResponse = MemoryStatusApiV1MemoryGetResponses[keyof MemoryStatusApiV1MemoryGetResponses];
-
-export type ReportCspViolationApiV1SecurityCspReportPostData = {
-    body: CspReport;
-    path?: never;
-    query?: never;
-    url: '/api/v1/security/csp-report';
-};
-
-export type ReportCspViolationApiV1SecurityCspReportPostErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Failed to process CSP report
-     */
-    500: unknown;
-};
-
-export type ReportCspViolationApiV1SecurityCspReportPostError = ReportCspViolationApiV1SecurityCspReportPostErrors[keyof ReportCspViolationApiV1SecurityCspReportPostErrors];
-
-export type ReportCspViolationApiV1SecurityCspReportPostResponses = {
-    /**
-     * Successful Response
-     */
-    200: unknown;
-};
-
-export type GetCspStatusApiV1SecurityCspStatusGetData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/security/csp-status';
-};
-
-export type GetCspStatusApiV1SecurityCspStatusGetResponses = {
-    /**
-     * CSP configuration status retrieved
-     */
-    200: unknown;
-};
-
-export type GetVersionInfoApiV1InstanceVersionInfoGetData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/instance/version/info';
-};
-
-export type GetVersionInfoApiV1InstanceVersionInfoGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Admin access required
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type GetVersionInfoApiV1InstanceVersionInfoGetError = GetVersionInfoApiV1InstanceVersionInfoGetErrors[keyof GetVersionInfoApiV1InstanceVersionInfoGetErrors];
-
-export type GetVersionInfoApiV1InstanceVersionInfoGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: VersionInfoResponse;
-};
-
-export type GetVersionInfoApiV1InstanceVersionInfoGetResponse = GetVersionInfoApiV1InstanceVersionInfoGetResponses[keyof GetVersionInfoApiV1InstanceVersionInfoGetResponses];
-
-export type ForceVersionCheckApiV1InstanceVersionCheckPostData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/instance/version/check';
-};
-
-export type ForceVersionCheckApiV1InstanceVersionCheckPostErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Admin access required
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type ForceVersionCheckApiV1InstanceVersionCheckPostError = ForceVersionCheckApiV1InstanceVersionCheckPostErrors[keyof ForceVersionCheckApiV1InstanceVersionCheckPostErrors];
-
-export type ForceVersionCheckApiV1InstanceVersionCheckPostResponses = {
-    /**
-     * Successful Response
-     */
-    200: ForceVersionCheckResponse;
-};
-
-export type ForceVersionCheckApiV1InstanceVersionCheckPostResponse = ForceVersionCheckApiV1InstanceVersionCheckPostResponses[keyof ForceVersionCheckApiV1InstanceVersionCheckPostResponses];
-
-export type GetVersionCheckEnabledApiV1InstanceVersionCheckEnabledGetData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/instance/version/check/enabled';
-};
-
-export type GetVersionCheckEnabledApiV1InstanceVersionCheckEnabledGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Admin access required
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type GetVersionCheckEnabledApiV1InstanceVersionCheckEnabledGetError = GetVersionCheckEnabledApiV1InstanceVersionCheckEnabledGetErrors[keyof GetVersionCheckEnabledApiV1InstanceVersionCheckEnabledGetErrors];
-
-export type GetVersionCheckEnabledApiV1InstanceVersionCheckEnabledGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: VersionCheckEnabledResponse;
-};
-
-export type GetVersionCheckEnabledApiV1InstanceVersionCheckEnabledGetResponse = GetVersionCheckEnabledApiV1InstanceVersionCheckEnabledGetResponses[keyof GetVersionCheckEnabledApiV1InstanceVersionCheckEnabledGetResponses];
-
-export type UpdateVersionCheckEnabledApiV1InstanceVersionCheckEnabledPutData = {
-    body: VersionCheckEnabledUpdate;
-    path?: never;
-    query?: never;
-    url: '/api/v1/instance/version/check/enabled';
-};
-
-export type UpdateVersionCheckEnabledApiV1InstanceVersionCheckEnabledPutErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Admin access required
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type UpdateVersionCheckEnabledApiV1InstanceVersionCheckEnabledPutError = UpdateVersionCheckEnabledApiV1InstanceVersionCheckEnabledPutErrors[keyof UpdateVersionCheckEnabledApiV1InstanceVersionCheckEnabledPutErrors];
-
-export type UpdateVersionCheckEnabledApiV1InstanceVersionCheckEnabledPutResponses = {
-    /**
-     * Successful Response
-     */
-    200: VersionCheckEnabledResponse;
-};
-
-export type UpdateVersionCheckEnabledApiV1InstanceVersionCheckEnabledPutResponse = UpdateVersionCheckEnabledApiV1InstanceVersionCheckEnabledPutResponses[keyof UpdateVersionCheckEnabledApiV1InstanceVersionCheckEnabledPutResponses];
-
-export type GetInstanceConfigApiV1InstanceConfigGetData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/instance/config';
-};
-
-export type GetInstanceConfigApiV1InstanceConfigGetErrors = {
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type GetInstanceConfigApiV1InstanceConfigGetResponses = {
-    /**
-     * Instance configuration retrieved successfully
-     */
-    200: InstanceConfigResponse;
-};
-
-export type GetInstanceConfigApiV1InstanceConfigGetResponse = GetInstanceConfigApiV1InstanceConfigGetResponses[keyof GetInstanceConfigApiV1InstanceConfigGetResponses];
-
-export type ListUsersApiV1AdminUsersGetData = {
-    body?: never;
-    path?: never;
-    query?: {
-        /**
-         * Limit
-         */
-        limit?: number;
-        /**
-         * Offset
-         */
-        offset?: number;
-    };
-    url: '/api/v1/admin/users';
-};
-
-export type ListUsersApiV1AdminUsersGetErrors = {
-    /**
-     * Admin access required
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type ListUsersApiV1AdminUsersGetError = ListUsersApiV1AdminUsersGetErrors[keyof ListUsersApiV1AdminUsersGetErrors];
-
-export type ListUsersApiV1AdminUsersGetResponses = {
-    /**
-     * Response List Users Api V1 Admin Users Get
-     *
-     * Successful Response
-     */
-    200: Array<AdminUserListResponse>;
-};
-
-export type ListUsersApiV1AdminUsersGetResponse = ListUsersApiV1AdminUsersGetResponses[keyof ListUsersApiV1AdminUsersGetResponses];
-
-export type CreateUserApiV1AdminUsersPostData = {
-    body: AdminUserCreate;
-    path?: never;
-    query?: never;
-    url: '/api/v1/admin/users';
-};
-
-export type CreateUserApiV1AdminUsersPostErrors = {
-    /**
-     * Email already registered or invalid data
-     */
-    400: unknown;
-    /**
-     * Admin access required
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type CreateUserApiV1AdminUsersPostError = CreateUserApiV1AdminUsersPostErrors[keyof CreateUserApiV1AdminUsersPostErrors];
-
-export type CreateUserApiV1AdminUsersPostResponses = {
-    /**
-     * Successful Response
-     */
-    201: UserResponse;
-};
-
-export type CreateUserApiV1AdminUsersPostResponse = CreateUserApiV1AdminUsersPostResponses[keyof CreateUserApiV1AdminUsersPostResponses];
-
-export type DeleteUserApiV1AdminUsersUserIdDeleteData = {
-    body?: never;
-    path: {
-        /**
-         * User Id
-         */
-        user_id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/users/{user_id}';
-};
-
-export type DeleteUserApiV1AdminUsersUserIdDeleteErrors = {
-    /**
-     * Cannot delete user (e.g., last admin)
-     */
-    400: unknown;
-    /**
-     * Admin access required
-     */
-    403: unknown;
-    /**
-     * User not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type DeleteUserApiV1AdminUsersUserIdDeleteError = DeleteUserApiV1AdminUsersUserIdDeleteErrors[keyof DeleteUserApiV1AdminUsersUserIdDeleteErrors];
-
-export type DeleteUserApiV1AdminUsersUserIdDeleteResponses = {
-    /**
-     * Successful Response
-     */
-    200: unknown;
-};
-
-export type UpdateUserApiV1AdminUsersUserIdPatchData = {
-    body: AdminUserUpdate;
-    path: {
-        /**
-         * User Id
-         */
-        user_id: string;
-    };
-    query?: never;
-    url: '/api/v1/admin/users/{user_id}';
-};
-
-export type UpdateUserApiV1AdminUsersUserIdPatchErrors = {
-    /**
-     * Invalid data or cannot update user
-     */
-    400: unknown;
-    /**
-     * Admin access required
-     */
-    403: unknown;
-    /**
-     * User not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type UpdateUserApiV1AdminUsersUserIdPatchError = UpdateUserApiV1AdminUsersUserIdPatchErrors[keyof UpdateUserApiV1AdminUsersUserIdPatchErrors];
-
-export type UpdateUserApiV1AdminUsersUserIdPatchResponses = {
-    /**
-     * Successful Response
-     */
-    200: UserResponse;
-};
-
-export type UpdateUserApiV1AdminUsersUserIdPatchResponse = UpdateUserApiV1AdminUsersUserIdPatchResponses[keyof UpdateUserApiV1AdminUsersUserIdPatchResponses];
-
-export type RegisterLicenseApiV1InstanceLicenseRegisterPostData = {
-    body: LicenseRegisterRequest;
-    path?: never;
-    query?: never;
-    url: '/api/v1/instance/license/register';
-};
-
-export type RegisterLicenseApiV1InstanceLicenseRegisterPostErrors = {
-    /**
-     * Invalid license key format or validation failed
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Admin access required
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type RegisterLicenseApiV1InstanceLicenseRegisterPostError = RegisterLicenseApiV1InstanceLicenseRegisterPostErrors[keyof RegisterLicenseApiV1InstanceLicenseRegisterPostErrors];
-
-export type RegisterLicenseApiV1InstanceLicenseRegisterPostResponses = {
-    /**
-     * Successful Response
-     */
-    200: LicenseRegisterResponse;
-};
-
-export type RegisterLicenseApiV1InstanceLicenseRegisterPostResponse = RegisterLicenseApiV1InstanceLicenseRegisterPostResponses[keyof RegisterLicenseApiV1InstanceLicenseRegisterPostResponses];
-
-export type GetLicenseInfoApiV1InstanceLicenseInfoGetData = {
-    body?: never;
-    path?: never;
-    query?: {
-        /**
-         * Refresh
-         */
-        refresh?: boolean;
-    };
-    url: '/api/v1/instance/license/info';
-};
-
-export type GetLicenseInfoApiV1InstanceLicenseInfoGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Admin access required
-     */
-    403: unknown;
-    /**
-     * No license registered for this installation
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-    /**
-     * Plus features module not available
-     */
-    501: unknown;
-    /**
-     * Plus features module missing public key
-     */
-    503: unknown;
-};
-
-export type GetLicenseInfoApiV1InstanceLicenseInfoGetError = GetLicenseInfoApiV1InstanceLicenseInfoGetErrors[keyof GetLicenseInfoApiV1InstanceLicenseInfoGetErrors];
-
-export type GetLicenseInfoApiV1InstanceLicenseInfoGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: LicenseInfoResponse;
-};
-
-export type GetLicenseInfoApiV1InstanceLicenseInfoGetResponse = GetLicenseInfoApiV1InstanceLicenseInfoGetResponses[keyof GetLicenseInfoApiV1InstanceLicenseInfoGetResponses];
-
-export type ResetLicenseApiV1InstanceLicenseResetPostData = {
-    body: LicenseResetRequest;
-    path?: never;
-    query?: never;
-    url: '/api/v1/instance/license/reset';
-};
-
-export type ResetLicenseApiV1InstanceLicenseResetPostErrors = {
-    /**
-     * Invalid request or install_id mismatch
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Email verification failed
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Rate limit exceeded
-     */
-    429: unknown;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-};
-
-export type ResetLicenseApiV1InstanceLicenseResetPostError = ResetLicenseApiV1InstanceLicenseResetPostErrors[keyof ResetLicenseApiV1InstanceLicenseResetPostErrors];
-
-export type ResetLicenseApiV1InstanceLicenseResetPostResponses = {
-    /**
-     * Successful Response
-     */
-    200: LicenseResetResponse;
-};
-
-export type ResetLicenseApiV1InstanceLicenseResetPostResponse = ResetLicenseApiV1InstanceLicenseResetPostResponses[keyof ResetLicenseApiV1InstanceLicenseResetPostResponses];
-
-export type SearchLocationApiV1LocationSearchPostData = {
-    body: LocationSearchRequest;
-    path?: never;
-    query?: never;
-    url: '/api/v1/location/search';
-};
-
-export type SearchLocationApiV1LocationSearchPostErrors = {
-    /**
-     * Invalid search query
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-    /**
-     * Location service unavailable
-     */
-    503: unknown;
-};
-
-export type SearchLocationApiV1LocationSearchPostError = SearchLocationApiV1LocationSearchPostErrors[keyof SearchLocationApiV1LocationSearchPostErrors];
-
-export type SearchLocationApiV1LocationSearchPostResponses = {
-    /**
-     * Successful Response
-     */
-    200: LocationSearchResponse;
-};
-
-export type SearchLocationApiV1LocationSearchPostResponse = SearchLocationApiV1LocationSearchPostResponses[keyof SearchLocationApiV1LocationSearchPostResponses];
-
-export type ReverseGeocodeApiV1LocationReversePostData = {
-    body: ReverseGeocodeRequest;
-    path?: never;
-    query?: never;
-    url: '/api/v1/location/reverse';
-};
-
-export type ReverseGeocodeApiV1LocationReversePostErrors = {
-    /**
-     * Invalid coordinates
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Location not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-    /**
-     * Location service unavailable
-     */
-    503: unknown;
-};
-
-export type ReverseGeocodeApiV1LocationReversePostError = ReverseGeocodeApiV1LocationReversePostErrors[keyof ReverseGeocodeApiV1LocationReversePostErrors];
-
-export type ReverseGeocodeApiV1LocationReversePostResponses = {
-    /**
-     * Successful Response
-     */
-    200: LocationResult;
-};
-
-export type ReverseGeocodeApiV1LocationReversePostResponse = ReverseGeocodeApiV1LocationReversePostResponses[keyof ReverseGeocodeApiV1LocationReversePostResponses];
-
-export type FetchWeatherApiV1WeatherFetchPostData = {
-    body: WeatherFetchRequest;
-    path?: never;
-    query?: never;
-    url: '/api/v1/weather/fetch';
-};
-
-export type FetchWeatherApiV1WeatherFetchPostErrors = {
-    /**
-     * Invalid coordinates
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Internal server error
-     */
-    500: unknown;
-    /**
-     * Weather service unavailable
-     */
-    503: unknown;
-};
-
-export type FetchWeatherApiV1WeatherFetchPostError = FetchWeatherApiV1WeatherFetchPostErrors[keyof FetchWeatherApiV1WeatherFetchPostErrors];
-
-export type FetchWeatherApiV1WeatherFetchPostResponses = {
-    /**
-     * Response Fetch Weather Api V1 Weather Fetch Post
-     *
-     * Successful Response
-     */
-    200: WeatherFetchResponse | WeatherServiceDisabledResponse;
-};
-
-export type FetchWeatherApiV1WeatherFetchPostResponse = FetchWeatherApiV1WeatherFetchPostResponses[keyof FetchWeatherApiV1WeatherFetchPostResponses];
-
-export type ConnectApiV1IntegrationsConnectPostData = {
-    body: IntegrationConnectRequest;
-    path?: never;
-    query?: never;
-    url: '/api/v1/integrations/connect';
-};
-
-export type ConnectApiV1IntegrationsConnectPostErrors = {
-    /**
-     * Invalid provider or credentials
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Failed to connect to provider
-     */
-    500: unknown;
-};
-
-export type ConnectApiV1IntegrationsConnectPostError = ConnectApiV1IntegrationsConnectPostErrors[keyof ConnectApiV1IntegrationsConnectPostErrors];
-
-export type ConnectApiV1IntegrationsConnectPostResponses = {
-    /**
-     * Successful Response
-     */
-    200: IntegrationConnectResponse;
-};
-
-export type ConnectApiV1IntegrationsConnectPostResponse = ConnectApiV1IntegrationsConnectPostResponses[keyof ConnectApiV1IntegrationsConnectPostResponses];
-
-export type GetStatusApiV1IntegrationsProviderStatusGetData = {
-    body?: never;
-    path: {
-        provider: IntegrationProvider;
-    };
-    query?: never;
-    url: '/api/v1/integrations/{provider}/status';
-};
-
-export type GetStatusApiV1IntegrationsProviderStatusGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Failed to retrieve status
-     */
-    500: unknown;
-};
-
-export type GetStatusApiV1IntegrationsProviderStatusGetError = GetStatusApiV1IntegrationsProviderStatusGetErrors[keyof GetStatusApiV1IntegrationsProviderStatusGetErrors];
-
-export type GetStatusApiV1IntegrationsProviderStatusGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: IntegrationStatusResponse;
-};
-
-export type GetStatusApiV1IntegrationsProviderStatusGetResponse = GetStatusApiV1IntegrationsProviderStatusGetResponses[keyof GetStatusApiV1IntegrationsProviderStatusGetResponses];
-
-export type DisconnectApiV1IntegrationsProviderDisconnectDeleteData = {
-    body?: never;
-    path: {
-        provider: IntegrationProvider;
-    };
-    query?: never;
-    url: '/api/v1/integrations/{provider}/disconnect';
-};
-
-export type DisconnectApiV1IntegrationsProviderDisconnectDeleteErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Integration not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Failed to disconnect
-     */
-    500: unknown;
-};
-
-export type DisconnectApiV1IntegrationsProviderDisconnectDeleteError = DisconnectApiV1IntegrationsProviderDisconnectDeleteErrors[keyof DisconnectApiV1IntegrationsProviderDisconnectDeleteErrors];
-
-export type DisconnectApiV1IntegrationsProviderDisconnectDeleteResponses = {
-    /**
-     * Successful Response
-     */
-    204: void;
-};
-
-export type DisconnectApiV1IntegrationsProviderDisconnectDeleteResponse = DisconnectApiV1IntegrationsProviderDisconnectDeleteResponses[keyof DisconnectApiV1IntegrationsProviderDisconnectDeleteResponses];
-
-export type UpdateSettingsApiV1IntegrationsProviderSettingsPutData = {
-    body: IntegrationSettingsUpdateRequest;
-    path: {
-        provider: IntegrationProvider;
-    };
-    query?: never;
-    url: '/api/v1/integrations/{provider}/settings';
-};
-
-export type UpdateSettingsApiV1IntegrationsProviderSettingsPutErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Integration not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Failed to update settings
-     */
-    500: unknown;
-};
-
-export type UpdateSettingsApiV1IntegrationsProviderSettingsPutError = UpdateSettingsApiV1IntegrationsProviderSettingsPutErrors[keyof UpdateSettingsApiV1IntegrationsProviderSettingsPutErrors];
-
-export type UpdateSettingsApiV1IntegrationsProviderSettingsPutResponses = {
-    /**
-     * Successful Response
-     */
-    200: IntegrationStatusResponse;
-};
-
-export type UpdateSettingsApiV1IntegrationsProviderSettingsPutResponse = UpdateSettingsApiV1IntegrationsProviderSettingsPutResponses[keyof UpdateSettingsApiV1IntegrationsProviderSettingsPutResponses];
-
-export type ListAssetsApiV1IntegrationsProviderAssetsGetData = {
-    body?: never;
-    path: {
-        provider: IntegrationProvider;
-    };
-    query?: {
-        /**
-         * Page
-         */
-        page?: number;
-        /**
-         * Limit
-         */
-        limit?: number;
-        /**
-         * Force Refresh
-         */
-        force_refresh?: boolean;
-    };
-    url: '/api/v1/integrations/{provider}/assets';
-};
-
-export type ListAssetsApiV1IntegrationsProviderAssetsGetErrors = {
-    /**
-     * Invalid request parameters
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Failed to retrieve assets
-     */
-    500: unknown;
-};
-
-export type ListAssetsApiV1IntegrationsProviderAssetsGetError = ListAssetsApiV1IntegrationsProviderAssetsGetErrors[keyof ListAssetsApiV1IntegrationsProviderAssetsGetErrors];
-
-export type ListAssetsApiV1IntegrationsProviderAssetsGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: IntegrationAssetsListResponse;
-};
-
-export type ListAssetsApiV1IntegrationsProviderAssetsGetResponse = ListAssetsApiV1IntegrationsProviderAssetsGetResponses[keyof ListAssetsApiV1IntegrationsProviderAssetsGetResponses];
-
-export type TriggerSyncApiV1IntegrationsProviderSyncPostData = {
-    body?: never;
-    path: {
-        provider: IntegrationProvider;
-    };
-    query?: never;
-    url: '/api/v1/integrations/{provider}/sync';
-};
-
-export type TriggerSyncApiV1IntegrationsProviderSyncPostErrors = {
-    /**
-     * Integration not connected or disabled
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Failed to start sync
-     */
-    500: unknown;
-};
-
-export type TriggerSyncApiV1IntegrationsProviderSyncPostError = TriggerSyncApiV1IntegrationsProviderSyncPostErrors[keyof TriggerSyncApiV1IntegrationsProviderSyncPostErrors];
-
-export type TriggerSyncApiV1IntegrationsProviderSyncPostResponses = {
-    /**
-     * Response Trigger Sync Api V1 Integrations  Provider  Sync Post
-     *
-     * Successful Response
-     */
-    202: {
-        [key: string]: unknown;
-    };
-};
-
-export type TriggerSyncApiV1IntegrationsProviderSyncPostResponse = TriggerSyncApiV1IntegrationsProviderSyncPostResponses[keyof TriggerSyncApiV1IntegrationsProviderSyncPostResponses];
-
-export type ListImmichPeopleApiV1IntegrationsImmichPeopleGetData = {
-    body?: never;
-    path?: never;
-    query?: {
-        /**
-         * Page
-         */
-        page?: number;
-        /**
-         * Limit
-         */
-        limit?: number;
-        /**
-         * Search
-         */
-        search?: string | null;
-        /**
-         * Include Hidden
-         */
-        include_hidden?: boolean;
-        /**
-         * Mapped
-         */
-        mapped?: string;
-    };
-    url: '/api/v1/integrations/immich/people';
-};
-
-export type ListImmichPeopleApiV1IntegrationsImmichPeopleGetErrors = {
-    /**
-     * Immich integration not connected or invalid request
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Failed to retrieve Immich people
-     */
-    500: unknown;
-};
-
-export type ListImmichPeopleApiV1IntegrationsImmichPeopleGetError = ListImmichPeopleApiV1IntegrationsImmichPeopleGetErrors[keyof ListImmichPeopleApiV1IntegrationsImmichPeopleGetErrors];
-
-export type ListImmichPeopleApiV1IntegrationsImmichPeopleGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: ImmichPeopleListResponse;
-};
-
-export type ListImmichPeopleApiV1IntegrationsImmichPeopleGetResponse = ListImmichPeopleApiV1IntegrationsImmichPeopleGetResponses[keyof ListImmichPeopleApiV1IntegrationsImmichPeopleGetResponses];
-
-export type ImportImmichPeopleApiV1IntegrationsImmichPeopleImportPostData = {
-    body: ImmichPeopleImportRequest;
-    path?: never;
-    query?: never;
-    url: '/api/v1/integrations/immich/people/import';
-};
-
-export type ImportImmichPeopleApiV1IntegrationsImmichPeopleImportPostErrors = {
-    /**
-     * Immich integration not connected or invalid request
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Failed to import Immich people
-     */
-    500: unknown;
-};
-
-export type ImportImmichPeopleApiV1IntegrationsImmichPeopleImportPostError = ImportImmichPeopleApiV1IntegrationsImmichPeopleImportPostErrors[keyof ImportImmichPeopleApiV1IntegrationsImmichPeopleImportPostErrors];
-
-export type ImportImmichPeopleApiV1IntegrationsImmichPeopleImportPostResponses = {
-    /**
-     * Successful Response
-     */
-    200: ImmichPeopleImportResponse;
-};
-
-export type ImportImmichPeopleApiV1IntegrationsImmichPeopleImportPostResponse = ImportImmichPeopleApiV1IntegrationsImmichPeopleImportPostResponses[keyof ImportImmichPeopleApiV1IntegrationsImmichPeopleImportPostResponses];
-
-export type GetImmichAssetFacesApiV1IntegrationsImmichAssetsAssetIdFacesGetData = {
-    body?: never;
-    path: {
-        /**
-         * Asset Id
-         */
-        asset_id: string;
-    };
-    query?: {
-        /**
-         * Refresh
-         */
-        refresh?: boolean;
-    };
-    url: '/api/v1/integrations/immich/assets/{asset_id}/faces';
-};
-
-export type GetImmichAssetFacesApiV1IntegrationsImmichAssetsAssetIdFacesGetErrors = {
-    /**
-     * Immich integration not connected or invalid request
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Failed to retrieve Immich faces
-     */
-    500: unknown;
-};
-
-export type GetImmichAssetFacesApiV1IntegrationsImmichAssetsAssetIdFacesGetError = GetImmichAssetFacesApiV1IntegrationsImmichAssetsAssetIdFacesGetErrors[keyof GetImmichAssetFacesApiV1IntegrationsImmichAssetsAssetIdFacesGetErrors];
-
-export type GetImmichAssetFacesApiV1IntegrationsImmichAssetsAssetIdFacesGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: ImmichAssetFacesResponse;
-};
-
-export type GetImmichAssetFacesApiV1IntegrationsImmichAssetsAssetIdFacesGetResponse = GetImmichAssetFacesApiV1IntegrationsImmichAssetsAssetIdFacesGetResponses[keyof GetImmichAssetFacesApiV1IntegrationsImmichAssetsAssetIdFacesGetResponses];
-
-export type GetImmichAssetFacesBatchApiV1IntegrationsImmichAssetsFacesBatchPostData = {
-    body: ImmichBatchFacesRequest;
-    path?: never;
-    query?: never;
-    url: '/api/v1/integrations/immich/assets/faces:batch';
-};
-
-export type GetImmichAssetFacesBatchApiV1IntegrationsImmichAssetsFacesBatchPostErrors = {
-    /**
-     * Immich integration not connected or invalid request
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Failed to retrieve Immich faces
-     */
-    500: unknown;
-};
-
-export type GetImmichAssetFacesBatchApiV1IntegrationsImmichAssetsFacesBatchPostError = GetImmichAssetFacesBatchApiV1IntegrationsImmichAssetsFacesBatchPostErrors[keyof GetImmichAssetFacesBatchApiV1IntegrationsImmichAssetsFacesBatchPostErrors];
-
-export type GetImmichAssetFacesBatchApiV1IntegrationsImmichAssetsFacesBatchPostResponses = {
-    /**
-     * Successful Response
-     */
-    200: ImmichBatchFacesResponse;
-};
-
-export type GetImmichAssetFacesBatchApiV1IntegrationsImmichAssetsFacesBatchPostResponse = GetImmichAssetFacesBatchApiV1IntegrationsImmichAssetsFacesBatchPostResponses[keyof GetImmichAssetFacesBatchApiV1IntegrationsImmichAssetsFacesBatchPostResponses];
-
-export type ProxyImmichPersonThumbnailApiV1IntegrationsImmichProxyPeopleExternalPersonIdThumbnailGetData = {
-    body?: never;
-    path: {
-        /**
-         * External Person Id
-         */
-        external_person_id: string;
-    };
-    query: {
-        /**
-         * Uid
-         */
-        uid: string;
-        /**
-         * Exp
-         */
-        exp: number;
-        /**
-         * Sig
-         */
-        sig: string;
-    };
-    url: '/api/v1/integrations/immich/proxy/people/{external_person_id}/thumbnail';
-};
-
-export type ProxyImmichPersonThumbnailApiV1IntegrationsImmichProxyPeopleExternalPersonIdThumbnailGetErrors = {
-    /**
-     * Invalid signature or provider authentication failed
-     */
-    401: unknown;
-    /**
-     * Person thumbnail not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Failed to fetch person thumbnail
-     */
-    500: unknown;
-};
-
-export type ProxyImmichPersonThumbnailApiV1IntegrationsImmichProxyPeopleExternalPersonIdThumbnailGetError = ProxyImmichPersonThumbnailApiV1IntegrationsImmichProxyPeopleExternalPersonIdThumbnailGetErrors[keyof ProxyImmichPersonThumbnailApiV1IntegrationsImmichProxyPeopleExternalPersonIdThumbnailGetErrors];
-
-export type ProxyImmichPersonThumbnailApiV1IntegrationsImmichProxyPeopleExternalPersonIdThumbnailGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: unknown;
-};
-
-export type ProxyThumbnailApiV1IntegrationsProviderProxyAssetIdThumbnailGetData = {
-    body?: never;
-    path: {
-        provider: IntegrationProvider;
-        /**
-         * Asset Id
-         */
-        asset_id: string;
-    };
-    query: {
-        /**
-         * Uid
-         */
-        uid: string;
-        /**
-         * Exp
-         */
-        exp: number;
-        /**
-         * Sig
-         */
-        sig: string;
-    };
-    url: '/api/v1/integrations/{provider}/proxy/{asset_id}/thumbnail';
-};
-
-export type ProxyThumbnailApiV1IntegrationsProviderProxyAssetIdThumbnailGetErrors = {
-    /**
-     * Integration not found or inactive
-     */
-    400: unknown;
-    /**
-     * Not authenticated or provider authentication failed
-     */
-    401: unknown;
-    /**
-     * Asset not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Failed to fetch thumbnail
-     */
-    500: unknown;
-};
-
-export type ProxyThumbnailApiV1IntegrationsProviderProxyAssetIdThumbnailGetError = ProxyThumbnailApiV1IntegrationsProviderProxyAssetIdThumbnailGetErrors[keyof ProxyThumbnailApiV1IntegrationsProviderProxyAssetIdThumbnailGetErrors];
-
-export type ProxyThumbnailApiV1IntegrationsProviderProxyAssetIdThumbnailGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: unknown;
-};
-
-export type ProxyOriginalApiV1IntegrationsProviderProxyAssetIdOriginalGetData = {
-    body?: never;
-    headers?: {
-        /**
-         * Range
-         */
-        Range?: string | null;
-    };
-    path: {
-        provider: IntegrationProvider;
-        /**
-         * Asset Id
-         */
-        asset_id: string;
-    };
-    query: {
-        /**
-         * Uid
-         */
-        uid: string;
-        /**
-         * Exp
-         */
-        exp: number;
-        /**
-         * Sig
-         */
-        sig: string;
-    };
-    url: '/api/v1/integrations/{provider}/proxy/{asset_id}/original';
-};
-
-export type ProxyOriginalApiV1IntegrationsProviderProxyAssetIdOriginalGetErrors = {
-    /**
-     * Integration not found or inactive
-     */
-    400: unknown;
-    /**
-     * Not authenticated or provider authentication failed
-     */
-    401: unknown;
-    /**
-     * Asset not found
-     */
-    404: unknown;
-    /**
-     * Range not satisfiable
-     */
-    416: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Failed to fetch original file
-     */
-    500: unknown;
-};
-
-export type ProxyOriginalApiV1IntegrationsProviderProxyAssetIdOriginalGetError = ProxyOriginalApiV1IntegrationsProviderProxyAssetIdOriginalGetErrors[keyof ProxyOriginalApiV1IntegrationsProviderProxyAssetIdOriginalGetErrors];
-
-export type ProxyOriginalApiV1IntegrationsProviderProxyAssetIdOriginalGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: unknown;
-};
-
-export type EnteDiffApiV1IntegrationsEnteDiffGetData = {
-    body?: never;
-    path?: never;
-    query?: {
-        /**
-         * Sinetime
-         */
-        sinceTime?: number;
-    };
-    url: '/api/v1/integrations/ente/diff';
-};
-
-export type EnteDiffApiV1IntegrationsEnteDiffGetErrors = {
-    /**
-     * Ente integration not connected or invalid request
-     */
-    400: unknown;
-    /**
-     * Not authenticated or Ente token rejected
-     */
-    401: unknown;
-    /**
-     * Album not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Ente server error
-     */
-    502: unknown;
-};
-
-export type EnteDiffApiV1IntegrationsEnteDiffGetError = EnteDiffApiV1IntegrationsEnteDiffGetErrors[keyof EnteDiffApiV1IntegrationsEnteDiffGetErrors];
-
-export type EnteDiffApiV1IntegrationsEnteDiffGetResponses = {
-    /**
-     * Response
-     *
-     * Successful Response
-     */
-    200: {
-        [key: string]: unknown;
-    };
-};
-
-export type EnteDiffApiV1IntegrationsEnteDiffGetResponse = EnteDiffApiV1IntegrationsEnteDiffGetResponses[keyof EnteDiffApiV1IntegrationsEnteDiffGetResponses];
-
-export type EntePreviewApiV1IntegrationsEntePreviewFileIdGetData = {
-    body?: never;
-    path: {
-        /**
-         * File Id
-         */
-        file_id: number;
-    };
-    query?: never;
-    url: '/api/v1/integrations/ente/preview/{file_id}';
-};
-
-export type EntePreviewApiV1IntegrationsEntePreviewFileIdGetErrors = {
-    /**
-     * Ente integration not connected or invalid request
-     */
-    400: unknown;
-    /**
-     * Not authenticated or Ente token rejected
-     */
-    401: unknown;
-    /**
-     * Asset not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Ente server error
-     */
-    502: unknown;
-};
-
-export type EntePreviewApiV1IntegrationsEntePreviewFileIdGetError = EntePreviewApiV1IntegrationsEntePreviewFileIdGetErrors[keyof EntePreviewApiV1IntegrationsEntePreviewFileIdGetErrors];
-
-export type EntePreviewApiV1IntegrationsEntePreviewFileIdGetResponses = {
-    /**
-     * Response
-     *
-     * Successful Response
-     */
-    200: Blob | File;
-};
-
-export type EntePreviewApiV1IntegrationsEntePreviewFileIdGetResponse = EntePreviewApiV1IntegrationsEntePreviewFileIdGetResponses[keyof EntePreviewApiV1IntegrationsEntePreviewFileIdGetResponses];
-
-export type EnteDownloadApiV1IntegrationsEnteDownloadFileIdGetData = {
-    body?: never;
-    path: {
-        /**
-         * File Id
-         */
-        file_id: number;
-    };
-    query?: never;
-    url: '/api/v1/integrations/ente/download/{file_id}';
-};
-
-export type EnteDownloadApiV1IntegrationsEnteDownloadFileIdGetErrors = {
-    /**
-     * Ente integration not connected or invalid request
-     */
-    400: unknown;
-    /**
-     * Not authenticated or Ente token rejected
-     */
-    401: unknown;
-    /**
-     * Asset not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Ente server error
-     */
-    502: unknown;
-};
-
-export type EnteDownloadApiV1IntegrationsEnteDownloadFileIdGetError = EnteDownloadApiV1IntegrationsEnteDownloadFileIdGetErrors[keyof EnteDownloadApiV1IntegrationsEnteDownloadFileIdGetErrors];
-
-export type EnteDownloadApiV1IntegrationsEnteDownloadFileIdGetResponses = {
-    /**
-     * Response
-     *
-     * Successful Response
-     */
-    200: Blob | File;
-};
-
-export type EnteDownloadApiV1IntegrationsEnteDownloadFileIdGetResponse = EnteDownloadApiV1IntegrationsEnteDownloadFileIdGetResponses[keyof EnteDownloadApiV1IntegrationsEnteDownloadFileIdGetResponses];
-
-export type GetActivitiesApiV1ActivitiesGetData = {
-    body?: never;
-    path?: never;
-    query?: {
-        /**
-         * Limit
-         */
-        limit?: number;
-        /**
-         * Offset
-         */
-        offset?: number;
-        /**
-         * Search
-         */
-        search?: string | null;
-    };
-    url: '/api/v1/activities';
-};
-
-export type GetActivitiesApiV1ActivitiesGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetActivitiesApiV1ActivitiesGetError = GetActivitiesApiV1ActivitiesGetErrors[keyof GetActivitiesApiV1ActivitiesGetErrors];
-
-export type GetActivitiesApiV1ActivitiesGetResponses = {
-    /**
-     * Response Get Activities Api V1 Activities Get
-     *
-     * Successful Response
-     */
-    200: Array<ActivityResponse>;
-};
-
-export type GetActivitiesApiV1ActivitiesGetResponse = GetActivitiesApiV1ActivitiesGetResponses[keyof GetActivitiesApiV1ActivitiesGetResponses];
-
-export type CreateActivityApiV1ActivitiesPostData = {
-    body: ActivityCreate;
-    path?: never;
-    query?: never;
-    url: '/api/v1/activities';
-};
-
-export type CreateActivityApiV1ActivitiesPostErrors = {
-    /**
-     * Invalid activity data
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type CreateActivityApiV1ActivitiesPostError = CreateActivityApiV1ActivitiesPostErrors[keyof CreateActivityApiV1ActivitiesPostErrors];
-
-export type CreateActivityApiV1ActivitiesPostResponses = {
-    /**
-     * Successful Response
-     */
-    200: ActivityResponse;
-};
-
-export type CreateActivityApiV1ActivitiesPostResponse = CreateActivityApiV1ActivitiesPostResponses[keyof CreateActivityApiV1ActivitiesPostResponses];
-
-export type ReorderActivitiesApiV1ActivitiesReorderPutData = {
-    body: ActivityReorderRequest;
-    path?: never;
-    query?: never;
-    url: '/api/v1/activities/reorder';
-};
-
-export type ReorderActivitiesApiV1ActivitiesReorderPutErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ReorderActivitiesApiV1ActivitiesReorderPutError = ReorderActivitiesApiV1ActivitiesReorderPutErrors[keyof ReorderActivitiesApiV1ActivitiesReorderPutErrors];
-
-export type ReorderActivitiesApiV1ActivitiesReorderPutResponses = {
-    /**
-     * Successful Response
-     */
-    204: void;
-};
-
-export type ReorderActivitiesApiV1ActivitiesReorderPutResponse = ReorderActivitiesApiV1ActivitiesReorderPutResponses[keyof ReorderActivitiesApiV1ActivitiesReorderPutResponses];
-
-export type DeleteActivityApiV1ActivitiesActivityIdDeleteData = {
-    body?: never;
-    path: {
-        /**
-         * Activity Id
-         */
-        activity_id: string;
-    };
-    query?: never;
-    url: '/api/v1/activities/{activity_id}';
-};
-
-export type DeleteActivityApiV1ActivitiesActivityIdDeleteErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Activity not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type DeleteActivityApiV1ActivitiesActivityIdDeleteError = DeleteActivityApiV1ActivitiesActivityIdDeleteErrors[keyof DeleteActivityApiV1ActivitiesActivityIdDeleteErrors];
-
-export type DeleteActivityApiV1ActivitiesActivityIdDeleteResponses = {
-    /**
-     * Successful Response
-     */
-    200: unknown;
-};
-
-export type GetActivityApiV1ActivitiesActivityIdGetData = {
-    body?: never;
-    path: {
-        /**
-         * Activity Id
-         */
-        activity_id: string;
-    };
-    query?: never;
-    url: '/api/v1/activities/{activity_id}';
-};
-
-export type GetActivityApiV1ActivitiesActivityIdGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Activity not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetActivityApiV1ActivitiesActivityIdGetError = GetActivityApiV1ActivitiesActivityIdGetErrors[keyof GetActivityApiV1ActivitiesActivityIdGetErrors];
-
-export type GetActivityApiV1ActivitiesActivityIdGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: ActivityWithUsageResponse;
-};
-
-export type GetActivityApiV1ActivitiesActivityIdGetResponse = GetActivityApiV1ActivitiesActivityIdGetResponses[keyof GetActivityApiV1ActivitiesActivityIdGetResponses];
-
-export type UpdateActivityApiV1ActivitiesActivityIdPutData = {
-    body: ActivityUpdate;
-    path: {
-        /**
-         * Activity Id
-         */
-        activity_id: string;
-    };
-    query?: never;
-    url: '/api/v1/activities/{activity_id}';
-};
-
-export type UpdateActivityApiV1ActivitiesActivityIdPutErrors = {
-    /**
-     * Invalid activity data
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Activity not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type UpdateActivityApiV1ActivitiesActivityIdPutError = UpdateActivityApiV1ActivitiesActivityIdPutErrors[keyof UpdateActivityApiV1ActivitiesActivityIdPutErrors];
-
-export type UpdateActivityApiV1ActivitiesActivityIdPutResponses = {
-    /**
-     * Successful Response
-     */
-    200: ActivityResponse;
-};
-
-export type UpdateActivityApiV1ActivitiesActivityIdPutResponse = UpdateActivityApiV1ActivitiesActivityIdPutResponses[keyof UpdateActivityApiV1ActivitiesActivityIdPutResponses];
-
-export type GetActivityGroupsApiV1ActivityGroupsGetData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/api/v1/activity-groups/';
-};
-
-export type GetActivityGroupsApiV1ActivityGroupsGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetActivityGroupsApiV1ActivityGroupsGetError = GetActivityGroupsApiV1ActivityGroupsGetErrors[keyof GetActivityGroupsApiV1ActivityGroupsGetErrors];
-
-export type GetActivityGroupsApiV1ActivityGroupsGetResponses = {
-    /**
-     * Response Get Activity Groups Api V1 Activity Groups  Get
-     *
-     * Successful Response
-     */
-    200: Array<ActivityGroupWithActivitiesResponse>;
-};
-
-export type GetActivityGroupsApiV1ActivityGroupsGetResponse = GetActivityGroupsApiV1ActivityGroupsGetResponses[keyof GetActivityGroupsApiV1ActivityGroupsGetResponses];
-
-export type CreateActivityGroupApiV1ActivityGroupsPostData = {
-    body: ActivityGroupCreate;
-    path?: never;
-    query?: never;
-    url: '/api/v1/activity-groups/';
-};
-
-export type CreateActivityGroupApiV1ActivityGroupsPostErrors = {
-    /**
-     * Invalid group data
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type CreateActivityGroupApiV1ActivityGroupsPostError = CreateActivityGroupApiV1ActivityGroupsPostErrors[keyof CreateActivityGroupApiV1ActivityGroupsPostErrors];
-
-export type CreateActivityGroupApiV1ActivityGroupsPostResponses = {
-    /**
-     * Successful Response
-     */
-    201: ActivityGroupResponse;
-};
-
-export type CreateActivityGroupApiV1ActivityGroupsPostResponse = CreateActivityGroupApiV1ActivityGroupsPostResponses[keyof CreateActivityGroupApiV1ActivityGroupsPostResponses];
-
-export type DeleteActivityGroupApiV1ActivityGroupsGroupIdDeleteData = {
-    body?: never;
-    path: {
-        /**
-         * Group Id
-         */
-        group_id: string;
-    };
-    query?: never;
-    url: '/api/v1/activity-groups/{group_id}';
-};
-
-export type DeleteActivityGroupApiV1ActivityGroupsGroupIdDeleteErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Group not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type DeleteActivityGroupApiV1ActivityGroupsGroupIdDeleteError = DeleteActivityGroupApiV1ActivityGroupsGroupIdDeleteErrors[keyof DeleteActivityGroupApiV1ActivityGroupsGroupIdDeleteErrors];
-
-export type DeleteActivityGroupApiV1ActivityGroupsGroupIdDeleteResponses = {
-    /**
-     * Successful Response
-     */
-    204: void;
-};
-
-export type DeleteActivityGroupApiV1ActivityGroupsGroupIdDeleteResponse = DeleteActivityGroupApiV1ActivityGroupsGroupIdDeleteResponses[keyof DeleteActivityGroupApiV1ActivityGroupsGroupIdDeleteResponses];
-
-export type GetActivityGroupApiV1ActivityGroupsGroupIdGetData = {
-    body?: never;
-    path: {
-        /**
-         * Group Id
-         */
-        group_id: string;
-    };
-    query?: never;
-    url: '/api/v1/activity-groups/{group_id}';
-};
-
-export type GetActivityGroupApiV1ActivityGroupsGroupIdGetErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Group not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetActivityGroupApiV1ActivityGroupsGroupIdGetError = GetActivityGroupApiV1ActivityGroupsGroupIdGetErrors[keyof GetActivityGroupApiV1ActivityGroupsGroupIdGetErrors];
-
-export type GetActivityGroupApiV1ActivityGroupsGroupIdGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: ActivityGroupWithActivitiesResponse;
-};
-
-export type GetActivityGroupApiV1ActivityGroupsGroupIdGetResponse = GetActivityGroupApiV1ActivityGroupsGroupIdGetResponses[keyof GetActivityGroupApiV1ActivityGroupsGroupIdGetResponses];
-
-export type UpdateActivityGroupApiV1ActivityGroupsGroupIdPutData = {
-    body: ActivityGroupUpdate;
-    path: {
-        /**
-         * Group Id
-         */
-        group_id: string;
-    };
-    query?: never;
-    url: '/api/v1/activity-groups/{group_id}';
-};
-
-export type UpdateActivityGroupApiV1ActivityGroupsGroupIdPutErrors = {
-    /**
-     * Invalid group data
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Group not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type UpdateActivityGroupApiV1ActivityGroupsGroupIdPutError = UpdateActivityGroupApiV1ActivityGroupsGroupIdPutErrors[keyof UpdateActivityGroupApiV1ActivityGroupsGroupIdPutErrors];
-
-export type UpdateActivityGroupApiV1ActivityGroupsGroupIdPutResponses = {
-    /**
-     * Successful Response
-     */
-    200: ActivityGroupResponse;
-};
-
-export type UpdateActivityGroupApiV1ActivityGroupsGroupIdPutResponse = UpdateActivityGroupApiV1ActivityGroupsGroupIdPutResponses[keyof UpdateActivityGroupApiV1ActivityGroupsGroupIdPutResponses];
-
-export type ReorderActivityGroupsApiV1ActivityGroupsReorderPutData = {
-    body: ActivityGroupReorderRequest;
-    path?: never;
-    query?: never;
-    url: '/api/v1/activity-groups/reorder';
-};
-
-export type ReorderActivityGroupsApiV1ActivityGroupsReorderPutErrors = {
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Account inactive
-     */
-    403: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type ReorderActivityGroupsApiV1ActivityGroupsReorderPutError = ReorderActivityGroupsApiV1ActivityGroupsReorderPutErrors[keyof ReorderActivityGroupsApiV1ActivityGroupsReorderPutErrors];
-
-export type ReorderActivityGroupsApiV1ActivityGroupsReorderPutResponses = {
-    /**
-     * Successful Response
-     */
-    204: void;
-};
-
-export type ReorderActivityGroupsApiV1ActivityGroupsReorderPutResponse = ReorderActivityGroupsApiV1ActivityGroupsReorderPutResponses[keyof ReorderActivityGroupsApiV1ActivityGroupsReorderPutResponses];
-
 export type GetTagAnalyticsApiV1PlusAnalyticsTagsGetData = {
     body?: never;
     path?: never;
@@ -13709,6 +13406,167 @@ export type GetTagDetailAnalyticsApiV1PlusAnalyticsTagsTagIdGetResponses = {
 };
 
 export type GetTagDetailAnalyticsApiV1PlusAnalyticsTagsTagIdGetResponse = GetTagDetailAnalyticsApiV1PlusAnalyticsTagsTagIdGetResponses[keyof GetTagDetailAnalyticsApiV1PlusAnalyticsTagsTagIdGetResponses];
+
+export type GetAtlasMapApiV1PlusAtlasMapGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Journal Id
+         *
+         * Scope to one journal
+         */
+        journal_id?: string | null;
+        /**
+         * Start Date
+         *
+         * logged_date_tz >= this
+         */
+        start_date?: string | null;
+        /**
+         * End Date
+         *
+         * logged_date_tz <= this
+         */
+        end_date?: string | null;
+    };
+    url: '/api/v1/plus/atlas/map';
+};
+
+export type GetAtlasMapApiV1PlusAtlasMapGetErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetAtlasMapApiV1PlusAtlasMapGetError = GetAtlasMapApiV1PlusAtlasMapGetErrors[keyof GetAtlasMapApiV1PlusAtlasMapGetErrors];
+
+export type GetAtlasMapApiV1PlusAtlasMapGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: AtlasMapResponse;
+};
+
+export type GetAtlasMapApiV1PlusAtlasMapGetResponse = GetAtlasMapApiV1PlusAtlasMapGetResponses[keyof GetAtlasMapApiV1PlusAtlasMapGetResponses];
+
+export type GetAtlasPlacesApiV1PlusAtlasPlacesGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Journal Id
+         *
+         * Scope to one journal
+         */
+        journal_id?: string | null;
+        /**
+         * Start Date
+         *
+         * logged_date_tz >= this
+         */
+        start_date?: string | null;
+        /**
+         * End Date
+         *
+         * logged_date_tz <= this
+         */
+        end_date?: string | null;
+    };
+    url: '/api/v1/plus/atlas/places';
+};
+
+export type GetAtlasPlacesApiV1PlusAtlasPlacesGetErrors = {
+    /**
+     * Filter matches too many Moments
+     */
+    413: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetAtlasPlacesApiV1PlusAtlasPlacesGetError = GetAtlasPlacesApiV1PlusAtlasPlacesGetErrors[keyof GetAtlasPlacesApiV1PlusAtlasPlacesGetErrors];
+
+export type GetAtlasPlacesApiV1PlusAtlasPlacesGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: AtlasPlacesResponse;
+};
+
+export type GetAtlasPlacesApiV1PlusAtlasPlacesGetResponse = GetAtlasPlacesApiV1PlusAtlasPlacesGetResponses[keyof GetAtlasPlacesApiV1PlusAtlasPlacesGetResponses];
+
+export type GetAtlasPlaceDetailApiV1PlusAtlasPlacesPlaceKeyGetData = {
+    body?: never;
+    path: {
+        /**
+         * Place Key
+         */
+        place_key: string;
+    };
+    query?: {
+        /**
+         * Journal Id
+         *
+         * Must match the /places call
+         */
+        journal_id?: string | null;
+        /**
+         * Start Date
+         *
+         * Must match the /places call
+         */
+        start_date?: string | null;
+        /**
+         * End Date
+         *
+         * Must match the /places call
+         */
+        end_date?: string | null;
+        /**
+         * Cursor Logged At Utc
+         */
+        cursor_logged_at_utc?: string | null;
+        /**
+         * Cursor Id
+         */
+        cursor_id?: string | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/plus/atlas/places/{place_key}';
+};
+
+export type GetAtlasPlaceDetailApiV1PlusAtlasPlacesPlaceKeyGetErrors = {
+    /**
+     * Unknown or empty place key
+     */
+    404: unknown;
+    /**
+     * Filter matches too many Moments
+     */
+    413: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetAtlasPlaceDetailApiV1PlusAtlasPlacesPlaceKeyGetError = GetAtlasPlaceDetailApiV1PlusAtlasPlacesPlaceKeyGetErrors[keyof GetAtlasPlaceDetailApiV1PlusAtlasPlacesPlaceKeyGetErrors];
+
+export type GetAtlasPlaceDetailApiV1PlusAtlasPlacesPlaceKeyGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: AtlasPlaceDetailResponse;
+};
+
+export type GetAtlasPlaceDetailApiV1PlusAtlasPlacesPlaceKeyGetResponse = GetAtlasPlaceDetailApiV1PlusAtlasPlacesPlaceKeyGetResponses[keyof GetAtlasPlaceDetailApiV1PlusAtlasPlacesPlaceKeyGetResponses];
 
 export type ToggleEntryPublishApiV1PlusEntriesEntryIdPublishPatchData = {
     body: PublishUpdate;
@@ -13778,63 +13636,1095 @@ export type UpdatePublishingConfigApiV1PlusEntriesEntryIdPublishingConfigPatchRe
 
 export type UpdatePublishingConfigApiV1PlusEntriesEntryIdPublishingConfigPatchResponse = UpdatePublishingConfigApiV1PlusEntriesEntryIdPublishingConfigPatchResponses[keyof UpdatePublishingConfigApiV1PlusEntriesEntryIdPublishingConfigPatchResponses];
 
-export type DownloadPublishedEntryPdfPubIdentifierPdfGetData = {
+export type GetSystemPromptsApiV1PromptsGetData = {
     body?: never;
-    path: {
+    path?: never;
+    query?: {
         /**
-         * Identifier
+         * Category
          */
-        identifier: string;
+        category?: string | null;
+        /**
+         * Difficulty Level
+         */
+        difficulty_level?: number | null;
+        /**
+         * Q
+         */
+        q?: string | null;
+        /**
+         * Min Minutes
+         */
+        min_minutes?: number | null;
+        /**
+         * Max Minutes
+         */
+        max_minutes?: number | null;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
     };
-    query?: never;
-    url: '/pub/{identifier}/pdf';
+    url: '/api/v1/prompts/';
 };
 
-export type DownloadPublishedEntryPdfPubIdentifierPdfGetErrors = {
+export type GetSystemPromptsApiV1PromptsGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type DownloadPublishedEntryPdfPubIdentifierPdfGetError = DownloadPublishedEntryPdfPubIdentifierPdfGetErrors[keyof DownloadPublishedEntryPdfPubIdentifierPdfGetErrors];
+export type GetSystemPromptsApiV1PromptsGetError = GetSystemPromptsApiV1PromptsGetErrors[keyof GetSystemPromptsApiV1PromptsGetErrors];
 
-export type DownloadPublishedEntryPdfPubIdentifierPdfGetResponses = {
+export type GetSystemPromptsApiV1PromptsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: PromptPageResponse;
+};
+
+export type GetSystemPromptsApiV1PromptsGetResponse = GetSystemPromptsApiV1PromptsGetResponses[keyof GetSystemPromptsApiV1PromptsGetResponses];
+
+export type GetPromptStatisticsApiV1PromptsAnalyticsStatisticsGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/prompts/analytics/statistics';
+};
+
+export type GetPromptStatisticsApiV1PromptsAnalyticsStatisticsGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetPromptStatisticsApiV1PromptsAnalyticsStatisticsGetError = GetPromptStatisticsApiV1PromptsAnalyticsStatisticsGetErrors[keyof GetPromptStatisticsApiV1PromptsAnalyticsStatisticsGetErrors];
+
+export type GetPromptStatisticsApiV1PromptsAnalyticsStatisticsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: PromptAnalyticsResponse;
+};
+
+export type GetPromptStatisticsApiV1PromptsAnalyticsStatisticsGetResponse = GetPromptStatisticsApiV1PromptsAnalyticsStatisticsGetResponses[keyof GetPromptStatisticsApiV1PromptsAnalyticsStatisticsGetResponses];
+
+export type GetDailyPromptApiV1PromptsDailyGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/prompts/daily';
+};
+
+export type GetDailyPromptApiV1PromptsDailyGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetDailyPromptApiV1PromptsDailyGetError = GetDailyPromptApiV1PromptsDailyGetErrors[keyof GetDailyPromptApiV1PromptsDailyGetErrors];
+
+export type GetDailyPromptApiV1PromptsDailyGetResponses = {
+    /**
+     * Daily prompt available
+     */
+    200: PromptResponse;
+    /**
+     * No daily prompt available
+     */
+    204: void;
+};
+
+export type GetDailyPromptApiV1PromptsDailyGetResponse = GetDailyPromptApiV1PromptsDailyGetResponses[keyof GetDailyPromptApiV1PromptsDailyGetResponses];
+
+export type GetRandomPromptApiV1PromptsRandomGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Category
+         */
+        category?: string | null;
+        /**
+         * Difficulty Level
+         */
+        difficulty_level?: number | null;
+    };
+    url: '/api/v1/prompts/random';
+};
+
+export type GetRandomPromptApiV1PromptsRandomGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * No prompts available
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetRandomPromptApiV1PromptsRandomGetError = GetRandomPromptApiV1PromptsRandomGetErrors[keyof GetRandomPromptApiV1PromptsRandomGetErrors];
+
+export type GetRandomPromptApiV1PromptsRandomGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: PromptResponse;
+};
+
+export type GetRandomPromptApiV1PromptsRandomGetResponse = GetRandomPromptApiV1PromptsRandomGetResponses[keyof GetRandomPromptApiV1PromptsRandomGetResponses];
+
+export type SearchPromptsApiV1PromptsSearchGetData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Q
+         */
+        q: string;
+    };
+    url: '/api/v1/prompts/search';
+};
+
+export type SearchPromptsApiV1PromptsSearchGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SearchPromptsApiV1PromptsSearchGetError = SearchPromptsApiV1PromptsSearchGetErrors[keyof SearchPromptsApiV1PromptsSearchGetErrors];
+
+export type SearchPromptsApiV1PromptsSearchGetResponses = {
+    /**
+     * Response Search Prompts Api V1 Prompts Search Get
+     *
+     * Successful Response
+     */
+    200: Array<PromptResponse>;
+};
+
+export type SearchPromptsApiV1PromptsSearchGetResponse = SearchPromptsApiV1PromptsSearchGetResponses[keyof SearchPromptsApiV1PromptsSearchGetResponses];
+
+export type GetPromptApiV1PromptsPromptIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * Prompt Id
+         */
+        prompt_id: string;
+    };
+    query?: never;
+    url: '/api/v1/prompts/{prompt_id}';
+};
+
+export type GetPromptApiV1PromptsPromptIdGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Prompt not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetPromptApiV1PromptsPromptIdGetError = GetPromptApiV1PromptsPromptIdGetErrors[keyof GetPromptApiV1PromptsPromptIdGetErrors];
+
+export type GetPromptApiV1PromptsPromptIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: PromptResponse;
+};
+
+export type GetPromptApiV1PromptsPromptIdGetResponse = GetPromptApiV1PromptsPromptIdGetResponses[keyof GetPromptApiV1PromptsPromptIdGetResponses];
+
+export type ReportCspViolationApiV1SecurityCspReportPostData = {
+    body: CspReport;
+    path?: never;
+    query?: never;
+    url: '/api/v1/security/csp-report';
+};
+
+export type ReportCspViolationApiV1SecurityCspReportPostErrors = {
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Failed to process CSP report
+     */
+    500: unknown;
+};
+
+export type ReportCspViolationApiV1SecurityCspReportPostError = ReportCspViolationApiV1SecurityCspReportPostErrors[keyof ReportCspViolationApiV1SecurityCspReportPostErrors];
+
+export type ReportCspViolationApiV1SecurityCspReportPostResponses = {
     /**
      * Successful Response
      */
     200: unknown;
 };
 
-export type GetPublishedEntryPubIdentifierGetData = {
+export type GetCspStatusApiV1SecurityCspStatusGetData = {
     body?: never;
-    path: {
-        /**
-         * Identifier
-         */
-        identifier: string;
-    };
+    path?: never;
     query?: never;
-    url: '/pub/{identifier}';
+    url: '/api/v1/security/csp-status';
 };
 
-export type GetPublishedEntryPubIdentifierGetErrors = {
+export type GetCspStatusApiV1SecurityCspStatusGetResponses = {
+    /**
+     * CSP configuration status retrieved
+     */
+    200: unknown;
+};
+
+export type GetUserTagsApiV1TagsGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+        /**
+         * Search
+         */
+        search?: string | null;
+    };
+    url: '/api/v1/tags/';
+};
+
+export type GetUserTagsApiV1TagsGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
     /**
      * Validation Error
      */
     422: HttpValidationError;
 };
 
-export type GetPublishedEntryPubIdentifierGetError = GetPublishedEntryPubIdentifierGetErrors[keyof GetPublishedEntryPubIdentifierGetErrors];
+export type GetUserTagsApiV1TagsGetError = GetUserTagsApiV1TagsGetErrors[keyof GetUserTagsApiV1TagsGetErrors];
 
-export type GetPublishedEntryPubIdentifierGetResponses = {
+export type GetUserTagsApiV1TagsGetResponses = {
+    /**
+     * Response Get User Tags Api V1 Tags  Get
+     *
+     * Successful Response
+     */
+    200: Array<TagResponse>;
+};
+
+export type GetUserTagsApiV1TagsGetResponse = GetUserTagsApiV1TagsGetResponses[keyof GetUserTagsApiV1TagsGetResponses];
+
+export type CreateTagApiV1TagsPostData = {
+    body: TagCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/tags/';
+};
+
+export type CreateTagApiV1TagsPostErrors = {
+    /**
+     * Invalid tag data
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type CreateTagApiV1TagsPostError = CreateTagApiV1TagsPostErrors[keyof CreateTagApiV1TagsPostErrors];
+
+export type CreateTagApiV1TagsPostResponses = {
     /**
      * Successful Response
      */
-    200: string;
+    201: TagResponse;
 };
 
-export type GetPublishedEntryPubIdentifierGetResponse = GetPublishedEntryPubIdentifierGetResponses[keyof GetPublishedEntryPubIdentifierGetResponses];
+export type CreateTagApiV1TagsPostResponse = CreateTagApiV1TagsPostResponses[keyof CreateTagApiV1TagsPostResponses];
+
+export type GetTagAnalyticsApiV1TagsAnalyticsGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/tags/analytics';
+};
+
+export type GetTagAnalyticsApiV1TagsAnalyticsGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Plus license required or invalid
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+    /**
+     * Plus features not available in this build
+     */
+    503: unknown;
+};
+
+export type GetTagAnalyticsApiV1TagsAnalyticsGetError = GetTagAnalyticsApiV1TagsAnalyticsGetErrors[keyof GetTagAnalyticsApiV1TagsAnalyticsGetErrors];
+
+export type GetTagAnalyticsApiV1TagsAnalyticsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: TagAnalyticsResponse;
+};
+
+export type GetTagAnalyticsApiV1TagsAnalyticsGetResponse = GetTagAnalyticsApiV1TagsAnalyticsGetResponses[keyof GetTagAnalyticsApiV1TagsAnalyticsGetResponses];
+
+export type GetPopularTagsApiV1TagsPopularGetData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+    };
+    url: '/api/v1/tags/popular';
+};
+
+export type GetPopularTagsApiV1TagsPopularGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetPopularTagsApiV1TagsPopularGetError = GetPopularTagsApiV1TagsPopularGetErrors[keyof GetPopularTagsApiV1TagsPopularGetErrors];
+
+export type GetPopularTagsApiV1TagsPopularGetResponses = {
+    /**
+     * Response Get Popular Tags Api V1 Tags Popular Get
+     *
+     * Successful Response
+     */
+    200: Array<TagResponse>;
+};
+
+export type GetPopularTagsApiV1TagsPopularGetResponse = GetPopularTagsApiV1TagsPopularGetResponses[keyof GetPopularTagsApiV1TagsPopularGetResponses];
+
+export type SearchTagsApiV1TagsSearchGetData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Q
+         */
+        q: string;
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Include Unused
+         */
+        include_unused?: boolean;
+    };
+    url: '/api/v1/tags/search';
+};
+
+export type SearchTagsApiV1TagsSearchGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type SearchTagsApiV1TagsSearchGetError = SearchTagsApiV1TagsSearchGetErrors[keyof SearchTagsApiV1TagsSearchGetErrors];
+
+export type SearchTagsApiV1TagsSearchGetResponses = {
+    /**
+     * Response Search Tags Api V1 Tags Search Get
+     *
+     * Successful Response
+     */
+    200: Array<TagResponse>;
+};
+
+export type SearchTagsApiV1TagsSearchGetResponse = SearchTagsApiV1TagsSearchGetResponses[keyof SearchTagsApiV1TagsSearchGetResponses];
+
+export type DeleteUnusedTagsApiV1TagsUnusedDeleteData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/tags/unused';
+};
+
+export type DeleteUnusedTagsApiV1TagsUnusedDeleteErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type DeleteUnusedTagsApiV1TagsUnusedDeleteError = DeleteUnusedTagsApiV1TagsUnusedDeleteErrors[keyof DeleteUnusedTagsApiV1TagsUnusedDeleteErrors];
+
+export type DeleteUnusedTagsApiV1TagsUnusedDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    200: UnusedTagsCleanupResponse;
+};
+
+export type DeleteUnusedTagsApiV1TagsUnusedDeleteResponse = DeleteUnusedTagsApiV1TagsUnusedDeleteResponses[keyof DeleteUnusedTagsApiV1TagsUnusedDeleteResponses];
+
+export type MergeTagsApiV1TagsSourceIdMergeTargetIdPostData = {
+    body?: never;
+    path: {
+        /**
+         * Source Id
+         */
+        source_id: string;
+        /**
+         * Target Id
+         */
+        target_id: string;
+    };
+    query?: never;
+    url: '/api/v1/tags/{source_id}/merge/{target_id}';
+};
+
+export type MergeTagsApiV1TagsSourceIdMergeTargetIdPostErrors = {
+    /**
+     * Invalid merge operation (e.g., merging into self)
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Source or target tag not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type MergeTagsApiV1TagsSourceIdMergeTargetIdPostError = MergeTagsApiV1TagsSourceIdMergeTargetIdPostErrors[keyof MergeTagsApiV1TagsSourceIdMergeTargetIdPostErrors];
+
+export type MergeTagsApiV1TagsSourceIdMergeTargetIdPostResponses = {
+    /**
+     * Successful Response
+     */
+    200: TagResponse;
+};
+
+export type MergeTagsApiV1TagsSourceIdMergeTargetIdPostResponse = MergeTagsApiV1TagsSourceIdMergeTargetIdPostResponses[keyof MergeTagsApiV1TagsSourceIdMergeTargetIdPostResponses];
+
+export type DeleteTagApiV1TagsTagIdDeleteData = {
+    body?: never;
+    path: {
+        /**
+         * Tag Id
+         */
+        tag_id: string;
+    };
+    query?: never;
+    url: '/api/v1/tags/{tag_id}';
+};
+
+export type DeleteTagApiV1TagsTagIdDeleteErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Tag not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type DeleteTagApiV1TagsTagIdDeleteError = DeleteTagApiV1TagsTagIdDeleteErrors[keyof DeleteTagApiV1TagsTagIdDeleteErrors];
+
+export type DeleteTagApiV1TagsTagIdDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    204: void;
+};
+
+export type DeleteTagApiV1TagsTagIdDeleteResponse = DeleteTagApiV1TagsTagIdDeleteResponses[keyof DeleteTagApiV1TagsTagIdDeleteResponses];
+
+export type GetTagApiV1TagsTagIdGetData = {
+    body?: never;
+    path: {
+        /**
+         * Tag Id
+         */
+        tag_id: string;
+    };
+    query?: never;
+    url: '/api/v1/tags/{tag_id}';
+};
+
+export type GetTagApiV1TagsTagIdGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Tag not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetTagApiV1TagsTagIdGetError = GetTagApiV1TagsTagIdGetErrors[keyof GetTagApiV1TagsTagIdGetErrors];
+
+export type GetTagApiV1TagsTagIdGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: TagResponse;
+};
+
+export type GetTagApiV1TagsTagIdGetResponse = GetTagApiV1TagsTagIdGetResponses[keyof GetTagApiV1TagsTagIdGetResponses];
+
+export type UpdateTagApiV1TagsTagIdPutData = {
+    body: TagUpdate;
+    path: {
+        /**
+         * Tag Id
+         */
+        tag_id: string;
+    };
+    query?: never;
+    url: '/api/v1/tags/{tag_id}';
+};
+
+export type UpdateTagApiV1TagsTagIdPutErrors = {
+    /**
+     * Invalid tag data
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Tag not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type UpdateTagApiV1TagsTagIdPutError = UpdateTagApiV1TagsTagIdPutErrors[keyof UpdateTagApiV1TagsTagIdPutErrors];
+
+export type UpdateTagApiV1TagsTagIdPutResponses = {
+    /**
+     * Successful Response
+     */
+    200: TagResponse;
+};
+
+export type UpdateTagApiV1TagsTagIdPutResponse = UpdateTagApiV1TagsTagIdPutResponses[keyof UpdateTagApiV1TagsTagIdPutResponses];
+
+export type GetTagDetailAnalyticsApiV1TagsTagIdAnalyticsGetData = {
+    body?: never;
+    path: {
+        /**
+         * Tag Id
+         */
+        tag_id: string;
+    };
+    query?: {
+        /**
+         * Days
+         *
+         * Number of days to analyze
+         */
+        days?: number;
+    };
+    url: '/api/v1/tags/{tag_id}/analytics';
+};
+
+export type GetTagDetailAnalyticsApiV1TagsTagIdAnalyticsGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Plus license required or invalid
+     */
+    403: unknown;
+    /**
+     * Tag not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+    /**
+     * Plus features not available in this build
+     */
+    503: unknown;
+};
+
+export type GetTagDetailAnalyticsApiV1TagsTagIdAnalyticsGetError = GetTagDetailAnalyticsApiV1TagsTagIdAnalyticsGetErrors[keyof GetTagDetailAnalyticsApiV1TagsTagIdAnalyticsGetErrors];
+
+export type GetTagDetailAnalyticsApiV1TagsTagIdAnalyticsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: TagDetailAnalyticsResponse;
+};
+
+export type GetTagDetailAnalyticsApiV1TagsTagIdAnalyticsGetResponse = GetTagDetailAnalyticsApiV1TagsTagIdAnalyticsGetResponses[keyof GetTagDetailAnalyticsApiV1TagsTagIdAnalyticsGetResponses];
+
+export type GetMomentsByTagApiV1TagsTagIdMomentsGetData = {
+    body?: never;
+    path: {
+        /**
+         * Tag Id
+         */
+        tag_id: string;
+    };
+    query?: {
+        /**
+         * Limit
+         */
+        limit?: number;
+        /**
+         * Offset
+         */
+        offset?: number;
+        /**
+         * Include Media
+         */
+        include_media?: string | null;
+    };
+    url: '/api/v1/tags/{tag_id}/moments';
+};
+
+export type GetMomentsByTagApiV1TagsTagIdMomentsGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Tag not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetMomentsByTagApiV1TagsTagIdMomentsGetError = GetMomentsByTagApiV1TagsTagIdMomentsGetErrors[keyof GetMomentsByTagApiV1TagsTagIdMomentsGetErrors];
+
+export type GetMomentsByTagApiV1TagsTagIdMomentsGetResponses = {
+    /**
+     * Response Get Moments By Tag Api V1 Tags  Tag Id  Moments Get
+     *
+     * Successful Response
+     */
+    200: Array<TaggedMomentSummary>;
+};
+
+export type GetMomentsByTagApiV1TagsTagIdMomentsGetResponse = GetMomentsByTagApiV1TagsTagIdMomentsGetResponses[keyof GetMomentsByTagApiV1TagsTagIdMomentsGetResponses];
+
+export type DeleteCurrentUserApiV1UsersMeDeleteData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/users/me';
+};
+
+export type DeleteCurrentUserApiV1UsersMeDeleteErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Deletion failed
+     */
+    500: unknown;
+};
+
+export type DeleteCurrentUserApiV1UsersMeDeleteError = DeleteCurrentUserApiV1UsersMeDeleteErrors[keyof DeleteCurrentUserApiV1UsersMeDeleteErrors];
+
+export type DeleteCurrentUserApiV1UsersMeDeleteResponses = {
+    /**
+     * Successful Response
+     */
+    200: DeleteResponse;
+};
+
+export type DeleteCurrentUserApiV1UsersMeDeleteResponse = DeleteCurrentUserApiV1UsersMeDeleteResponses[keyof DeleteCurrentUserApiV1UsersMeDeleteResponses];
+
+export type GetCurrentUserInfoApiV1UsersMeGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/users/me';
+};
+
+export type GetCurrentUserInfoApiV1UsersMeGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetCurrentUserInfoApiV1UsersMeGetError = GetCurrentUserInfoApiV1UsersMeGetErrors[keyof GetCurrentUserInfoApiV1UsersMeGetErrors];
+
+export type GetCurrentUserInfoApiV1UsersMeGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: UserResponse;
+};
+
+export type GetCurrentUserInfoApiV1UsersMeGetResponse = GetCurrentUserInfoApiV1UsersMeGetResponses[keyof GetCurrentUserInfoApiV1UsersMeGetResponses];
+
+export type UpdateCurrentUserApiV1UsersMePutData = {
+    body: UserUpdate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/users/me';
+};
+
+export type UpdateCurrentUserApiV1UsersMePutErrors = {
+    /**
+     * Invalid data, incorrect password, or no fields to update
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type UpdateCurrentUserApiV1UsersMePutError = UpdateCurrentUserApiV1UsersMePutErrors[keyof UpdateCurrentUserApiV1UsersMePutErrors];
+
+export type UpdateCurrentUserApiV1UsersMePutResponses = {
+    /**
+     * Successful Response
+     */
+    200: UserResponse;
+};
+
+export type UpdateCurrentUserApiV1UsersMePutResponse = UpdateCurrentUserApiV1UsersMePutResponses[keyof UpdateCurrentUserApiV1UsersMePutResponses];
+
+export type GetCurrentUserSettingsApiV1UsersMeSettingsGetData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/users/me/settings';
+};
+
+export type GetCurrentUserSettingsApiV1UsersMeSettingsGetErrors = {
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Settings not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+};
+
+export type GetCurrentUserSettingsApiV1UsersMeSettingsGetError = GetCurrentUserSettingsApiV1UsersMeSettingsGetErrors[keyof GetCurrentUserSettingsApiV1UsersMeSettingsGetErrors];
+
+export type GetCurrentUserSettingsApiV1UsersMeSettingsGetResponses = {
+    /**
+     * Successful Response
+     */
+    200: UserSettingsResponse;
+};
+
+export type GetCurrentUserSettingsApiV1UsersMeSettingsGetResponse = GetCurrentUserSettingsApiV1UsersMeSettingsGetResponses[keyof GetCurrentUserSettingsApiV1UsersMeSettingsGetResponses];
+
+export type UpdateCurrentUserSettingsApiV1UsersMeSettingsPutData = {
+    body: UserSettingsUpdate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/users/me/settings';
+};
+
+export type UpdateCurrentUserSettingsApiV1UsersMeSettingsPutErrors = {
+    /**
+     * Invalid data or no fields to update
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Settings not found
+     */
+    404: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+};
+
+export type UpdateCurrentUserSettingsApiV1UsersMeSettingsPutError = UpdateCurrentUserSettingsApiV1UsersMeSettingsPutErrors[keyof UpdateCurrentUserSettingsApiV1UsersMeSettingsPutErrors];
+
+export type UpdateCurrentUserSettingsApiV1UsersMeSettingsPutResponses = {
+    /**
+     * Successful Response
+     */
+    200: UserSettingsResponse;
+};
+
+export type UpdateCurrentUserSettingsApiV1UsersMeSettingsPutResponse = UpdateCurrentUserSettingsApiV1UsersMeSettingsPutResponses[keyof UpdateCurrentUserSettingsApiV1UsersMeSettingsPutResponses];
+
+export type FetchWeatherApiV1WeatherFetchPostData = {
+    body: WeatherFetchRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/weather/fetch';
+};
+
+export type FetchWeatherApiV1WeatherFetchPostErrors = {
+    /**
+     * Invalid coordinates
+     */
+    400: unknown;
+    /**
+     * Not authenticated
+     */
+    401: unknown;
+    /**
+     * Account inactive
+     */
+    403: unknown;
+    /**
+     * Validation Error
+     */
+    422: HttpValidationError;
+    /**
+     * Internal server error
+     */
+    500: unknown;
+    /**
+     * Weather service unavailable
+     */
+    503: unknown;
+};
+
+export type FetchWeatherApiV1WeatherFetchPostError = FetchWeatherApiV1WeatherFetchPostErrors[keyof FetchWeatherApiV1WeatherFetchPostErrors];
+
+export type FetchWeatherApiV1WeatherFetchPostResponses = {
+    /**
+     * Response Fetch Weather Api V1 Weather Fetch Post
+     *
+     * Successful Response
+     */
+    200: WeatherFetchResponse | WeatherServiceDisabledResponse;
+};
+
+export type FetchWeatherApiV1WeatherFetchPostResponse = FetchWeatherApiV1WeatherFetchPostResponses[keyof FetchWeatherApiV1WeatherFetchPostResponses];
 
 export type GetPublishedMediaPubMediaMediaIdGetData = {
     body?: never;
@@ -13864,479 +14754,65 @@ export type GetPublishedMediaPubMediaMediaIdGetResponses = {
     200: unknown;
 };
 
-export type GetOembedApiV1OembedGetData = {
+export type GetPublishedEntryPubIdentifierGetData = {
     body?: never;
-    path?: never;
-    query: {
+    path: {
         /**
-         * Url
-         *
-         * Public URL of the entry
+         * Identifier
          */
-        url: string;
+        identifier: string;
     };
-    url: '/api/v1/oembed';
-};
-
-export type GetOembedApiV1OembedGetErrors = {
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-};
-
-export type GetOembedApiV1OembedGetError = GetOembedApiV1OembedGetErrors[keyof GetOembedApiV1OembedGetErrors];
-
-export type GetOembedApiV1OembedGetResponses = {
-    /**
-     * Response Get Oembed Api V1 Oembed Get
-     *
-     * Successful Response
-     */
-    200: {
-        [key: string]: unknown;
-    };
-};
-
-export type GetOembedApiV1OembedGetResponse = GetOembedApiV1OembedGetResponses[keyof GetOembedApiV1OembedGetResponses];
-
-export type EnteAccountSrpAttributesApiV1IntegrationsEnteAccountSrpAttributesGetData = {
-    body?: never;
-    path?: never;
-    query: {
-        /**
-         * Email
-         */
-        email: string;
-    };
-    url: '/api/v1/integrations/ente/account/srp-attributes';
-};
-
-export type EnteAccountSrpAttributesApiV1IntegrationsEnteAccountSrpAttributesGetErrors = {
-    /**
-     * Invalid email or Ente server error
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * No Ente account with that email
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Ente server error
-     */
-    502: unknown;
-};
-
-export type EnteAccountSrpAttributesApiV1IntegrationsEnteAccountSrpAttributesGetError = EnteAccountSrpAttributesApiV1IntegrationsEnteAccountSrpAttributesGetErrors[keyof EnteAccountSrpAttributesApiV1IntegrationsEnteAccountSrpAttributesGetErrors];
-
-export type EnteAccountSrpAttributesApiV1IntegrationsEnteAccountSrpAttributesGetResponses = {
-    /**
-     * Response Ente Account Srp Attributes Api V1 Integrations Ente Account Srp Attributes Get
-     *
-     * Successful Response
-     */
-    200: {
-        [key: string]: unknown;
-    };
-};
-
-export type EnteAccountSrpAttributesApiV1IntegrationsEnteAccountSrpAttributesGetResponse = EnteAccountSrpAttributesApiV1IntegrationsEnteAccountSrpAttributesGetResponses[keyof EnteAccountSrpAttributesApiV1IntegrationsEnteAccountSrpAttributesGetResponses];
-
-export type EnteAccountCreateSessionApiV1IntegrationsEnteAccountCreateSessionPostData = {
-    /**
-     * Body
-     */
-    body: {
-        [key: string]: unknown;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/integrations/ente/account/create-session';
-};
-
-export type EnteAccountCreateSessionApiV1IntegrationsEnteAccountCreateSessionPostErrors = {
-    /**
-     * Invalid SRP payload
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Ente server error
-     */
-    502: unknown;
-};
-
-export type EnteAccountCreateSessionApiV1IntegrationsEnteAccountCreateSessionPostError = EnteAccountCreateSessionApiV1IntegrationsEnteAccountCreateSessionPostErrors[keyof EnteAccountCreateSessionApiV1IntegrationsEnteAccountCreateSessionPostErrors];
-
-export type EnteAccountCreateSessionApiV1IntegrationsEnteAccountCreateSessionPostResponses = {
-    /**
-     * Response Ente Account Create Session Api V1 Integrations Ente Account Create Session Post
-     *
-     * Successful Response
-     */
-    200: {
-        [key: string]: unknown;
-    };
-};
-
-export type EnteAccountCreateSessionApiV1IntegrationsEnteAccountCreateSessionPostResponse = EnteAccountCreateSessionApiV1IntegrationsEnteAccountCreateSessionPostResponses[keyof EnteAccountCreateSessionApiV1IntegrationsEnteAccountCreateSessionPostResponses];
-
-export type EnteAccountVerifySessionApiV1IntegrationsEnteAccountVerifySessionPostData = {
-    /**
-     * Body
-     */
-    body: {
-        [key: string]: unknown;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/integrations/ente/account/verify-session';
-};
-
-export type EnteAccountVerifySessionApiV1IntegrationsEnteAccountVerifySessionPostErrors = {
-    /**
-     * Invalid SRP payload
-     */
-    400: unknown;
-    /**
-     * Not authenticated (journiv or museum SRP failure)
-     */
-    401: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Ente server error
-     */
-    502: unknown;
-};
-
-export type EnteAccountVerifySessionApiV1IntegrationsEnteAccountVerifySessionPostError = EnteAccountVerifySessionApiV1IntegrationsEnteAccountVerifySessionPostErrors[keyof EnteAccountVerifySessionApiV1IntegrationsEnteAccountVerifySessionPostErrors];
-
-export type EnteAccountVerifySessionApiV1IntegrationsEnteAccountVerifySessionPostResponses = {
-    /**
-     * Response Ente Account Verify Session Api V1 Integrations Ente Account Verify Session Post
-     *
-     * Successful Response
-     */
-    200: {
-        [key: string]: unknown;
-    };
-};
-
-export type EnteAccountVerifySessionApiV1IntegrationsEnteAccountVerifySessionPostResponse = EnteAccountVerifySessionApiV1IntegrationsEnteAccountVerifySessionPostResponses[keyof EnteAccountVerifySessionApiV1IntegrationsEnteAccountVerifySessionPostResponses];
-
-export type EnteAccountTwoFactorVerifyApiV1IntegrationsEnteAccountTwoFactorVerifyPostData = {
-    /**
-     * Body
-     */
-    body: {
-        [key: string]: unknown;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/integrations/ente/account/two-factor-verify';
-};
-
-export type EnteAccountTwoFactorVerifyApiV1IntegrationsEnteAccountTwoFactorVerifyPostErrors = {
-    /**
-     * Invalid TOTP code
-     */
-    400: unknown;
-    /**
-     * Not authenticated
-     */
-    401: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Ente server error
-     */
-    502: unknown;
-};
-
-export type EnteAccountTwoFactorVerifyApiV1IntegrationsEnteAccountTwoFactorVerifyPostError = EnteAccountTwoFactorVerifyApiV1IntegrationsEnteAccountTwoFactorVerifyPostErrors[keyof EnteAccountTwoFactorVerifyApiV1IntegrationsEnteAccountTwoFactorVerifyPostErrors];
-
-export type EnteAccountTwoFactorVerifyApiV1IntegrationsEnteAccountTwoFactorVerifyPostResponses = {
-    /**
-     * Response Ente Account Two Factor Verify Api V1 Integrations Ente Account Two Factor Verify Post
-     *
-     * Successful Response
-     */
-    200: {
-        [key: string]: unknown;
-    };
-};
-
-export type EnteAccountTwoFactorVerifyApiV1IntegrationsEnteAccountTwoFactorVerifyPostResponse = EnteAccountTwoFactorVerifyApiV1IntegrationsEnteAccountTwoFactorVerifyPostResponses[keyof EnteAccountTwoFactorVerifyApiV1IntegrationsEnteAccountTwoFactorVerifyPostResponses];
-
-export type EnteAccountLogoutApiV1IntegrationsEnteAccountLogoutPostData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Auth-Token
-         */
-        'X-Auth-Token'?: string | null;
-    };
-    path?: never;
-    query?: never;
-    url: '/api/v1/integrations/ente/account/logout';
-};
-
-export type EnteAccountLogoutApiV1IntegrationsEnteAccountLogoutPostErrors = {
-    /**
-     * Invalid request
-     */
-    400: unknown;
-    /**
-     * Not authenticated or museum token rejected
-     */
-    401: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Ente server error
-     */
-    502: unknown;
-};
-
-export type EnteAccountLogoutApiV1IntegrationsEnteAccountLogoutPostError = EnteAccountLogoutApiV1IntegrationsEnteAccountLogoutPostErrors[keyof EnteAccountLogoutApiV1IntegrationsEnteAccountLogoutPostErrors];
-
-export type EnteAccountLogoutApiV1IntegrationsEnteAccountLogoutPostResponses = {
-    /**
-     * Response Ente Account Logout Api V1 Integrations Ente Account Logout Post
-     *
-     * Successful Response
-     */
-    200: {
-        [key: string]: unknown;
-    };
-};
-
-export type EnteAccountLogoutApiV1IntegrationsEnteAccountLogoutPostResponse = EnteAccountLogoutApiV1IntegrationsEnteAccountLogoutPostResponses[keyof EnteAccountLogoutApiV1IntegrationsEnteAccountLogoutPostResponses];
-
-export type EnteAccountCollectionsApiV1IntegrationsEnteAccountCollectionsGetData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Auth-Token
-         */
-        'X-Auth-Token'?: string | null;
-    };
-    path?: never;
     query?: {
         /**
-         * Sincetime
+         * Embed
+         *
+         * Render simplified embed-friendly view
          */
-        sinceTime?: number;
+        embed?: boolean;
     };
-    url: '/api/v1/integrations/ente/account/collections';
+    url: '/pub/{identifier}';
 };
 
-export type EnteAccountCollectionsApiV1IntegrationsEnteAccountCollectionsGetErrors = {
-    /**
-     * Invalid request
-     */
-    400: unknown;
-    /**
-     * Not authenticated or museum token rejected
-     */
-    401: unknown;
+export type GetPublishedEntryPubIdentifierGetErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
-    /**
-     * Ente server error
-     */
-    502: unknown;
 };
 
-export type EnteAccountCollectionsApiV1IntegrationsEnteAccountCollectionsGetError = EnteAccountCollectionsApiV1IntegrationsEnteAccountCollectionsGetErrors[keyof EnteAccountCollectionsApiV1IntegrationsEnteAccountCollectionsGetErrors];
+export type GetPublishedEntryPubIdentifierGetError = GetPublishedEntryPubIdentifierGetErrors[keyof GetPublishedEntryPubIdentifierGetErrors];
 
-export type EnteAccountCollectionsApiV1IntegrationsEnteAccountCollectionsGetResponses = {
+export type GetPublishedEntryPubIdentifierGetResponses = {
     /**
-     * Response Ente Account Collections Api V1 Integrations Ente Account Collections Get
-     *
      * Successful Response
      */
-    200: {
-        [key: string]: unknown;
-    };
+    200: string;
 };
 
-export type EnteAccountCollectionsApiV1IntegrationsEnteAccountCollectionsGetResponse = EnteAccountCollectionsApiV1IntegrationsEnteAccountCollectionsGetResponses[keyof EnteAccountCollectionsApiV1IntegrationsEnteAccountCollectionsGetResponses];
+export type GetPublishedEntryPubIdentifierGetResponse = GetPublishedEntryPubIdentifierGetResponses[keyof GetPublishedEntryPubIdentifierGetResponses];
 
-export type EnteAccountCollectionDiffApiV1IntegrationsEnteAccountCollectionDiffGetData = {
+export type DownloadPublishedEntryPdfPubIdentifierPdfGetData = {
     body?: never;
-    headers?: {
-        /**
-         * X-Auth-Token
-         */
-        'X-Auth-Token'?: string | null;
-    };
-    path?: never;
-    query: {
-        /**
-         * Collectionid
-         */
-        collectionID: string;
-        /**
-         * Sincetime
-         */
-        sinceTime?: number;
-    };
-    url: '/api/v1/integrations/ente/account/collection-diff';
-};
-
-export type EnteAccountCollectionDiffApiV1IntegrationsEnteAccountCollectionDiffGetErrors = {
-    /**
-     * Invalid request
-     */
-    400: unknown;
-    /**
-     * Not authenticated or museum token rejected
-     */
-    401: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Ente server error
-     */
-    502: unknown;
-};
-
-export type EnteAccountCollectionDiffApiV1IntegrationsEnteAccountCollectionDiffGetError = EnteAccountCollectionDiffApiV1IntegrationsEnteAccountCollectionDiffGetErrors[keyof EnteAccountCollectionDiffApiV1IntegrationsEnteAccountCollectionDiffGetErrors];
-
-export type EnteAccountCollectionDiffApiV1IntegrationsEnteAccountCollectionDiffGetResponses = {
-    /**
-     * Response Ente Account Collection Diff Api V1 Integrations Ente Account Collection Diff Get
-     *
-     * Successful Response
-     */
-    200: {
-        [key: string]: unknown;
-    };
-};
-
-export type EnteAccountCollectionDiffApiV1IntegrationsEnteAccountCollectionDiffGetResponse = EnteAccountCollectionDiffApiV1IntegrationsEnteAccountCollectionDiffGetResponses[keyof EnteAccountCollectionDiffApiV1IntegrationsEnteAccountCollectionDiffGetResponses];
-
-export type EnteAccountPreviewApiV1IntegrationsEnteAccountPreviewFileIdGetData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Auth-Token
-         */
-        'X-Auth-Token'?: string | null;
-    };
     path: {
         /**
-         * File Id
+         * Identifier
          */
-        file_id: number;
+        identifier: string;
     };
     query?: never;
-    url: '/api/v1/integrations/ente/account/preview/{file_id}';
+    url: '/pub/{identifier}/pdf';
 };
 
-export type EnteAccountPreviewApiV1IntegrationsEnteAccountPreviewFileIdGetErrors = {
-    /**
-     * Invalid file id
-     */
-    400: unknown;
-    /**
-     * Not authenticated or museum token rejected
-     */
-    401: unknown;
-    /**
-     * File not found
-     */
-    404: unknown;
+export type DownloadPublishedEntryPdfPubIdentifierPdfGetErrors = {
     /**
      * Validation Error
      */
     422: HttpValidationError;
-    /**
-     * Ente server error
-     */
-    502: unknown;
 };
 
-export type EnteAccountPreviewApiV1IntegrationsEnteAccountPreviewFileIdGetError = EnteAccountPreviewApiV1IntegrationsEnteAccountPreviewFileIdGetErrors[keyof EnteAccountPreviewApiV1IntegrationsEnteAccountPreviewFileIdGetErrors];
+export type DownloadPublishedEntryPdfPubIdentifierPdfGetError = DownloadPublishedEntryPdfPubIdentifierPdfGetErrors[keyof DownloadPublishedEntryPdfPubIdentifierPdfGetErrors];
 
-export type EnteAccountPreviewApiV1IntegrationsEnteAccountPreviewFileIdGetResponses = {
-    /**
-     * Successful Response
-     */
-    200: unknown;
-};
-
-export type EnteAccountDownloadApiV1IntegrationsEnteAccountDownloadFileIdGetData = {
-    body?: never;
-    headers?: {
-        /**
-         * X-Auth-Token
-         */
-        'X-Auth-Token'?: string | null;
-    };
-    path: {
-        /**
-         * File Id
-         */
-        file_id: number;
-    };
-    query?: never;
-    url: '/api/v1/integrations/ente/account/download/{file_id}';
-};
-
-export type EnteAccountDownloadApiV1IntegrationsEnteAccountDownloadFileIdGetErrors = {
-    /**
-     * Invalid file id
-     */
-    400: unknown;
-    /**
-     * Not authenticated or museum token rejected
-     */
-    401: unknown;
-    /**
-     * File not found
-     */
-    404: unknown;
-    /**
-     * Validation Error
-     */
-    422: HttpValidationError;
-    /**
-     * Ente server error
-     */
-    502: unknown;
-};
-
-export type EnteAccountDownloadApiV1IntegrationsEnteAccountDownloadFileIdGetError = EnteAccountDownloadApiV1IntegrationsEnteAccountDownloadFileIdGetErrors[keyof EnteAccountDownloadApiV1IntegrationsEnteAccountDownloadFileIdGetErrors];
-
-export type EnteAccountDownloadApiV1IntegrationsEnteAccountDownloadFileIdGetResponses = {
+export type DownloadPublishedEntryPdfPubIdentifierPdfGetResponses = {
     /**
      * Successful Response
      */

@@ -2,6 +2,7 @@ import {
   archiveJournalApiV1JournalsJournalIdArchivePost,
   archivePersonApiV1PeoplePersonIdDelete,
   attachEnteApiV1MediaAttachEntePost,
+  batchSignMediaApiV1MediaBatchSignPost,
   bulkAddTagsToMomentApiV1MomentsMomentIdTagsPost,
   cancelExportJobApiV1ExportJobIdCancelPost,
   cancelImportJobApiV1ImportJobIdCancelPost,
@@ -44,6 +45,9 @@ import {
   getActivitiesApiV1ActivitiesGet,
   getActivityGroupsApiV1ActivityGroupsGet,
   getAllMoodsApiV1MoodsGet,
+  getAtlasMapApiV1PlusAtlasMapGet,
+  getAtlasPlaceDetailApiV1PlusAtlasPlacesPlaceKeyGet,
+  getAtlasPlacesApiV1PlusAtlasPlacesGet,
   getCurrentUserInfoApiV1UsersMeGet,
   getCurrentUserSettingsApiV1UsersMeSettingsGet,
   getEntryApiV1EntriesEntryIdGet,
@@ -78,6 +82,7 @@ import {
   getSystemPromptsApiV1PromptsGet,
   getTagAnalyticsApiV1TagsAnalyticsGet,
   getTagDetailAnalyticsApiV1TagsTagIdAnalyticsGet,
+  getUserDraftsApiV1EntriesDraftsGet,
   getUserJournalsApiV1JournalsGet,
   getUserTagsApiV1TagsGet,
   getVersionInfoApiV1InstanceVersionInfoGet,
@@ -138,6 +143,9 @@ import type {
   EnteAttachRequest,
   EntryDraftCreate,
   ExportJobCreateRequest,
+  GetAtlasMapApiV1PlusAtlasMapGetData,
+  GetAtlasPlaceDetailApiV1PlusAtlasPlacesPlaceKeyGetData,
+  GetAtlasPlacesApiV1PlusAtlasPlacesGetData,
   GetSystemPromptsApiV1PromptsGetData,
   GetMediaLibraryApiV1MediaGetData,
   GetMomentCalendarApiV1MomentsCalendarGetData,
@@ -155,6 +163,7 @@ import type {
   JournalUpdate,
   LicenseRegisterRequest,
   ListAssetsApiV1IntegrationsProviderAssetsGetData,
+  MediaBatchSignItem,
   MomentCreate,
   MomentUpdate,
   MoodCreate,
@@ -979,6 +988,39 @@ export const api = {
   mediaLibrary: (
     query: NonNullable<GetMediaLibraryApiV1MediaGetData["query"]>,
   ) => data(getMediaLibraryApiV1MediaGet({ ...options(), query })),
+  /**
+   * Atlas (Map) — a Journiv Plus surface (`/api/v1/plus/atlas/*`). A `403`
+   * `plus_tier_required` means the instance has no paid licence; the caller
+   * renders the locked state rather than surfacing a raw error.
+   */
+  atlasMap: (
+    query: NonNullable<GetAtlasMapApiV1PlusAtlasMapGetData["query"]> = {},
+  ) => data(getAtlasMapApiV1PlusAtlasMapGet({ ...options(), query })),
+  atlasPlaces: (
+    query: NonNullable<GetAtlasPlacesApiV1PlusAtlasPlacesGetData["query"]> = {},
+  ) => data(getAtlasPlacesApiV1PlusAtlasPlacesGet({ ...options(), query })),
+  atlasPlaceDetail: (
+    place_key: string,
+    query: NonNullable<
+      GetAtlasPlaceDetailApiV1PlusAtlasPlacesPlaceKeyGetData["query"]
+    > = {},
+  ) =>
+    data(
+      getAtlasPlaceDetailApiV1PlusAtlasPlacesPlaceKeyGet({
+        ...options(),
+        path: { place_key },
+        query,
+      }),
+    ),
+  /**
+   * Short-lived signed URLs for a batch of media (≤100). Atlas asks for the
+   * `thumbnail` variant for its representative images; a per-item `errors[]`
+   * entry (or an expired URL) makes the caller fall back to a plain marker.
+   */
+  batchSignMedia: (items: MediaBatchSignItem[]) =>
+    data(
+      batchSignMediaApiV1MediaBatchSignPost({ ...options(), body: { items } }),
+    ),
   moment: (moment_id: string) =>
     data(
       getMomentApiV1MomentsMomentIdGet({ ...options(), path: { moment_id } }),
@@ -1041,6 +1083,9 @@ export const api = {
    */
   createDraftEntry: (body: EntryDraftCreate) =>
     data(createDraftEntryApiV1EntriesDraftPost({ ...options(), body })),
+  /** Draft Entries, newest change first. A plain array with no total. */
+  drafts: (query: { limit: number; offset: number }) =>
+    data(getUserDraftsApiV1EntriesDraftsGet({ ...options(), query })),
   deleteMoment: (moment_id: string) =>
     data(
       deleteMomentApiV1MomentsMomentIdDelete({
@@ -1057,6 +1102,15 @@ export const api = {
       deleteEntryApiV1EntriesEntryIdDelete({
         ...options(),
         path: { entry_id },
+      }),
+    ),
+  /** Refused with 409 if the entry has been published in the meantime. */
+  deleteDraftEntry: (entry_id: string) =>
+    data(
+      deleteEntryApiV1EntriesEntryIdDelete({
+        ...options(),
+        path: { entry_id },
+        query: { draft_only: true },
       }),
     ),
   /**

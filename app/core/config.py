@@ -8,7 +8,7 @@ import os
 import secrets
 from pathlib import Path
 from typing import Annotated, Any, Dict, List, Optional, cast
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from pydantic import Field, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -37,6 +37,11 @@ REDIS_OIDC_REQUIRED_MSG = (
 
 JOURNIV_PLUS_DOC_URL = "https://journiv.com/plus"
 DEFAULT_PLUS_SERVER_URL = "https://plus.journiv.com"
+
+# Default Atlas basemap: OpenFreeMap's keyless public MapLibre style. Everything
+# the style references (vector tiles, glyphs, sprites) is served from the same
+# origin, so a single CSP entry covers it.
+DEFAULT_MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/liberty"
 
 # Define the project root directory
 PROJECT_ROOT = Path(__file__).parent.parent.parent.resolve()
@@ -170,6 +175,30 @@ class Settings(BaseSettings):
             return v.strip() if v.strip() else None
         return v
 
+    # Atlas map basemap. Atlas is a Journiv Plus feature, but the basemap itself
+    # is a commodity concern: the browser (source-available frontend) fetches the
+    # MapLibre style, vector tiles, glyphs and sprites directly from this
+    # provider. The proprietary Plus module never makes map-provider calls. An
+    # admin can point this at a self-hosted MapLibre-compatible style for
+    # isolated-network deployments; the CSP connect-src / img-src origin follows
+    # this URL automatically (app/core/csp_config.py).
+    map_style_url: str = DEFAULT_MAP_STYLE_URL
+    map_style_url_dark: Optional[str] = None  # falls back to map_style_url when unset
+
+    @field_validator('map_style_url', 'map_style_url_dark', mode='before')
+    @classmethod
+    def trim_map_style_url(cls, v, info: ValidationInfo):
+        """Trim whitespace; a blank value means "unset" — `map_style_url` falls
+        back to the bundled default provider, `map_style_url_dark` to None."""
+        if isinstance(v, str):
+            v = v.strip()
+        if not v:
+            return DEFAULT_MAP_STYLE_URL if info.field_name == 'map_style_url' else None
+        # "//host/style.json" is another site, so the security policy needs its origin.
+        if isinstance(v, str) and v.startswith("//"):
+            v = f"https:{v}"
+        return v
+
     # Application configuration
     app_port: int = 8000
 
@@ -249,7 +278,10 @@ class Settings(BaseSettings):
                 default_db = "journiv_prod" if self.environment == "production" else "journiv_dev"
                 db = self.postgres_db or default_db
                 port = self.postgres_port or 5432
-                return f"postgresql://{user}:{self.postgres_password}@{host}:{port}/{db}"
+                # Escape characters such as "@" and "/" that have a meaning in URLs
+                user = quote(user, safe="")
+                password = quote(self.postgres_password or "", safe="")
+                return f"postgresql://{user}:{password}@{host}:{port}/{db}"
 
             # Use DATABASE_URL if it's a PostgreSQL URL
             if has_postgres_database_url:

@@ -6,16 +6,17 @@ PYTHON=/opt/venv/bin/python
 echo "Ensuring data directories exist..."
 mkdir -p /data/media /data/logs
 
+# If the container is stopped while migrations run, let the current step finish
+# and then exit. Without this the shell stops at once and the migration is killed
+# part-way. The `exec` calls below clear it, so the app handles its own signals.
+trap 'exit 143' TERM
+
 if [ "${SERVICE_ROLE}" = "celery-worker" ]; then
   echo "Starting Celery worker..."
-  # Compose passes a whole "celery ... worker <options>" command. Beta.26
-  # discarded it entirely, so the shipped compose resource flags never
-  # took effect (issue #693). Keep only the options after "worker" and
-  # append them after the defaults so they win; the concurrency/memory
-  # limits come from the env, so a bare invocation (no compose command)
-  # gets the bounded defaults too (upstream #743, beta.28). A command
-  # that never says "worker" is not a worker invocation — run it
-  # verbatim, like every other role's custom command below.
+  # Compose passes a whole "celery ... worker <options>" command. Keep only the
+  # options and put them after the defaults, so that they win. Fork addition
+  # (#694's guard): a command that never says "worker" is not a worker
+  # invocation — run it verbatim instead of starting a default worker.
   has_worker=0
   for arg in "$@"; do
     [ "$arg" = "worker" ] && has_worker=1
@@ -29,6 +30,8 @@ if [ "${SERVICE_ROLE}" = "celery-worker" ]; then
     shift
     [ "$arg" = "worker" ] && break
   done
+  # Without --concurrency, Celery starts one process per CPU core, at roughly
+  # 70 MB each.
   exec "$PYTHON" -m celery -A app.core.celery_app worker \
     --loglevel=info \
     --concurrency="${CELERY_WORKER_CONCURRENCY:-1}" \
@@ -36,14 +39,16 @@ if [ "${SERVICE_ROLE}" = "celery-worker" ]; then
     --max-tasks-per-child="${CELERY_WORKER_MAX_TASKS_PER_CHILD:-200}" \
     "$@"
 elif [ "${SERVICE_ROLE}" = "celery-beat" ]; then
-  # Same discard bug as the worker (#693): a compose command replaces the
-  # default beat invocation instead of being ignored (upstream #743 only
-  # fixed the worker).
+  # Fork addition (#694): upstream's #743 fixed only the worker — a compose
+  # command for beat must replace the default invocation, not be discarded.
   if [ $# -gt 0 ]; then
     echo "Executing custom command: $*"
     exec "$@"
   fi
   echo "Starting Celery beat..."
+  # A file left by a crash could name a process that now exists, such as tini,
+  # and beat would then refuse to start.
+  rm -f /tmp/celerybeat.pid
   exec "$PYTHON" -m celery -A app.core.celery_app beat --loglevel=info --scheduler redbeat.RedBeatScheduler --pidfile=/tmp/celerybeat.pid
 elif [ "${SERVICE_ROLE}" = "plus-service" ]; then
   echo "Starting Journiv Plus standalone service on port ${APP_PORT:-8000}..."
@@ -87,14 +92,22 @@ if [ "${SERVICE_ROLE:-app}" = "app" ]; then
     echo "Starting Gunicorn..."
   fi
 
+  # Each worker restart can drop requests that have arrived but have not been
+  # read yet, so keep restarts rare. They still happen because memory grows
+  # slowly, by about 0.4 MB per 1,000 requests. Set to 0 to turn them off.
+  #
+  # Gunicorn closes idle connections after 2 seconds by default, which drops a
+  # request sent at that moment. Keep them open longer than browsers and
+  # reverse proxies usually wait between requests.
   exec "$PYTHON" -m gunicorn app.main:app \
     ${RELOAD_FLAG} \
     -w ${GUNICORN_WORKERS:-2} \
     -k uvicorn.workers.UvicornWorker \
     --worker-connections 1000 \
-    --max-requests 1000 \
-    --max-requests-jitter 100 \
+    --max-requests ${GUNICORN_MAX_REQUESTS:-50000} \
+    --max-requests-jitter ${GUNICORN_MAX_REQUESTS_JITTER:-5000} \
     --timeout ${GUNICORN_TIMEOUT:-300} \
+    --keep-alive ${GUNICORN_KEEP_ALIVE:-75} \
     --access-logfile - \
     -b 0.0.0.0:8000
 else

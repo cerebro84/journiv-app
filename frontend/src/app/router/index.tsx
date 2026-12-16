@@ -17,6 +17,10 @@ import {
   ListPaneFallback,
   WorkspacePaneFallback,
 } from "../../components/journiv/RouteFallback";
+import {
+  validateAtlasSearch,
+  validatePlaceDetailSearch,
+} from "../../features/atlas/atlasSearch";
 import { LoginPage } from "../../features/auth/LoginPage";
 import { OidcFinishPage } from "../../features/auth/OidcFinishPage";
 import { SignUpPage } from "../../features/auth/SignUpPage";
@@ -76,9 +80,21 @@ const InsightsPage = lazyRouteComponent(
   () => import("../../features/insights/InsightsPage"),
   "InsightsPage",
 );
+const AtlasPage = lazyRouteComponent(
+  () => import("../../features/atlas/AtlasPage"),
+  "AtlasPage",
+);
+const AtlasPlaceDetailPage = lazyRouteComponent(
+  () => import("../../features/atlas/AtlasPlaceDetailPage"),
+  "AtlasPlaceDetailPage",
+);
 const PromptLibraryPage = lazyRouteComponent(
   () => import("../../features/prompts/PromptLibraryPage"),
   "PromptLibraryPage",
+);
+const DraftsPage = lazyRouteComponent(
+  () => import("../../features/drafts/DraftsPage"),
+  "DraftsPage",
 );
 
 function NothingSelected() {
@@ -223,12 +239,15 @@ const readerSearch = (
  */
 const editorSearch = (
   search: Record<string, unknown>,
-): { q: string; draft?: string; prompt?: string } => ({
+): { q: string; draft?: string; prompt?: string; fromDrafts?: true } => ({
   ...timelineSearch(search),
   draft:
     typeof search.draft === "string" && UUID.test(search.draft)
       ? search.draft
       : undefined,
+  // Set by the Drafts page. The draft was there before this session, so Cancel
+  // must not delete it (docs/features/drafts.md).
+  fromDrafts: search.fromDrafts === true || undefined,
   // A prompt to start the entry from (docs/features/prompts.md). The id becomes
   // a query key and, on save, the Moment's `prompt_id`, so it is shape-checked
   // for the same reason `draft` is.
@@ -489,6 +508,22 @@ const libraryTagRoute = createRoute({
   validateSearch: timelineSearch,
   component: TagDetailRoute,
 });
+/** Drafts uses the same wide one-component workspace as Library; opening one
+ *  goes to the ordinary editor route (docs/features/drafts.md). */
+function DraftsRoute() {
+  return (
+    <Suspense fallback={<WorkspacePaneFallback label="Loading Drafts…" />}>
+      <DraftsPage />
+    </Suspense>
+  );
+}
+DraftsRoute.preload = DraftsPage.preload;
+const draftsRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: "/drafts",
+  validateSearch: timelineSearch,
+  component: DraftsRoute,
+});
 /** Insights is a wide analysis workspace like Library, but read-only: one
  *  component, no detail pane, no `Workspace`. `tab` selects the Overview / Mood /
  *  Journals panel; `period` is the shared "Trend period" for the range-based
@@ -525,6 +560,40 @@ const insightsRoute = createRoute({
   path: "/insights",
   validateSearch: insightsSearch,
   component: InsightsRoute,
+});
+/** Atlas (Map) — a Journiv Plus surface, and a wide Library-style workspace:
+ *  one component, no detail pane. Selecting a Moment routes to the ordinary
+ *  Reader; the map camera and filters ride in the URL (docs/features/atlas.md). */
+function AtlasRoute() {
+  return (
+    <Suspense fallback={<WorkspacePaneFallback label="Loading Map…" />}>
+      <AtlasPage />
+    </Suspense>
+  );
+}
+AtlasRoute.preload = AtlasPage.preload;
+const atlasRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: "/atlas",
+  validateSearch: validateAtlasSearch,
+  component: AtlasRoute,
+});
+/** One place opened up — a wide pushed detail like Tag detail, not a third
+ *  pane. Carries only the shared journal + date filters so the server can
+ *  re-resolve the opaque place key (docs/features/atlas.md). */
+function AtlasPlaceDetailRoute() {
+  return (
+    <Suspense fallback={<WorkspacePaneFallback label="Loading place…" />}>
+      <AtlasPlaceDetailPage />
+    </Suspense>
+  );
+}
+AtlasPlaceDetailRoute.preload = AtlasPlaceDetailPage.preload;
+const atlasPlaceRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: "/atlas/places/$placeKey",
+  validateSearch: validatePlaceDetailSearch,
+  component: AtlasPlaceDetailRoute,
 });
 /** The prompt library is a wide Library-style workspace: one component, no
  *  detail pane. Choosing a prompt opens `/timeline/new?prompt=` rather than a
@@ -710,6 +779,9 @@ const routeTree = rootRoute.addChildren([
     libraryTagRoute,
     libraryPromptsRoute,
     insightsRoute,
+    atlasRoute,
+    atlasPlaceRoute,
+    draftsRoute,
     settingsPeopleRoute,
     settingsMoodsRoute,
     settingsActivitiesRoute,
