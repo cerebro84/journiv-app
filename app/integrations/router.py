@@ -898,6 +898,61 @@ async def _ente_file_stream(kind: str, file_id: int, current_user: User):
 
 
 @router.get(
+    "/ente/media",
+    status_code=status.HTTP_200_OK,
+    responses={
+        401: {"description": "Not authenticated"},
+        403: {"description": "Account inactive"},
+        422: {"description": "Invalid or too many moment_id values"},
+        500: {"description": "Failed to list Ente media"},
+    },
+)
+async def list_ente_media_refs(
+    moment_id: Annotated[list[uuid.UUID], Query(min_length=1, max_length=200)],
+    current_user: Annotated[User, Depends(get_current_user_detached)],
+):
+    """
+    The caller's own Ente reference rows across the given moments.
+
+    Thin clients (the Android app, journoid #150) use this to resolve the
+    museum file id behind each attached Ente media row: MomentMediaThumbnail
+    carries no external id, so without it an Ente photo is an anonymous row
+    whose signed thumbnail is null. Wire-compatible with the retired host
+    overlay's `/ente/media` response (`{items: [...]}`), so the client's
+    mapping is unchanged. Ids only — no keys, no bytes.
+    """
+    from sqlmodel import col
+
+    from app.models.integration import IntegrationProvider
+    from app.models.moment import Moment, MomentMedia
+    from app.schemas.media import EnteMediaListResponse, EnteMediaRefResponse
+
+    with get_session_context() as session:
+        rows = session.exec(
+            select(MomentMedia)
+            .join(Moment, col(MomentMedia.moment_id) == Moment.id)
+            .where(Moment.user_id == current_user.id)
+            .where(MomentMedia.external_provider == IntegrationProvider.ENTE.value)
+            .where(col(MomentMedia.moment_id).in_(moment_id))
+            .where(col(MomentMedia.external_asset_id).is_not(None))
+            .order_by(col(MomentMedia.created_at).asc(), col(MomentMedia.id).asc())
+        ).all()
+
+    return EnteMediaListResponse(
+        items=[
+            EnteMediaRefResponse(
+                media_id=row.id,
+                moment_id=row.moment_id,
+                asset_id=row.external_asset_id,
+                media_type=row.media_type.value,
+                mime_type=row.mime_type,
+            )
+            for row in rows
+        ]
+    )
+
+
+@router.get(
     "/ente/preview/{file_id}",
     status_code=status.HTTP_200_OK,
     responses={

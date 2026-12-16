@@ -127,3 +127,20 @@ class EnteAttachRequest(BaseModel):
 
 class EnteAttachResponse(BaseModel):
     media: list[MomentMediaResponse]
+
+
+class EnteMediaRefResponse(BaseModel):
+    """One Ente pointer row, for thin clients resolving attached assets.
+
+    Wire-compatible with the retired host overlay's /ente/media items: the
+    Android client maps these fields directly. No key material, ever.
+    """
+    media_id: uuid.UUID
+    moment_id: uuid.UUID
+    asset_id: str
+    media_type: str
+    mime_type: str
+
+
+class EnteMediaListResponse(BaseModel):
+    items: list[EnteMediaRefResponse]
