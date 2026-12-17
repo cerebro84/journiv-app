@@ -110,10 +110,7 @@ export class EnteProxyClient {
    * password."); discarding the body left the form showing nothing but
    * "ente proxy … answered 401". Non-JSON bodies keep the status line.
    */
-  private async proxyError(
-    response: Response,
-    path: string,
-  ): Promise<Error> {
+  private async proxyError(response: Response, path: string): Promise<Error> {
     const body: unknown = await response
       .clone()
       .json()

@@ -168,14 +168,15 @@ describe("ente wire custody", () => {
     // login routes; the client must show it, not "answered 401".
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () =>
-        new Response(
-          JSON.stringify({
-            detail:
-              "Ente rejected the sign-in. Check your email and password.",
-          }),
-          { status: 401, headers: { "Content-Type": "application/json" } },
-        ),
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              detail:
+                "Ente rejected the sign-in. Check your email and password.",
+            }),
+            { status: 401, headers: { "Content-Type": "application/json" } },
+          ),
       ),
     );
     const client = new EnteProxyClient();

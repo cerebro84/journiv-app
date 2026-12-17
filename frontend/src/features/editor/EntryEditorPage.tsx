@@ -832,8 +832,7 @@ function EntryEditorForm({
   // tab counts as available too — the picker needs its master key in-tab
   // either way, and attach stores ids only (the backend gate mirrors this).
   const enteAccount = useSyncExternalStore(subscribeAccount, accountSnapshot);
-  const enteAvailable =
-    enteConnected || (enteEnabled && enteAccount !== null);
+  const enteAvailable = enteConnected || (enteEnabled && enteAccount !== null);
   const [entePickerOpen, setEntePickerOpen] = useState(false);
 
   const openMediaPicker = useCallback(() => {

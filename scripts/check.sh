@@ -29,6 +29,13 @@ docker run --rm -v "$ROOT":/src -v "$VENV":/venv -w /src python:3.12 \
   -q --no-header -o addopts='' --asyncio-mode=auto
 
 echo "== frontend: typecheck, lint, format, api:check =="
+# check-generated.mjs spawns `npm run api:generate`; on this host only
+# `corepack npm` exists, so expose a tiny npm shim for the nested call.
+SHIM_DIR="$(mktemp -d)"
+trap 'rm -rf "$SHIM_DIR"' EXIT
+printf '#!/bin/sh\nexec corepack npm "$@"\n' > "$SHIM_DIR/npm"
+chmod +x "$SHIM_DIR/npm"
+export PATH="$SHIM_DIR:$PATH"
 (cd frontend && corepack npm run typecheck && corepack npm run lint && corepack npm run format:check && corepack npm run api:check)
 
 if [[ "${CHECK_VITEST:-0}" == "1" ]]; then
