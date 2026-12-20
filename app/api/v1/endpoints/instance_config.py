@@ -41,6 +41,7 @@ async def get_instance_config(
         disable_signup=settings.disable_signup,
         immich_base_url=settings.immich_base_url,
         ente_base_url=settings.ente_base_url,
+        markdown_sync_available=settings.sync_root is not None,
         oidc_enabled=settings.oidc_enabled,
         oidc_only=settings.oidc_only,
         plus=get_plus_capability(session),

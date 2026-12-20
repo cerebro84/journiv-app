@@ -1,3 +1,5 @@
+import type { MessageDescriptor } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
 import {
   Image as ImageIcon,
   Images as ImagesIcon,
@@ -18,8 +20,8 @@ export type IntegrationProviderId = "immich" | "ente";
 export type IntegrationProviderMeta = {
   id: IntegrationProviderId;
   name: string;
-  /** One line under the name in the catalogue row. */
-  blurb: string;
+  /** One line under the name in the catalogue row. Translate where shown. */
+  blurb: MessageDescriptor;
   /** Public setup guide, opened in a new tab from the row's info control. */
   docsUrl: string;
   Icon: LucideIcon;
@@ -33,15 +35,14 @@ export const INTEGRATION_PROVIDERS: IntegrationProviderMeta[] = [
   {
     id: "immich",
     name: "Immich",
-    blurb: "Attach photos and videos from your Immich library while writing.",
+    blurb: msg`Attach photos and videos from your Immich library while writing.`,
     docsUrl: "https://www.journiv.com/docs/guides/immich-integration",
     Icon: ImageIcon,
   },
   {
     id: "ente",
     name: "Ente",
-    blurb:
-      "Attach photos from a public Ente album. End-to-end encrypted: the album key stays in your browser.",
+    blurb: msg`Attach photos from a public Ente album. End-to-end encrypted: the album key stays in your browser.`,
     docsUrl: "https://ente.io/help/",
     Icon: ImagesIcon,
   },

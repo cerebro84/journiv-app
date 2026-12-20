@@ -1,4 +1,5 @@
 import { Dialog } from "@base-ui/react";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Outlet,
@@ -7,18 +8,23 @@ import {
   useRouter,
 } from "@tanstack/react-router";
 import { X } from "lucide-react";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { type CSSProperties, lazy, Suspense, useEffect, useState } from "react";
 import { sessionStore } from "../../api/auth/session";
-import { useBootMode } from "../../app/offline/offlineMode";
 import { ApiError } from "../../api/client/errors";
 import { currentUserQuery } from "../../api/query/options";
+import { useBootMode } from "../../app/offline/offlineMode";
 import { IconButton } from "../../components/ui/icon-button";
+import { cx } from "../../lib/cx";
 import type { SettingsSection } from "../settings/SettingsModal";
 import { AppSidebar } from "./AppSidebar";
 import { OfflineBar } from "./OfflineBar";
 import { ShellContext } from "./shellContext";
 import { UpdateBar } from "./UpdateBar";
-import { cx } from "../../lib/cx";
+import {
+  NAV_WIDTH_MAX,
+  NAV_WIDTH_MIN,
+  useSidebarLayout,
+} from "./useSidebarLayout";
 import "./shell.css";
 
 // Re-exported for existing importers; the context itself lives in shellContext
@@ -33,6 +39,7 @@ const QuickLogSheet = lazy(async () => ({
 }));
 
 export function AppShell() {
+  const { t } = useLingui();
   const location = useLocation();
   const matches = useMatches();
   // Declarative, from the route tree — not a pathname regex. Adding a detail
@@ -57,6 +64,7 @@ export function AppShell() {
   const queryClient = useQueryClient();
   const currentUser = useQuery(currentUserQuery());
   const offline = useBootMode() === "offline-restricted";
+  const sidebar = useSidebarLayout();
 
   useEffect(() => {
     const signOut = () => {
@@ -99,17 +107,25 @@ export function AppShell() {
         setHasUnsavedDraft,
       }}
     >
-      <div className={cx("jv-shell", detailActive && "is-detail")}>
+      <div
+        className={cx(
+          "jv-shell",
+          detailActive && "is-detail",
+          sidebar.collapsed && "is-nav-collapsed",
+          sidebar.dragging && "is-nav-resizing",
+        )}
+        style={{ "--nav-width": `${sidebar.width}px` } as CSSProperties}
+      >
         {offline && <OfflineBar />}
         <Dialog.Root open={drawerOpen} onOpenChange={setDrawerOpen}>
           <Dialog.Portal>
             <Dialog.Backdrop className="z-30 fixed inset-0 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
             <Dialog.Popup className="jv-drawer">
               <Dialog.Title className="sr-only">
-                Journiv navigation
+                <Trans>Journiv navigation</Trans>
               </Dialog.Title>
               <IconButton
-                label="Close navigation"
+                label={t`Close navigation`}
                 variant="secondary"
                 className="jv-drawer__close"
                 onClick={() => setDrawerOpen(false)}
@@ -125,12 +141,36 @@ export function AppShell() {
           </Dialog.Portal>
         </Dialog.Root>
 
-        <aside className="jv-shell__nav" aria-label="Primary navigation">
+        <aside className="jv-shell__nav" aria-label={t`Primary navigation`}>
           <AppSidebar
             user={currentUser.data}
             loadingUser={currentUser.isLoading}
+            collapsed={sidebar.collapsed}
+            onToggleCollapsed={sidebar.toggle}
           />
         </aside>
+        {/* Drag (or arrow-key) to resize; pulling it under the collapse
+            threshold snaps the nav to its icon rail. Double-click resets. */}
+        {/* biome-ignore lint/a11y/useSemanticElements: a focusable, keyboard-operable splitter; <hr> cannot take focus or value attributes */}
+        <div
+          className="jv-shell__resizer"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={t`Resize navigation`}
+          aria-valuemin={NAV_WIDTH_MIN}
+          aria-valuemax={NAV_WIDTH_MAX}
+          aria-valuenow={sidebar.expandedWidth}
+          tabIndex={0}
+          onPointerDown={sidebar.startDrag}
+          onDoubleClick={sidebar.reset}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowLeft") sidebar.resizeBy(-sidebar.step);
+            else if (event.key === "ArrowRight") sidebar.resizeBy(sidebar.step);
+            else if (event.key === "Enter") sidebar.toggle();
+            else return;
+            event.preventDefault();
+          }}
+        />
         <Outlet />
 
         {settingsSection && (

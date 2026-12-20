@@ -1,3 +1,4 @@
+import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { MapPinned, TriangleAlert, X } from "lucide-react";
@@ -5,6 +6,7 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 import { useEffect, useRef, useState } from "react";
 import type { AtlasPoint } from "../../api/generated/types.gen";
 import { atlasPointsQuery } from "../../api/query/options";
+import { formatNumber } from "../../app/i18n/i18n";
 import { StatusView } from "../../components/journiv/StatusView";
 import { Button } from "../../components/ui/button";
 import { IconButton } from "../../components/ui/icon-button";
@@ -31,7 +33,16 @@ const NO_POINTS: AtlasPoint[] = [];
 
 /** The interactive Map tab. Lazily imported by `AtlasPage`, so `maplibre-gl`
  *  stays out of the main bundle and out of tests that never open the map. */
-export function AtlasMap({ search }: { search: AtlasSearch }) {
+export function AtlasMap({
+  search,
+  active = true,
+}: {
+  search: AtlasSearch;
+  /** False while the Places tab is shown: `AtlasPage` keeps this map mounted
+   *  but hidden, with the search it last showed. */
+  active?: boolean;
+}) {
+  const { t } = useLingui();
   const navigate = useNavigate({ from: "/atlas" });
   const router = useRouter();
   const filters = atlasFilters(search);
@@ -94,6 +105,25 @@ export function AtlasMap({ search }: { search: AtlasSearch }) {
       }),
     [router, mapRef],
   );
+
+  // Coming back from Places: a "Show on the map" link brings its own camera
+  // (a REPLACE, which the listener above ignores), and the kept map was built
+  // with an older one. Apply the URL's camera on the way in; it is the map's
+  // own last camera after a plain tab switch, so nothing moves then.
+  const wasActive = useRef(active);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the switch to active applies the camera, not later `c` writes from gestures.
+  useEffect(() => {
+    const was = wasActive.current;
+    wasActive.current = active;
+    if (!active || was) return;
+    const target = parseCamera(search.c);
+    if (target) {
+      mapRef.current?.jumpTo({
+        center: [target.lng, target.lat],
+        zoom: target.zoom,
+      });
+    }
+  }, [active]);
 
   // A single co-located Moment skips the list and reads straight away (a real
   // history entry, so Back closes the panel); a cluster of 2+ opens the list.
@@ -169,19 +199,19 @@ export function AtlasMap({ search }: { search: AtlasSearch }) {
           {isPlusLocked(points.error) ? (
             <StatusView
               icon={<MapPinned size={20} />}
-              title="Map is unavailable"
-              description="The Plus license for this instance is inactive or could not be verified."
+              title={t`Map is unavailable`}
+              description={t`The Plus license for this instance is inactive or could not be verified.`}
             />
           ) : (
             <StatusView
               role="alert"
               tone="danger"
               icon={<TriangleAlert size={20} />}
-              title="The map could not be loaded"
-              description="Check your connection and try again."
+              title={t`The map could not be loaded`}
+              description={t`Check your connection and try again.`}
               action={
                 <Button variant="secondary" onClick={() => points.refetch()}>
-                  Try again
+                  <Trans>Try again</Trans>
                 </Button>
               }
             />
@@ -204,7 +234,7 @@ export function AtlasMap({ search }: { search: AtlasSearch }) {
         {(!empty || filtered) && (
           <MapGL
             style={styleUrl}
-            label="Map of your located moments"
+            label={t`Map of your located moments`}
             initialCenter={camera ? [camera.lng, camera.lat] : undefined}
             initialZoom={camera?.zoom}
             onMoveEnd={writeCamera}
@@ -216,8 +246,8 @@ export function AtlasMap({ search }: { search: AtlasSearch }) {
               <div className="jv-atlas__status">
                 <StatusView
                   icon={<MapPinned size={20} />}
-                  title="This browser can’t draw the map"
-                  description="The map needs WebGL, which is turned off or not supported here. Places still works."
+                  title={t`This browser can’t draw the map`}
+                  description={t`The map needs WebGL, which is turned off or not supported here. Places still works.`}
                 />
               </div>
             }
@@ -243,11 +273,11 @@ export function AtlasMap({ search }: { search: AtlasSearch }) {
           <div className="jv-atlas__status">
             <StatusView
               icon={<MapPinned size={20} />}
-              title={filtered ? "No moments match" : "No located moments yet"}
+              title={filtered ? t`No moments match` : t`No located moments yet`}
               description={
                 filtered
-                  ? "Choose another journal or date range above."
-                  : "Moments show up here once they have a location. Add one from the editor's location field, and it appears on the map."
+                  ? t`Choose another journal or date range above.`
+                  : t`Moments show up here once they have a location. Add one from the editor's location field, and it appears on the map.`
               }
             />
           </div>
@@ -256,11 +286,13 @@ export function AtlasMap({ search }: { search: AtlasSearch }) {
         {noBasemap ? (
           <div className="jv-atlas__toast" role="status">
             <span>
-              The map background couldn’t be loaded. Your moments are still
-              shown.
+              <Trans>
+                The map background couldn’t be loaded. Your moments are still
+                shown.
+              </Trans>
             </span>
             <IconButton
-              label="Dismiss"
+              label={t`Dismiss`}
               variant="ghost"
               onClick={() => setNoBasemap(false)}
             >
@@ -270,11 +302,13 @@ export function AtlasMap({ search }: { search: AtlasSearch }) {
         ) : points.data?.truncated && !hideTruncated ? (
           <div className="jv-atlas__toast" role="status">
             <span>
-              Showing your newest {data?.length.toLocaleString()} moments.
-              Choose a journal or date range to see older ones.
+              <Trans>
+                Showing your newest {formatNumber(data?.length ?? 0)} moments.
+                Choose a journal or date range to see older ones.
+              </Trans>
             </span>
             <IconButton
-              label="Dismiss"
+              label={t`Dismiss`}
               variant="ghost"
               onClick={() => setHideTruncated(true)}
             >
@@ -283,9 +317,11 @@ export function AtlasMap({ search }: { search: AtlasSearch }) {
           </div>
         ) : tileTrouble ? (
           <div className="jv-atlas__toast" role="status">
-            <span>Some map tiles didn’t load.</span>
+            <span>
+              <Trans>Some map tiles didn’t load.</Trans>
+            </span>
             <IconButton
-              label="Dismiss"
+              label={t`Dismiss`}
               variant="ghost"
               onClick={() => setTileTrouble(false)}
             >
@@ -311,7 +347,8 @@ export function AtlasMap({ search }: { search: AtlasSearch }) {
         />
       </div>
 
-      {selectedId && (
+      {/* Not while hidden: the panel listens for keys on the whole page. */}
+      {active && selectedId && (
         <AtlasReaderPanel
           key={selectedId}
           momentId={selectedId}

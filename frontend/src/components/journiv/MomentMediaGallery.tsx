@@ -1,3 +1,5 @@
+import { plural } from "@lingui/core/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
 import {
   Check,
   Expand,
@@ -93,9 +95,10 @@ function ContentGallery({
   renderItemAction,
   onOpenItem,
 }: MomentMediaGalleryProps) {
+  const { t } = useLingui();
   if (media.isLoading) {
     return (
-      <div className="jv-media" role="status" aria-label="Loading media">
+      <div className="jv-media" role="status" aria-label={t`Loading media`}>
         <Skeleton className="jv-media__placeholder" />
       </div>
     );
@@ -148,6 +151,7 @@ function MediaItem({
   action?: ReactNode;
   onOpen?: () => void;
 }) {
+  const { t } = useLingui();
   const status = item.upload_status ?? "completed";
   // The frame always reserves space. When the API reported dimensions it uses
   // the item's own ratio, so nothing is cropped and nothing shifts.
@@ -157,7 +161,7 @@ function MediaItem({
     className: "jv-media__frame",
     style: ratio ? { aspectRatio: ratio } : undefined,
   };
-  const noun = item.media_type === "image" ? "Photo" : "Media";
+  const isPhoto = item.media_type === "image";
 
   // Ente rows carry no signed URL by design: the bytes are ciphertext, so the
   // tile decrypts the thumbnail locally (key lives in this browser tab).
@@ -182,7 +186,7 @@ function MediaItem({
       <div {...frame} role="status">
         <span className="jv-media__note">
           <Loader2 className="jv-spin" aria-hidden="true" size={16} />
-          Processing
+          <Trans>Processing</Trans>
         </span>
       </div>
     );
@@ -193,7 +197,11 @@ function MediaItem({
       <div {...frame}>
         <span className="jv-media__note">
           <ImageOff aria-hidden="true" size={16} />
-          {noun} unavailable
+          {isPhoto ? (
+            <Trans>Photo unavailable</Trans>
+          ) : (
+            <Trans>Media unavailable</Trans>
+          )}
         </span>
       </div>
     );
@@ -218,7 +226,7 @@ function MediaItem({
             type="button"
             className="jv-media__expand"
             onClick={onOpen}
-            aria-label="Open video full screen"
+            aria-label={t`Open video full screen`}
           >
             <Expand aria-hidden="true" size={16} />
           </button>
@@ -249,7 +257,7 @@ function MediaItem({
       <div {...frame}>
         <span className="jv-media__note">
           <Paperclip aria-hidden="true" size={16} />
-          Attachment
+          <Trans>Attachment</Trans>
         </span>
       </div>,
     );
@@ -276,7 +284,7 @@ function MediaItem({
           className="jv-media__open"
           onClick={onOpen}
           aria-label={
-            item.alt_text ? `View photo: ${item.alt_text}` : "View photo"
+            item.alt_text ? t`View photo: ${item.alt_text}` : t`View photo`
           }
         >
           {picture}
@@ -480,19 +488,24 @@ function MediaTray({
   excludePaths,
   renderItemAction,
 }: MomentMediaGalleryProps) {
+  const { t } = useLingui();
   const [expanded, setExpanded] = useState(false);
 
   const shell = (body: ReactNode, extraHint?: ReactNode) => (
     <section
       className="jv-media jv-media--tray"
-      aria-label="Attached to this moment"
+      aria-label={t`Attached to this moment`}
     >
       <div className="jv-media__tray-head">
-        <span className="jv-media__tray-label">On this moment</span>
+        <span className="jv-media__tray-label">
+          <Trans>On this moment</Trans>
+        </span>
         {extraHint ?? (
           <p className="jv-media__tray-hint">
-            These attachments appear with this moment. Add any you also want in
-            the entry.
+            <Trans>
+              These attachments appear with this moment. Add any you also want
+              in the entry.
+            </Trans>
           </p>
         )}
       </div>
@@ -505,7 +518,7 @@ function MediaTray({
       <div
         className="jv-media__tray-grid"
         role="status"
-        aria-label="Loading media"
+        aria-label={t`Loading media`}
       >
         <Skeleton className="jv-media__tile" />
         <Skeleton className="jv-media__tile" />
@@ -536,7 +549,7 @@ function MediaTray({
       className="jv-media__tray-toggle"
       onClick={() => setExpanded((value) => !value)}
     >
-      {collapsed ? "Show" : "Hide"}
+      {collapsed ? t`Show` : t`Hide`}
     </Button>
   ) : null;
 
@@ -546,9 +559,10 @@ function MediaTray({
       <div className="jv-media__tray-summary">
         <p className="jv-media__tray-hint">
           <Check aria-hidden="true" size={14} />
-          {addedCount === 1
-            ? "1 attachment added to your entry"
-            : `${addedCount} attachments added to your entry`}
+          {plural(addedCount, {
+            one: "# attachment added to your entry",
+            other: "# attachments added to your entry",
+          })}
         </p>
         {toggle}
       </div>,
@@ -590,6 +604,7 @@ function TrayTile({
   onLoadError: (id: string) => void;
   action?: ReactNode;
 }) {
+  const { t } = useLingui();
   const status = item.upload_status ?? "completed";
   const unavailable = status === "failed" || broken || !item.signed_url;
   const busy = status === "pending" || status === "processing";
@@ -616,12 +631,12 @@ function TrayTile({
         {busy ? (
           <span className="jv-media__tile-note" role="status">
             <Loader2 className="jv-spin" aria-hidden="true" size={16} />
-            Processing recording
+            <Trans>Processing recording</Trans>
           </span>
         ) : unavailable ? (
           <span className="jv-media__tile-note">
             <ImageOff aria-hidden="true" size={16} />
-            Recording unavailable
+            <Trans>Recording unavailable</Trans>
           </span>
         ) : (
           <WaveformPlayer
@@ -633,7 +648,7 @@ function TrayTile({
           />
         )}
         {added ? (
-          <span className="jv-media__tile-badge" title="Added to entry">
+          <span className="jv-media__tile-badge" title={t`Added to entry`}>
             <Check aria-hidden="true" size={14} />
           </span>
         ) : (
@@ -646,13 +661,13 @@ function TrayTile({
   let body: ReactNode;
   if (busy) {
     body = (
-      <span className="jv-media__tile-glyph" title="Processing">
+      <span className="jv-media__tile-glyph" title={t`Processing`}>
         <Loader2 className="jv-spin" aria-hidden="true" size={18} />
       </span>
     );
   } else if (unavailable) {
     body = (
-      <span className="jv-media__tile-glyph" title="Unavailable">
+      <span className="jv-media__tile-glyph" title={t`Unavailable`}>
         <ImageOff aria-hidden="true" size={18} />
       </span>
     );
@@ -678,7 +693,7 @@ function TrayTile({
     );
   } else {
     body = (
-      <span className="jv-media__tile-glyph" title={label ?? "Attachment"}>
+      <span className="jv-media__tile-glyph" title={label ?? t`Attachment`}>
         <Paperclip aria-hidden="true" size={18} />
       </span>
     );
@@ -691,7 +706,7 @@ function TrayTile({
     >
       {body}
       {added ? (
-        <span className="jv-media__tile-badge" title="Added to entry">
+        <span className="jv-media__tile-badge" title={t`Added to entry`}>
           <Check aria-hidden="true" size={14} />
         </span>
       ) : (
@@ -763,17 +778,20 @@ function EnteTrayTile({
 }
 
 function MediaError({ media }: { media: MomentMediaState }) {
+  const { t } = useLingui();
   return (
     <p className="jv-media__failure" role="status">
       <TriangleAlert aria-hidden="true" size={15} />
-      <span>Media couldn’t be loaded</span>
+      <span>
+        <Trans>Media couldn’t be loaded</Trans>
+      </span>
       <Button
         variant="ghost"
         size="sm"
         onClick={media.retryAll}
         disabled={media.isFetching}
       >
-        {media.isFetching ? "Retrying…" : "Retry"}
+        {media.isFetching ? t`Retrying…` : t`Retry`}
       </Button>
     </p>
   );

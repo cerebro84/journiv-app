@@ -1,4 +1,6 @@
 import { Dialog } from "@base-ui/react";
+import { msg } from "@lingui/core/macro";
+import { Trans, useLingui } from "@lingui/react/macro";
 import { useQuery } from "@tanstack/react-query";
 import {
   Link,
@@ -11,31 +13,32 @@ import {
 import { ChevronLeft, X } from "lucide-react";
 import {
   createContext,
+  type MutableRefObject,
   useCallback,
   useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
-  type MutableRefObject,
 } from "react";
+import { currentUserQuery, instanceConfigQuery } from "../../api/query/options";
 import { Button } from "../../components/ui/button";
 import { IconButton } from "../../components/ui/icon-button";
-import { SettingsNavigation } from "./SettingsNavigation";
-import { settingsItem, type SettingsNavItem } from "./settingsNav";
-import { ProfilePage } from "./profile/ProfilePage";
-import { SecurityPage } from "./security/SecurityPage";
-import { AppearancePage } from "./appearance/AppearancePage";
+import { UpdatesLicensePage } from "./admin/UpdatesLicensePage";
+import { UsersPage } from "./admin/UsersPage";
 import { AppSettingsPage } from "./app/AppSettingsPage";
+import { AppearancePage } from "./appearance/AppearancePage";
+import { ExportPage } from "./backup/ExportPage";
+import { ImportPage } from "./backup/ImportPage";
 import { IntegrationsPage } from "./integrations/IntegrationsPage";
 import { INTEGRATION_PROVIDERS } from "./integrations/providers";
-import { ImportPage } from "./backup/ImportPage";
-import { ExportPage } from "./backup/ExportPage";
-import { HelpPage } from "./support/HelpPage";
+import { MarkdownSyncPage } from "./markdownSync/MarkdownSyncPage";
+import { ProfilePage } from "./profile/ProfilePage";
+import { SettingsNavigation } from "./SettingsNavigation";
+import { SecurityPage } from "./security/SecurityPage";
+import { type SettingsNavItem, settingsItem } from "./settingsNav";
 import { AboutPage } from "./support/AboutPage";
-import { currentUserQuery } from "../../api/query/options";
-import { UsersPage } from "./admin/UsersPage";
-import { UpdatesLicensePage } from "./admin/UpdatesLicensePage";
+import { HelpPage } from "./support/HelpPage";
 import "./settings.css";
 
 /** The route the modal knows how to show. `AppShell` reads it from route
@@ -47,7 +50,7 @@ export type SettingsSection = "index" | SettingsNavItem["id"];
  *  persistent-pane breakpoint (DESIGN.md). */
 export const SETTINGS_DESKTOP_QUERY = "(min-width: 1101px)";
 
-const DISCARD_PROMPT = "Discard your unsaved changes?";
+const DISCARD_PROMPT = msg`Discard your unsaved changes?`;
 
 function isDesktop() {
   return (
@@ -128,6 +131,7 @@ export function useSettingsForm(options: {
 }
 
 export function SettingsModal({ section }: { section: SettingsSection }) {
+  const { t } = useLingui();
   const router = useRouter();
   const navigate = useNavigate();
   const matchRoute = useMatchRoute();
@@ -140,6 +144,9 @@ export function SettingsModal({ section }: { section: SettingsSection }) {
   const [saveState, setSaveState] = useState<SettingsSaveState | null>(null);
   const currentUser = useQuery(currentUserQuery());
   const isAdmin = currentUser.data?.role === "admin";
+  const instanceConfig = useQuery(instanceConfigQuery());
+  const markdownSyncAvailable =
+    instanceConfig.data?.markdown_sync_available === true;
 
   const setDirty = useCallback((next: boolean) => {
     dirtyRef.current = next;
@@ -156,7 +163,7 @@ export function SettingsModal({ section }: { section: SettingsSection }) {
   useBlocker({
     enableBeforeUnload: false,
     shouldBlockFn: () =>
-      dirtyRef.current ? !window.confirm(DISCARD_PROMPT) : false,
+      dirtyRef.current ? !window.confirm(t(DISCARD_PROMPT)) : false,
   });
 
   const settingsFrom = router.state.location.state.settingsFrom;
@@ -204,11 +211,11 @@ export function SettingsModal({ section }: { section: SettingsSection }) {
     : null;
   const sectionLabel =
     section === "index"
-      ? "Settings"
+      ? t`Settings`
       : onIntegrationsDetail
         ? (INTEGRATION_PROVIDERS.find((p) => p.id === detailProvider)?.name ??
-          "Integrations")
-        : settingsItem(section).label;
+          t`Integrations`)
+        : t(settingsItem(section).label);
 
   // The action bar only makes sense against a real section form, never the
   // bare compact index.
@@ -225,7 +232,9 @@ export function SettingsModal({ section }: { section: SettingsSection }) {
         <Dialog.Portal>
           <Dialog.Backdrop className="z-[42] fixed inset-0 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
           <Dialog.Popup className="jv-settings-popup">
-            <Dialog.Title className="sr-only">Settings</Dialog.Title>
+            <Dialog.Title className="sr-only">
+              <Trans>Settings</Trans>
+            </Dialog.Title>
             <div className="jv-settings">
               {/* The modal's own header — a flex sibling above the one scroll
                   owner, never sticky (DESIGN.md). One close control. */}
@@ -234,8 +243,8 @@ export function SettingsModal({ section }: { section: SettingsSection }) {
                   <IconButton
                     label={
                       onIntegrationsDetail
-                        ? "Back to integrations"
-                        : "Back to settings"
+                        ? t`Back to integrations`
+                        : t`Back to settings`
                     }
                     className="jv-settings__back"
                     nativeButton={false}
@@ -255,13 +264,13 @@ export function SettingsModal({ section }: { section: SettingsSection }) {
                   </IconButton>
                 )}
                 <span className="jv-settings__title jv-desktop-only">
-                  Settings
+                  <Trans>Settings</Trans>
                 </span>
                 <span className="jv-settings__title jv-compact-only">
                   {sectionLabel}
                 </span>
                 <IconButton
-                  label="Close settings"
+                  label={t`Close settings`}
                   className="jv-settings__close"
                   onClick={close}
                 >
@@ -270,13 +279,19 @@ export function SettingsModal({ section }: { section: SettingsSection }) {
               </div>
 
               <div className="jv-settings__nav">
-                <SettingsNavigation isAdmin={isAdmin} />
+                <SettingsNavigation
+                  isAdmin={isAdmin}
+                  markdownSyncAvailable={markdownSyncAvailable}
+                />
               </div>
 
               <div className="jv-settings__content">
                 <div className="jv-settings__scroll">
                   {section === "index" && (
-                    <SettingsNavigation isAdmin={isAdmin} />
+                    <SettingsNavigation
+                      isAdmin={isAdmin}
+                      markdownSyncAvailable={markdownSyncAvailable}
+                    />
                   )}
                   {section === "profile" && <ProfilePage />}
                   {section === "security" && <SecurityPage />}
@@ -289,6 +304,7 @@ export function SettingsModal({ section }: { section: SettingsSection }) {
                   )}
                   {section === "import" && <ImportPage />}
                   {section === "export" && <ExportPage />}
+                  {section === "markdownSync" && <MarkdownSyncPage />}
                   {section === "help" && <HelpPage />}
                   {section === "about" && <AboutPage />}
                 </div>
@@ -306,8 +322,8 @@ export function SettingsModal({ section }: { section: SettingsSection }) {
                       onClick={() => saveRef.current?.()}
                     >
                       {saveState.pending
-                        ? (saveState.pendingLabel ?? "Saving…")
-                        : (saveState.label ?? "Save changes")}
+                        ? (saveState.pendingLabel ?? t`Saving…`)
+                        : (saveState.label ?? t`Save changes`)}
                     </Button>
                   </div>
                 )}

@@ -13,6 +13,7 @@ Thank you for your interest in contributing to Journiv! This guide will help you
 - [Testing](#testing)
 - [Database Migrations](#database-migrations)
 - [Code Style](#code-style)
+- [Translating Journiv](#translating-journiv)
 - [Pull Request Process](#pull-request-process)
 - [Getting Help](#getting-help)
 - [License](#license)
@@ -49,8 +50,46 @@ Before you begin, ensure you have:
 
 2. **Choose your development approach**
 
+   **Quickest: one command, with test data**
+
+   With [mise](https://mise.jdx.dev), Docker and uv installed:
+   ```bash
+   mise run dev
+   ```
+
+   This writes a development `.env` (if you don't have one), builds and starts the stack on a
+   free port, and fills it with test data for every feature using `scripts/seed_dev_data.py`.
+   It prints the address and the login; the password is kept in `data/.dev-login`. Each clone
+   or git worktree gets its own containers, data and port, so several can run at once. The
+   project name and ports are saved in `.env`, so plain `docker compose` commands and
+   `scripts/migrate.sh` use the same stack.
+
+   - `mise run dev:seed` adds any test data that is missing.
+   - `mise run dev:reset` deletes this checkout's data and starts again.
+   - `mise run dev:down` stops the stack, and `mise run dev:status` shows it.
+   - For PostgreSQL, run `JOURNIV_DEV_DB=postgres mise run dev` the first time.
+   - Already running this checkout with plain `docker compose`? Stop it first
+     (`docker compose -f docker-compose.dev.sqlite.yml down`), because `mise run dev` starts its
+     own project on the same `data/`.
+   - For many Moments, run `python3 scripts/dev.py seed -- --bulk 2000`.
+
    **Option A: Docker (Recommended)**
 
+   First, create your local `.env` file from the template:
+   ```bash
+   cp env.template .env
+   ```
+
+   > **Windows Contributors:** Before running Docker, ensure shell scripts use Unix (`LF`) line endings so the container entrypoint executes properly:
+   > ```powershell
+   > git config core.autocrlf input
+   > ```
+   > If you already cloned the repository with `CRLF` line endings, convert the scripts before building:
+   > ```powershell
+   > Get-ChildItem scripts\*.sh | ForEach-Object { (Get-Content $_.FullName -Raw) -replace "`r`n", "`n" | Set-Content $_.FullName -NoNewline }
+   > ```
+
+   Then start the containers:
    ```bash
    # Start with SQLite (recommended for quick development)
    docker compose -f docker-compose.dev.sqlite.yml up -d
@@ -66,7 +105,7 @@ Before you begin, ensure you have:
    uv sync --group dev
 
    # Set up environment
-   cp .env.template .env
+   cp env.template .env
    # Edit .env with your settings
 
    # Run migrations
@@ -679,6 +718,33 @@ from app.models.user import User
 from app.schemas.user import UserCreate, UserResponse
 from app.services.user_service import user_service
 ```
+
+## Translating Journiv
+
+The web interface is translated with [Lingui](https://lingui.dev). Each
+language is one file, `frontend/src/locales/<code>.po`: every entry is the
+English text (`msgid`) and its translation (`msgstr`). Anything left empty shows
+in English.
+
+**German** (`de.po`) is in progress and not offered yet. Its first draft
+uses the informal "du"; corrections from native speakers are very welcome.
+
+**To improve a language that exists:** edit its `.po` file, fill in or correct
+the `msgstr` lines, and keep placeholders such as `{count}` exactly as they
+are. Then run `npm run i18n:extract` in `frontend/`: it puts the file back in
+the project's layout (some editors wrap long lines, which the CI check
+rejects). Open a pull request with the result.
+
+**To add a language:** open an issue or a pull request that adds its code to
+`locales` in `frontend/lingui.config.ts` and to `LANGUAGES` in
+`frontend/src/app/i18n/languages.ts`, then run `npm run i18n:extract` in
+`frontend/` to create the file. For the date picker, also add the language to
+`DAY_PICKER_LOCALES` in `frontend/src/features/editor/LocalizedCalendar.tsx`.
+
+To try a translation, run the frontend (`npm run dev` in `frontend/`) and pick
+the language in Settings → Appearance → Language.
+
+Developers: see `frontend/docs/architecture/i18n.md` for how to mark text.
 
 ## Pull Request Process
 

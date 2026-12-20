@@ -1,6 +1,7 @@
+import { Trans, useLingui } from "@lingui/react/macro";
 import { useSearch } from "@tanstack/react-router";
 import { Menu } from "lucide-react";
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState } from "react";
 import { PageBar } from "../../components/journiv/PageBar";
 import { IconButton } from "../../components/ui/icon-button";
 import { Skeleton } from "../../components/ui/skeleton";
@@ -26,7 +27,14 @@ const AtlasMap = lazy(async () => ({
  * reading panel beside the map (docs/features/atlas.md).
  */
 export function AtlasPage() {
+  const { t } = useLingui();
   const search = useSearch({ strict: false }) as AtlasSearch;
+  const tab = search.tab === "places" ? "places" : "map";
+  // The search each tab last showed; only the open tab follows the URL.
+  const [kept, setKept] = useState<Partial<Record<typeof tab, AtlasSearch>>>(
+    () => ({ [tab]: search }),
+  );
+  if (kept[tab] !== search) setKept((prev) => ({ ...prev, [tab]: search }));
   const shell = useShell();
   const plus = usePlusCapability();
 
@@ -34,17 +42,21 @@ export function AtlasPage() {
     <PageBar
       className="jv-page-bar--compact-only"
       leading={
-        <IconButton label="Open navigation" onClick={shell.openNavigation}>
+        <IconButton label={t`Open navigation`} onClick={shell.openNavigation}>
           <Menu aria-hidden="true" size={19} />
         </IconButton>
       }
-      title={<span className="jv-label jv-truncate">Map</span>}
+      title={
+        <span className="jv-label jv-truncate">
+          <Trans>Map</Trans>
+        </span>
+      }
     />
   );
 
   if (plus.loading) {
     return (
-      <main className="jv-atlas" aria-label="Map">
+      <main className="jv-atlas" aria-label={t`Map`}>
         {pageBar}
         <div className="jv-atlas__status" role="status">
           <Skeleton height="1.5rem" width="8rem" />
@@ -59,31 +71,41 @@ export function AtlasPage() {
   }
 
   return (
-    <main className="jv-atlas" aria-label="Map">
+    <main className="jv-atlas" aria-label={t`Map`}>
       {pageBar}
       <header className="jv-atlas__header">
-        <h1 className="jv-display jv-atlas__heading">Map</h1>
+        <h1 className="jv-display jv-atlas__heading">
+          <Trans>Map</Trans>
+        </h1>
         <AtlasViewSwitch current={search.tab} />
       </header>
       <div className="jv-atlas__body">
-        {search.tab === "places" ? (
-          <AtlasPlacesView search={search} />
-        ) : (
-          <Suspense
-            fallback={
-              <div className="jv-atlas__map">
-                <div className="jv-atlas__overlay">
-                  <AtlasFilterBar
-                    search={search}
-                    className="jv-atlas__filter"
-                  />
+        {/* Both tabs stay mounted once opened, so switching does not build a
+            new map each time. A hidden tab keeps the search it last showed:
+            it neither refetches nor reacts while out of sight. */}
+        {kept.places && (
+          <div className="jv-atlas__view" hidden={tab !== "places"}>
+            <AtlasPlacesView search={kept.places} />
+          </div>
+        )}
+        {kept.map && (
+          <div className="jv-atlas__view" hidden={tab !== "map"}>
+            <Suspense
+              fallback={
+                <div className="jv-atlas__map">
+                  <div className="jv-atlas__overlay">
+                    <AtlasFilterBar
+                      search={kept.map ?? search}
+                      className="jv-atlas__filter"
+                    />
+                  </div>
+                  <AtlasMapSkeleton />
                 </div>
-                <AtlasMapSkeleton />
-              </div>
-            }
-          >
-            <AtlasMap search={search} />
-          </Suspense>
+              }
+            >
+              <AtlasMap search={kept.map ?? search} active={tab === "map"} />
+            </Suspense>
+          </div>
         )}
       </div>
     </main>

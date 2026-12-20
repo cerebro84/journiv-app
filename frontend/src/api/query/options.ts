@@ -6,6 +6,8 @@ import {
 import { api } from "../client/api";
 import { retryTransient } from "../client/errors";
 import {
+  normalizeCalendarFilters,
+  normalizeMediaFilters,
   normalizeMomentFilters,
   queryKeys,
   sameMomentScope,
@@ -271,6 +273,39 @@ export const exportDownloadQuery = (id: string) =>
     staleTime: 0,
     retry: false,
   });
+/** The caller's Markdown Sync target(s) — at most one. `retry: false`: a 404
+ *  means the feature is unavailable on this instance, not a transient error. */
+export const syncTargetsQuery = () =>
+  queryOptions({
+    queryKey: queryKeys.syncTargets,
+    queryFn: () => api.syncTargets(),
+    retry: false,
+  });
+/** A target's live status. Polls only while a run is actually in flight, the
+ *  same rule as {@link exportJobQuery} — settled runs need no polling. */
+export const syncStatusQuery = (targetId: string) =>
+  queryOptions({
+    queryKey: queryKeys.syncStatus(targetId),
+    queryFn: () => api.syncStatus(targetId),
+    refetchInterval: (query) => {
+      const status = query.state.data?.current_run?.status;
+      // Slowly while idle too, so a scheduled run shows up on an open page.
+      return status === "pending" || status === "running" ? 1500 : 30_000;
+    },
+  });
+/** Recent runs for the Activity section's history table. Same polling rule as
+ *  {@link exportJobsQuery}: only while a listed run is still active. */
+export const syncRunsQuery = (targetId: string) =>
+  queryOptions({
+    queryKey: queryKeys.syncRuns(targetId),
+    queryFn: () => api.syncRuns(targetId),
+    refetchInterval: (query) =>
+      query.state.data?.items.some(
+        (run) => run.status === "pending" || run.status === "running",
+      )
+        ? 3000
+        : false,
+  });
 export const tagSearchQuery = (q: string) =>
   queryOptions({
     queryKey: queryKeys.tagSearch(q),
@@ -518,12 +553,7 @@ export const momentsQuery = (filters: MomentFilters) => {
 export const momentCalendarQuery = (filters: CalendarFilters) =>
   queryOptions({
     queryKey: queryKeys.momentCalendar(filters),
-    queryFn: () =>
-      api.momentCalendar({
-        start_date: filters.start,
-        end_date: filters.end,
-        ...(filters.journal_id ? { journal_id: filters.journal_id } : {}),
-      }),
+    queryFn: () => api.momentCalendar(normalizeCalendarFilters(filters)),
     staleTime: 60_000,
   });
 /** Flat, paginated media across every moment — the Media grid. */
@@ -532,10 +562,7 @@ export const mediaLibraryQuery = (filters: MediaFilters) =>
     queryKey: queryKeys.mediaLibrary(filters),
     queryFn: ({ pageParam }) =>
       api.mediaLibrary({
-        ...(filters.journal_id ? { journal_id: filters.journal_id } : {}),
-        ...(filters.media_type
-          ? { media_type: filters.media_type as "image" | "video" | "audio" }
-          : {}),
+        ...normalizeMediaFilters(filters),
         ...(pageParam ?? {}),
       }),
     initialPageParam: undefined as

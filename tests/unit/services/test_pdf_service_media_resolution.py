@@ -294,3 +294,71 @@ def test_public_thumbnail_resolver_does_not_fake_preview_route():
     )
 
     assert thumb_resolver("video", str(media.id)) == ""
+
+
+def test_media_resolver_renders_ente_marker_instead_of_signed_url():
+    """Ente media is end-to-end encrypted; the keys never leave the browser,
+    so the export renders a visible marker, not a signed URL that would 404
+    (docs/ente-integration.md, addendum 2026-12-20)."""
+    from app.services.pdf_media import ENTE_MARKER_URL
+
+    service = EntryPDFService(session=None)
+
+    media_id = uuid.uuid4()
+    media = _build_media(
+        media_id=media_id,
+        file_path=None,
+        external_provider="ente",
+        external_asset_id=str(uuid.uuid4()),
+    )
+
+    resolver = service._build_media_url_resolver(
+        media_items=[media],
+        user_id=uuid.uuid4(),
+    )
+
+    assert resolver("image", str(media_id)) == ENTE_MARKER_URL
+
+
+def test_media_resolver_renders_ente_marker_for_thumbnail_variant():
+    from app.services.pdf_media import ENTE_MARKER_URL
+
+    service = EntryPDFService(session=None)
+
+    media_id = uuid.uuid4()
+    media = _build_media(
+        media_id=media_id,
+        file_path=None,
+        external_provider="ente",
+        external_asset_id=str(uuid.uuid4()),
+    )
+
+    thumb_resolver = service._build_media_url_resolver(
+        media_items=[media],
+        user_id=uuid.uuid4(),
+        variant="thumbnail",
+    )
+
+    assert thumb_resolver("image", str(media_id)) == ENTE_MARKER_URL
+
+
+def test_media_resolver_renders_ente_marker_on_public_fallback():
+    """No signed journiv URL and no /pub/media route for ente rows either."""
+    from app.services.pdf_media import ENTE_MARKER_URL
+
+    service = EntryPDFService(session=None)
+
+    media_id = uuid.uuid4()
+    media = _build_media(
+        media_id=media_id,
+        file_path=None,
+        external_provider="ente",
+        external_asset_id=str(uuid.uuid4()),
+    )
+
+    resolver = service._build_media_url_resolver(
+        media_items=[media],
+        public_fallback=True,
+    )
+
+    assert resolver("image", str(media_id)) == ENTE_MARKER_URL
