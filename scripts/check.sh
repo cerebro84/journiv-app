@@ -29,18 +29,28 @@ docker run --rm -v "$ROOT":/src -v "$VENV":/venv -w /src python:3.12 \
   -q --no-header -o addopts='' --asyncio-mode=auto
 
 echo "== frontend: typecheck, lint, format, api:check =="
-# check-generated.mjs spawns `npm run api:generate`; on this host only
-# `corepack npm` exists, so expose a tiny npm shim for the nested call.
-SHIM_DIR="$(mktemp -d)"
-trap 'rm -rf "$SHIM_DIR"' EXIT
-printf '#!/bin/sh\nexec corepack npm "$@"\n' > "$SHIM_DIR/npm"
-chmod +x "$SHIM_DIR/npm"
-export PATH="$SHIM_DIR:$PATH"
-(cd frontend && corepack npm run typecheck && corepack npm run lint && corepack npm run format:check && corepack npm run api:check)
+# Node 26 no longer bundles corepack, and npm is on PATH (~/.local/bin/npm).
+# Use corepack where it exists, plain npm otherwise.
+if command -v corepack >/dev/null 2>&1; then
+  NPM=(corepack npm)
+  # check-generated.mjs spawns `npm run api:generate`; with no npm on PATH
+  # expose a tiny shim so the nested call reaches corepack npm. The shim
+  # must never delegate to bare `npm` — with the shim dir first in PATH
+  # that would exec the shim itself forever.
+  SHIM_DIR="$(mktemp -d)"
+  trap 'rm -rf "$SHIM_DIR"' EXIT
+  printf '#!/bin/sh\nexec corepack npm "$@"\n' > "$SHIM_DIR/npm"
+  chmod +x "$SHIM_DIR/npm"
+  export PATH="$SHIM_DIR:$PATH"
+else
+  # npm is on PATH; nested `npm` calls resolve it directly — no shim needed.
+  NPM=(npm)
+fi
+(cd frontend && "${NPM[@]}" run typecheck && "${NPM[@]}" run lint && "${NPM[@]}" run format:check && "${NPM[@]}" run api:check)
 
 if [[ "${CHECK_VITEST:-0}" == "1" ]]; then
   echo "== frontend: Ente vitest surface =="
-  (cd frontend && corepack npm exec -- vitest run \
+  (cd frontend && "${NPM[@]}" exec -- vitest run \
     src/lib/ente src/features/editor/ente src/features/editor/immich \
     src/features/settings/integrations --maxWorkers=1 --testTimeout=90000)
 fi

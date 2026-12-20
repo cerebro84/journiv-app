@@ -16,7 +16,10 @@ Run `scripts/check.sh` (backend integrations + the OpenAPI snapshot test, then f
 Traps this file exists to prevent (all hit on this repo):
 
 - Backend pytest needs **`-o addopts='' --asyncio-mode=auto`**: dropping `addopts` skips coverage but also drops `--asyncio-mode=auto` from `pytest.ini`, so every async test errors.
-- `corepack npm` (no `npm` on PATH) — and use **`corepack npm run typecheck`**, not `npm exec -- tsc`: the latter fetched a placeholder package that prints "This is not the tsc command you are looking for".
+- **npm on PATH** (since node 26, which dropped bundled corepack; `~/.local/bin/npm`).
+  `scripts/check.sh` uses corepack where it exists, plain npm otherwise. Still use
+  **`npm run typecheck`**, not `npm exec -- tsc`: the latter fetched a placeholder
+  package that prints "This is not the tsc command you are looking for".
 - Vitest Ente surface is load-sensitive: `--maxWorkers=1 --testTimeout=90000`. A red `src/features/settings` run on a loaded host is not a regression until a clean control run agrees (see PATCHES.md).
 - **Any route change must update `frontend/openapi/openapi.json` + `npm run api:generate`** — `tests/unit/test_openapi_snapshot.py` fails otherwise (this happened on main, 2026-12-16). Merge the backend-generated path into the committed spec **without dropping Plus routes/schemas** (see PATCHES.md § OpenAPI regeneration). `api:check` only compares client ↔ committed spec; the snapshot test compares spec ↔ backend.
 - Do not `grep`/`sed` `frontend/openapi/openapi.json` — it is one minified ~300 KB line. Inspect it with `python3 -c`/`jq` or the merge snippet in PATCHES.md.

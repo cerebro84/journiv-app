@@ -455,8 +455,12 @@ describe("Ente account form", () => {
 
     await waitFor(() => expect(revocationsUnreadable()).toBe(true));
     expect(rememberedDeviceFor(SESSION.token)).not.toBeNull();
-    // The record is still on screen, so the user can act on it.
-    expect(screen.getByRole("button", { name: "Unlock" })).toBeTruthy();
+    // The record is still on screen, so the user can act on it. Await the
+    // re-render: the unreadable flag can flip before React paints the card,
+    // which made this assertion flake on a loaded host.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Unlock" })).toBeTruthy(),
+    );
     spy.mockRestore();
   });
 
