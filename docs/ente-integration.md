@@ -480,3 +480,42 @@ Enforcement added in code: `extract_album_token()` refuses a share link that
 still carries its `#fragment` (a client bug must fail loudly, not store the
 key), and the collection key and every file key are non-enumerable
 properties, so `JSON.stringify` cannot leak them.
+
+## Addendum 2026-12-20 — server-side exports skip Ente media, with a visible marker
+
+**Decision (made ahead of the beta.31 sync):** every server-side export —
+PDF export, Markdown vault export (Obsidian), and Markdown Sync — **skips
+Ente media rows and leaves a visible marker in their place.** Silent
+omission is not acceptable: a reader of the export must be able to see that
+media is missing and why.
+
+**Why this is architectural, not a bug to fix.** Upstream beta.31's export
+media resolution (`app/services/pdf_media.py`,
+`app/services/markdown_vault/media.py`) knows two kinds of media: local
+files and Immich assets (`external_provider == "immich"`). Ente rows are a
+third kind the server fundamentally cannot serve: the collection and file
+keys never leave the browser (the custody decision above), the proxy moves
+ciphertext only, and ente rows carry no signed URLs (`attach_signed_urls`
+nulls them). A server-side renderer therefore cannot produce the bytes, and
+any export path keyed on signed URLs would emit broken images. The marker
+is the honest output.
+
+**Marker requirements** (exact wording settled at implementation time;
+these are the constraints):
+
+- Names Ente and states the reason: end-to-end encrypted, decrypts in the
+  journiv app only.
+- Rendered wherever the media would have appeared: a placeholder tile with
+  text in the PDF, a blockquote/callout line in Markdown vault and Sync
+  notes.
+- One marker per skipped row, so the count of missing media is visible.
+
+Suggested default wording: *"Ente photo — end-to-end encrypted; view in the
+journiv app."*
+
+**Implementation during the beta.31 sync:** detect
+`external_provider == "ente"` (and `MediaOrigin.source == "ente"` rows) in
+the export media resolution — the PDF fetcher's placeholder path and the
+vault/sync media resolution — and emit the marker instead of attempting a
+fetch. Verify with a test: a journal containing an ente row exports with
+the marker present and no fetch attempted for that row.

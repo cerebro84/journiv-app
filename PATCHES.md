@@ -161,6 +161,12 @@ set `JOURNIV_APP_IMAGE` to the built image.
   no test had touched: `app/integrations/router.py` used `ente.*` in
   every account route without importing the module (`NameError` on the
   first request). Fixed, with the logout route exercised for real.
+- **Server-side exports skip Ente media with a visible marker** (decision
+  2026-12-20, ahead of the beta.31 sync — see the addendum in
+  `docs/ente-integration.md`): PDF export, Markdown vault export and
+  Markdown Sync emit a marker naming Ente and the browser-side custody
+  reason instead of the media bytes, which the server cannot hold. Silent
+  omission is not acceptable; implement and test during the sync.
 - Backend changes are verified in CI only; the host has no `uv`/`pip`.
   Frontend suites are load-sensitive: a run of `src/features/settings` on a
   loaded host (load avg ~16) failed 23 tests across UsersPage, ProfilePage,
