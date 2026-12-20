@@ -11,9 +11,9 @@ legible instead of being buried in branches.
 
 | | |
 |---|---|
-| base tag | `v0.1.0-beta.30` (since 2026-12-16; before that `v0.1.0-beta.26`) |
-| base commit | `d614fd9` — 2026-12-15 (previous base `c5ea6b1` — 2026-09-27) |
-| `main` | upstream beta.30 + `feat/ente` + the entrypoint hybrid (merge `2775a02`, verified: backend 119 integration tests, frontend 204 Ente-surface tests, sandbox migration `a3c5e7f9b1d2 → b4d6f8a0c2e3` rehearsed); upstream syncs land here first, carried patches re-applied on top |
+| base tag | `v0.1.0-beta.31` (since 2026-12-20; before that `v0.1.0-beta.30`) |
+| base commit | `a45cced` — 2026-12-19 (previous base `d614fd9` — 2026-12-15) |
+| `main` | upstream beta.31 + `feat/ente` + the entrypoint hybrid (merge `d4f3039`, verified: backend 124 integration+snapshot tests and 84 vault/pdf/export tests, frontend typecheck/lint/format/api:check, 198 Ente-surface vitest); upstream syncs land here first, carried patches re-applied on top |
 
 ## Carried patches
 
@@ -34,6 +34,19 @@ git rebase v0.1.0-beta.XX      # the new tag, not main
 
 Rebase each patch branch onto the tag it was written for. Do not merge `main`
 into a patch branch: a tag is a fixed point, `main` is not.
+
+**beta.31 sync notes (2026-12-20, merge `d4f3039`):** upstream beta.31 added
+Lingui i18n (German locale) — most user-facing strings moved into
+`t`/`msg`/`<Trans>` macros and some components were refactored (shared
+`StatusPill`/`StatusView`). Resolving meant keeping upstream's i18n-ified
+structure and re-applying the fork's Ente delta in the same macro style, then
+running `npm run i18n:extract` so the new Ente message ids reach the catalogs.
+Fork-only Ente files (`useEnteAttachments.ts`, `EntePickerDialog.tsx` and
+friends) merged cleanly but still carry plain-English strings — they render
+untranslated; give them a lingui pass if German matters. The entrypoint hybrid
+survived; upstream's `JOURNIV_SYNC_ROOT` mkdir merged in additively. The sync
+also implemented the export marker decision (see `feat/ente` specifics):
+server-side exports render a visible marker for Ente rows.
 
 **OpenAPI regeneration after a sync (2026-12-16, beta.30):** do NOT run
 `api:pull` against a fork server — the fork has no `plus_features.so`, so
