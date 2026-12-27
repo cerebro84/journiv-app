@@ -13,7 +13,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VENV="${FORK_VENV:-/tmp/opencode/jv-venv-b30}"
+VENV="${FORK_VENV:-/tmp/opencode/jv-venv-b33}"
 cd "$ROOT"
 
 echo "== backend: integrations + OpenAPI snapshot =="

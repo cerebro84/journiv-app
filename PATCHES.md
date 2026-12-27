@@ -11,9 +11,9 @@ legible instead of being buried in branches.
 
 | | |
 |---|---|
-| base tag | `v0.1.0-beta.31` (since 2026-12-20; before that `v0.1.0-beta.30`) |
-| base commit | `a45cced` — 2026-12-19 (previous base `d614fd9` — 2026-12-15) |
-| `main` | upstream beta.31 + `feat/ente` + the entrypoint hybrid (merge `d4f3039`, verified: backend 124 integration+snapshot tests and 84 vault/pdf/export tests, frontend typecheck/lint/format/api:check, 198 Ente-surface vitest); upstream syncs land here first, carried patches re-applied on top |
+| base tag | `v0.1.0-beta.33` (since 2026-12-27; before that `v0.1.0-beta.31`) |
+| base commit | `624b0c9` — 2026-12-23 (previous base `a45cced` — 2026-12-19) |
+| `main` | upstream beta.33 + `feat/ente` + the entrypoint hybrid (merge `d1d1660`, verified: `CHECK_VITEST=1 scripts/check.sh` green, full backend unit suite 1847 passed/69 skipped before the access-layer fix and focused integrations + access guards + snapshot 262 passed after it, Ente vitest surface 202 passed); upstream syncs land here first, carried patches re-applied on top |
 
 ## Carried patches
 
@@ -47,6 +47,28 @@ untranslated; give them a lingui pass if German matters. The entrypoint hybrid
 survived; upstream's `JOURNIV_SYNC_ROOT` mkdir merged in additively. The sync
 also implemented the export marker decision (see `feat/ente` specifics):
 server-side exports render a visible marker for Ente rows.
+
+**beta.33 sync notes (2026-12-27, merge `d1d1660`):** upstream beta.32/33
+added shared journals and the `app/core/access` layer (two migrations; the
+database will not start on beta.31 afterwards), server support for the mobile
+app (refresh-token versioning, mobile CORS/OIDC, idempotency keys, instance
+capabilities), entry favorites, clip deletion, reorderable activities, EXIF
+suggestions, PDF date ranges, HEIC WebP vault copies and seven migrations in
+all. Resolution kept the upstream refactors and re-applied the Ente delta:
+`PDFMediaSources` keeps its owner-aware `_files`/`_immich_assets` sets plus
+the `_markers` registry and `add_ente_marker`; `get_media_signed` keeps the
+Ente 404 beside the per-author Immich lookup; the Immich picker combines the
+Ente tab/album controls with the new date filter (tab switches still clear the
+selection); `MomentMediaGallery` follows upstream's removed `moment` prop
+(fork Ente test updated). Locale catalogs auto-merged cleanly; `i18n:check`
+is green. The new access guards are a gate trap: `attach-ente` now checks the
+moment with `get_editable_moment`, `/integrations/ente/media` uses
+`media_authored_by`, and `POST /api/v1/media/attach-ente` is classified
+`moment:author` in `tests/unit/core/access/access_content_routes.py` — without
+those, `test_access_guards.py` fails. Upstream added Plus-only sharing routes
+(`/api/v1/plus/sharing/journals/{journal_id}/members|activity`) to the spec;
+the OpenAPI merge took the merged backend dump (179 paths, 226 schemas) plus
+14 missing upstream paths and 21 schemas.
 
 **OpenAPI regeneration after a sync (2026-12-16, beta.30):** do NOT run
 `api:pull` against a fork server — the fork has no `plus_features.so`, so

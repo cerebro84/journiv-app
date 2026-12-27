@@ -11,7 +11,7 @@ Personal fork of [`journiv/journiv-app`](https://github.com/journiv/journiv-app)
 
 ## Verify before pushing
 
-Run `scripts/check.sh` (backend integrations + the OpenAPI snapshot test, then frontend `typecheck`, `lint`, `format:check`, `api:check`). Add `CHECK_VITEST=1` for the Ente vitest surface. `FORK_VENV` overrides the backend venv path (default `/tmp/opencode/jv-venv-b30`). Backend deps always come from a throwaway `python:3.12` container with `uv sync --locked`; the host has no `uv`/`pip`.
+Run `scripts/check.sh` (backend integrations + the OpenAPI snapshot test, then frontend `typecheck`, `lint`, `format:check`, `api:check`). Add `CHECK_VITEST=1` for the Ente vitest surface. `FORK_VENV` overrides the backend venv path (default `/tmp/opencode/jv-venv-b33`). Backend deps always come from a throwaway `python:3.12` container with `uv sync --locked`; the host has no `uv`/`pip`.
 
 Traps this file exists to prevent (all hit on this repo):
 
