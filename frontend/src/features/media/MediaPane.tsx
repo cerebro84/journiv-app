@@ -7,7 +7,6 @@ import {
   Images,
   Loader2,
   Lock,
-  Menu,
   Music,
   Play,
   TriangleAlert,
@@ -20,11 +19,11 @@ import { ListViewSwitch } from "../../components/journiv/ListViewSwitch";
 import { PageBar } from "../../components/journiv/PageBar";
 import { StatusView } from "../../components/journiv/StatusView";
 import { Button } from "../../components/ui/button";
-import { IconButton } from "../../components/ui/icon-button";
 import { Skeleton } from "../../components/ui/skeleton";
 import { cx } from "../../lib/cx";
 import { usePaneScrollRestoration } from "../../lib/usePaneScrollRestoration";
-import { useShell } from "../shell/AppShell";
+import { useHasSharedJournals } from "../sharing/useHasSharedJournals";
+import { NavigationButton } from "../shell/NavigationButton";
 import {
   isEntityScope,
   ScopeClearLink,
@@ -45,7 +44,6 @@ export function MediaPane() {
   const search = useSearch({ strict: false }) as { q?: string } & Parameters<
     typeof scopeSearchFrom
   >[0];
-  const shell = useShell();
   // The same scope as the list beside it: a journal, or a person / tag /
   // activity / mood / goal carried in the URL (docs/domain/moments.md).
   const scope = useMomentScope();
@@ -104,15 +102,13 @@ export function MediaPane() {
     }
   }, [isFetching, loadedAt, failures, items, markBroken]);
 
+  const shared = useHasSharedJournals();
+
   return (
     <section className="jv-shell__list" aria-label={t`Media`}>
       <PageBar
         className="jv-page-bar--compact-only"
-        leading={
-          <IconButton label={t`Open navigation`} onClick={shell.openNavigation}>
-            <Menu aria-hidden="true" size={19} />
-          </IconButton>
-        }
+        leading={<NavigationButton />}
         title={<span className="jv-label jv-truncate">{scope.title}</span>}
       />
 
@@ -127,6 +123,14 @@ export function MediaPane() {
           </h1>
           <ListViewSwitch className="jv-list-header__switch" />
         </div>
+        {shared && (
+          <p className="jv-caption jv-media-grid__own">
+            <Trans>
+              Only photos and videos from your own moments. Other people’s are
+              in their entries on the timeline.
+            </Trans>
+          </p>
+        )}
       </header>
 
       <div className="jv-media-grid__scroll" ref={scrollRef}>

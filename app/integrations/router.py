@@ -25,7 +25,13 @@ from sqlmodel import select
 from starlette.background import BackgroundTask
 
 from app.api.dependencies import get_current_user_detached
-from app.core.celery_app import celery_app
+from app.core.celery_app import (
+    BACKGROUND_WORKER_NOT_CONFIGURED_DETAIL,
+    BACKGROUND_WORKER_UNREACHABLE_DETAIL,
+    BROKER_UNAVAILABLE_ERRORS,
+    celery_app,
+    is_celery_broker_configured,
+)
 from app.core.config import settings
 from app.core.database import get_session_context
 from app.core.logging_config import log_error, log_info, log_warning
@@ -280,12 +286,16 @@ async def list_assets(
     current_user: Annotated[User, Depends(get_current_user_detached)],
     page: Annotated[int, Query(ge=1)] = 1,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
-    force_refresh: Annotated[bool, Query()] = False
+    force_refresh: Annotated[bool, Query()] = False,
+    taken_after: Annotated[Optional[datetime], Query()] = None,
+    taken_before: Annotated[Optional[datetime], Query()] = None,
 ) -> IntegrationAssetsListResponse:
     """
     List assets from a provider.
 
     Returns a paginated list of assets, using cached data when available.
+    Optional `taken_after` and `taken_before` UTC timestamps filter live by
+    capture time and bypass the unfiltered asset cache.
     """
     try:
         with get_session_context() as session:
@@ -295,7 +305,9 @@ async def list_assets(
                 provider=provider,
                 page=page,
                 limit=limit,
-                force_refresh=force_refresh
+                force_refresh=force_refresh,
+                taken_after=taken_after,
+                taken_before=taken_before,
             )
 
         # When total is unknown (-1), assume more if we got a full page
@@ -362,11 +374,26 @@ async def trigger_sync(
             raise ValueError(f"{provider} integration is disabled")
 
         # Schedule background task via Celery
+        if not is_celery_broker_configured():
+            log_warning(f"Integration sync rejected for {provider}: Celery broker is not configured")
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=BACKGROUND_WORKER_NOT_CONFIGURED_DETAIL,
+            )
+
         try:
             celery_app.send_task(
                 "app.integrations.tasks.sync_provider_task",
                 args=[str(current_user.id), provider.value]
             )
+        except BROKER_UNAVAILABLE_ERRORS as e:
+            log_warning(
+                f"Celery broker unavailable while starting sync for {provider}: {type(e).__name__}: {e}"
+            )
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=BACKGROUND_WORKER_UNREACHABLE_DETAIL,
+            ) from None
         except Exception as e:
             log_error(e, provider=provider, user_id=current_user.id)
             raise HTTPException(
@@ -380,6 +407,8 @@ async def trigger_sync(
             "status": "accepted",
             "message": f"Sync started for {provider}. Check status endpoint for results."
         }
+    except HTTPException:
+        raise
     except ValueError as e:
         log_warning(f"Invalid sync request: {e}")
         raise HTTPException(
@@ -923,15 +952,15 @@ async def list_ente_media_refs(
     """
     from sqlmodel import col
 
+    from app.core.access import media_authored_by
     from app.models.integration import IntegrationProvider
-    from app.models.moment import Moment, MomentMedia
+    from app.models.moment import MomentMedia
     from app.schemas.media import EnteMediaListResponse, EnteMediaRefResponse
 
     with get_session_context() as session:
         rows = session.exec(
             select(MomentMedia)
-            .join(Moment, col(MomentMedia.moment_id) == Moment.id)
-            .where(Moment.user_id == current_user.id)
+            .where(media_authored_by(current_user.id))
             .where(MomentMedia.external_provider == IntegrationProvider.ENTE.value)
             .where(col(MomentMedia.moment_id).in_(moment_id))
             .where(col(MomentMedia.external_asset_id).is_not(None))

@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.models.enums import MediaType, UploadStatus
 from app.schemas.base import TimestampMixin
+from app.schemas.journal import UserSummary
 
 
 class QuillOp(BaseModel):
@@ -108,6 +109,7 @@ class EntryUpdate(BaseModel):
     content_delta: Optional[QuillDelta] = None
     journal_id: Optional[uuid.UUID] = None
     is_draft: Optional[bool] = None
+    is_favorite: Optional[bool] = None
     expected_updated_at: Optional[datetime] = Field(
         default=None,
         description=(
@@ -126,6 +128,7 @@ class EntryResponse(EntryBase, TimestampMixin):
     moment_id: uuid.UUID
     word_count: int
     is_draft: bool = False
+    is_favorite: bool = False
     user_id: uuid.UUID
     public_id: Optional[str] = Field(
         default=None,
@@ -146,6 +149,12 @@ class EntryResponse(EntryBase, TimestampMixin):
     content_plain_text: Optional[str] = None
     created_at: datetime
     updated_at: datetime
+    # Sharing (optional, so older clients ignore them). ``user_id`` is the author.
+    author: Optional[UserSummary] = None
+    last_edited_by: Optional[UserSummary] = None
+    can_edit: bool = True
+    can_delete: bool = True
+    last_edited_by_user_id: Optional[uuid.UUID] = Field(default=None, exclude=True)
 
 
 class EntryPreviewResponse(TimestampMixin):
@@ -157,6 +166,7 @@ class EntryPreviewResponse(TimestampMixin):
     moment_id: uuid.UUID
     word_count: int = 0
     is_draft: bool = False
+    is_favorite: bool = False
     public_id: Optional[str] = Field(
         default=None,
         description="Public URL-safe identifier (12 chars, generated on first publish)",

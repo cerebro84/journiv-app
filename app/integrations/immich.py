@@ -9,7 +9,7 @@ API Documentation: https://api.immich.app/introduction
 import asyncio
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from inspect import isawaitable
 from typing import Any, Dict, List, Optional, Union
 from urllib.parse import urlencode
@@ -43,6 +43,9 @@ IMMICH_API_ALBUM_ASSETS = "/api/albums/{album_id}/assets"
 _clients: LoopClients = {}
 _clients_guard = threading.Lock()
 IMMICH_SEARCH_PEOPLE_WARNING_THRESHOLD = 1000
+IMMICH_LIVE_PHOTO_PARENT_CACHE_TTL_SECONDS = 86400
+IMMICH_LIVE_PHOTO_SEARCH_WINDOW_SECONDS = 60
+IMMICH_LIVE_PHOTO_SEARCH_MAX_PAGES = 10
 
 
 def _create_client() -> httpx.AsyncClient:
@@ -142,21 +145,33 @@ async def list_assets(
     integration: Integration,
     page: int = 1,
     limit: int = 50,
-    force_refresh: bool = False
+    force_refresh: bool = False,
+    taken_after: Optional[datetime] = None,
+    taken_before: Optional[datetime] = None,
 ) -> list[IntegrationAssetResponse]:
     """
     List Immich assets (photos/videos) for the user.
 
     Strategy:
+        - If taken_after or taken_before is given: fetch live from Immich with
+          the requested date range and bypass the unfiltered asset cache
         - If force_refresh=True: fetch live from Immich
-        - Otherwise: return cached data from ImmichAsset table
-        - If cache is empty: fetch live and populate cache
+        - Otherwise: return cached data from ScopedCache
+        - If cache is empty: fetch live
     """
     if not integration.is_active:
         raise ValueError(f"Integration {integration.id} is not active")
 
-    # If not forcing refresh, try cache first
-    if not force_refresh:
+    if taken_after is not None and taken_before is not None:
+        after_utc = _to_utc(taken_after)
+        before_utc = _to_utc(taken_before)
+        if after_utc > before_utc:
+            raise ValueError("taken_after must not be after taken_before")
+
+    has_date_filter = taken_after is not None or taken_before is not None
+
+    # If not forcing refresh or filtering by date, try cache first
+    if not force_refresh and not has_date_filter:
         cache = _get_cache()
         cached_data = cache.get(scope_id=str(user.id), cache_type="assets")
         if cached_data:
@@ -165,8 +180,14 @@ async def list_assets(
             end = start + limit
             if len(assets_data) >= end:
                 log_info(f"Returning cached Immich assets for user {user.id} (page {page}, limit {limit})")
+                live_photo_parents = _build_live_photo_parent_map(assets_data)
                 return [
-                    _normalize_immich_asset(asset, integration.provider, str(user.id))
+                    _normalize_immich_asset(
+                        asset,
+                        integration.provider,
+                        str(user.id),
+                        thumb_asset_id=live_photo_parents.get(asset.get("id", "")),
+                    )
                     for asset in assets_data[start:end]
                 ]
 
@@ -174,6 +195,16 @@ async def list_assets(
     log_info(f"Fetching live Immich assets for user {user.id} (page {page}, limit {limit})")
 
     api_key = decrypt_token(integration.access_token_encrypted)
+
+    payload: Dict[str, Any] = {
+        "page": page,
+        "size": limit,
+        "order": "desc",
+    }
+    if taken_after is not None:
+        payload["takenAfter"] = _format_immich_utc(taken_after)
+    if taken_before is not None:
+        payload["takenBefore"] = _format_immich_utc(taken_before)
 
     try:
         client = _get_client()
@@ -183,11 +214,7 @@ async def list_assets(
                 "x-api-key": api_key,
                 "Content-Type": "application/json"
             },
-            json={
-                "page": page,
-                "size": limit,
-                "order": "desc",
-            },
+            json=payload,
         )
         response.raise_for_status()
         search_response = response.json()
@@ -201,9 +228,15 @@ async def list_assets(
         log_info(f"Immich search returned {count} assets (total: {total})")
 
         # Normalize and optionally cache
+        live_photo_parents = _build_live_photo_parent_map(assets_data)
         normalized_assets = []
         for asset_data in assets_data:
-            normalized = _normalize_immich_asset(asset_data, integration.provider, str(user.id))
+            normalized = _normalize_immich_asset(
+                asset_data,
+                integration.provider,
+                str(user.id),
+                thumb_asset_id=live_photo_parents.get(asset_data.get("id", "")),
+            )
             normalized_assets.append(normalized)
 
         # Do NOT write to the cache here: this is a single page, and
@@ -483,10 +516,55 @@ def _save_to_cache(user_id: str, assets_data: List[Dict[str, Any]]) -> None:
         log_warning(e, f"Failed to save Immich assets to cache for user {user_id}: {e}")
 
 
+def _to_utc(value: datetime) -> datetime:
+    """Normalize a naive or aware datetime to UTC."""
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def _format_immich_utc(value: datetime) -> str:
+    """Format a datetime as a UTC ISO-8601 string ending in Z for Immich."""
+    return _to_utc(value).isoformat().replace("+00:00", "Z")
+
+
+def _parse_immich_datetime(raw: Optional[str]) -> Optional[datetime]:
+    """Parse an Immich ISO-8601 timestamp string into a UTC datetime."""
+    if not raw or not isinstance(raw, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            return parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(timezone.utc)
+    except (ValueError, AttributeError):
+        return None
+
+
+def _build_live_photo_parent_map(assets_data: List[Dict[str, Any]]) -> Dict[str, str]:
+    """Map Live Photo companion video asset IDs to their parent photo asset IDs."""
+    parent_map: Dict[str, str] = {}
+    for item in assets_data:
+        if not isinstance(item, dict):
+            continue
+        parent_id = item.get("id")
+        video_id = item.get("livePhotoVideoId")
+        if (
+            isinstance(parent_id, str)
+            and isinstance(video_id, str)
+            and parent_id
+            and video_id
+            and parent_id != video_id
+        ):
+            parent_map[video_id] = parent_id
+    return parent_map
+
+
 def _normalize_immich_asset(
     asset_data: Dict[str, Any],
     provider: Union[IntegrationProvider, str],
     user_id: str,
+    thumb_asset_id: Optional[str] = None,
 ) -> IntegrationAssetResponse:
     """
     Convert Immich API asset data to normalized IntegrationAssetResponse.
@@ -533,7 +611,7 @@ def _normalize_immich_asset(
 
     thumb_url = _build_signed_proxy_url(
         provider=provider,
-        asset_id=asset_id,
+        asset_id=thumb_asset_id or asset_id,
         user_id=user_id,
         variant="thumbnail",
         ttl_seconds=settings.media_thumbnail_signed_url_ttl_seconds,
@@ -793,6 +871,154 @@ def get_cached_asset_type(user_id: str, asset_id: str) -> Optional[AssetType]:
                     return _map_asset_type(item.get("type", "OTHER"))
     except Exception:
         pass
+    return None
+
+
+def get_cached_live_photo_parent_id(user_id: str, asset_id: str) -> Optional[str]:
+    """
+    Look up the parent photo ID for a Live Photo companion video in cache.
+
+    Checks both the per-asset resolution cache and the synced asset list cache
+    (where parent photos carry `livePhotoVideoId == asset_id`).
+    """
+    try:
+        cache = _get_cache()
+        direct = cache.get(
+            scope_id=f"{user_id}__{asset_id}",
+            cache_type="live_photo_parent",
+        )
+        if isinstance(direct, dict):
+            parent_id = direct.get("parent_id")
+            if isinstance(parent_id, str) and parent_id and parent_id != asset_id:
+                return parent_id
+
+        cached_data = cache.get(scope_id=user_id, cache_type="assets")
+        if cached_data and "items" in cached_data:
+            for item in cached_data["items"]:
+                if item.get("livePhotoVideoId") == asset_id:
+                    parent_id = item.get("id")
+                    if isinstance(parent_id, str) and parent_id and parent_id != asset_id:
+                        return parent_id
+    except Exception:
+        pass
+    return None
+
+
+def _cache_live_photo_parent_id(user_id: str, video_asset_id: str, parent_asset_id: str) -> None:
+    """Persist a resolved Live Photo video -> parent photo mapping in cache."""
+    try:
+        cache = _get_cache()
+        cache.set(
+            scope_id=f"{user_id}__{video_asset_id}",
+            cache_type="live_photo_parent",
+            value={"parent_id": parent_asset_id},
+            ttl_seconds=IMMICH_LIVE_PHOTO_PARENT_CACHE_TTL_SECONDS,
+        )
+    except Exception as e:
+        log_warning(e, f"Failed to cache Immich live photo parent for {video_asset_id}: {e}")
+
+
+async def resolve_live_photo_parent_id(
+    user_id: str,
+    base_url: str,
+    api_key: str,
+    asset_id: str,
+) -> Optional[str]:
+    """
+    Resolve the parent photo asset ID for an Immich Live Photo companion video.
+
+    Immich does not always generate thumbnails for the motion-video part of a
+    Live Photo (`GET /api/assets/{video_id}/thumbnail` returns 404). When that
+    happens, we inspect the video asset's timestamps and query Immich's
+    metadata search within a narrow window for an IMAGE whose
+    `livePhotoVideoId` matches `asset_id`.
+    """
+    cached_parent_id = get_cached_live_photo_parent_id(user_id, asset_id)
+    if cached_parent_id:
+        return cached_parent_id
+
+    try:
+        info = await get_asset_info(base_url, api_key, asset_id, max_retries=0)
+    except ImmichAssetNotFoundError:
+        return None
+    except Exception as e:
+        log_warning(e, f"Failed to inspect Immich asset {asset_id} for Live Photo parent: {e}")
+        return None
+
+    if not info or info.get("type") != "VIDEO":
+        return None
+
+    exif_info = info.get("exifInfo") or {}
+    taken_dt = _parse_immich_datetime(
+        exif_info.get("dateTimeOriginal")
+        or info.get("fileCreatedAt")
+        or info.get("localDateTime")
+    )
+    created_dt = _parse_immich_datetime(info.get("createdAt"))
+
+    window = timedelta(seconds=IMMICH_LIVE_PHOTO_SEARCH_WINDOW_SECONDS)
+    search_payloads: List[Dict[str, Any]] = []
+    if taken_dt is not None:
+        search_payloads.append({
+            "type": "IMAGE",
+            "takenAfter": (taken_dt - window).isoformat().replace("+00:00", "Z"),
+            "takenBefore": (taken_dt + window).isoformat().replace("+00:00", "Z"),
+            "size": 50,
+        })
+    if created_dt is not None and (
+        taken_dt is None
+        or abs((created_dt - taken_dt).total_seconds()) > IMMICH_LIVE_PHOTO_SEARCH_WINDOW_SECONDS
+    ):
+        search_payloads.append({
+            "type": "IMAGE",
+            "createdAfter": (created_dt - window).isoformat().replace("+00:00", "Z"),
+            "createdBefore": (created_dt + window).isoformat().replace("+00:00", "Z"),
+            "size": 50,
+        })
+
+    if not search_payloads:
+        return None
+
+    client = _get_client()
+    headers = {
+        "x-api-key": api_key,
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    }
+
+    for base_payload in search_payloads:
+        try:
+            page = 1
+            for _ in range(IMMICH_LIVE_PHOTO_SEARCH_MAX_PAGES):
+                response = await client.post(
+                    f"{base_url}{IMMICH_API_SEARCH_METADATA}",
+                    headers=headers,
+                    json={**base_payload, "page": page},
+                )
+                if response.status_code != 200:
+                    break
+                assets_section = response.json().get("assets") or {}
+                items = assets_section.get("items", [])
+                for item in items:
+                    if item.get("livePhotoVideoId") == asset_id:
+                        parent_id = item.get("id")
+                        if isinstance(parent_id, str) and parent_id and parent_id != asset_id:
+                            _cache_live_photo_parent_id(user_id, asset_id, parent_id)
+                            return parent_id
+
+                raw_next_page = assets_section.get("nextPage")
+                if raw_next_page is None:
+                    break
+                try:
+                    next_page = int(raw_next_page)
+                except (TypeError, ValueError):
+                    break
+                if next_page <= page:
+                    break
+                page = next_page
+        except Exception as e:
+            log_warning(e, f"Live Photo parent search failed for Immich asset {asset_id}: {e}")
+
     return None
 
 

@@ -89,6 +89,10 @@ class Settings(BaseSettings):
     secret_key_file: Optional[str] = None
     access_token_expire_minutes: int = 15
     refresh_token_expire_days: int = 7
+    # Refresh-token lifetime for clients that send `X-Journiv-Client: mobile`.
+    # The header is asserted by the client, so admins who want one cap for
+    # every client can set this to the same value as REFRESH_TOKEN_EXPIRE_DAYS.
+    mobile_refresh_token_expire_days: int = Field(default=90, ge=1, le=365)
     algorithm: str = "HS256"
 
     # OIDC Configuration
@@ -230,6 +234,13 @@ class Settings(BaseSettings):
     # Disable signup
     disable_signup: bool = Field(
         default_factory=lambda: os.getenv("DISABLE_SIGNUP", "false").lower() == "true"
+    )
+
+    # Shared journals. When false, user search and new invitations are
+    # refused; existing shares keep working, and owners can still remove
+    # members and stop sharing.
+    sharing_enabled: bool = Field(
+        default_factory=lambda: os.getenv("SHARING_ENABLED", "true").lower() != "false"
     )
 
     # Rate limiting
@@ -668,29 +679,22 @@ class Settings(BaseSettings):
             return "<empty>"
 
         # Try to use SQLAlchemy's URL parser for proper sanitization
+        from app.core.logging_config import _sanitize_url_string
+
         if make_url is not None:
             try:
                 parsed = cast(Any, make_url(url))
-                return str(parsed.render_as_string(hide_password=True))
+                rendered = str(parsed.render_as_string(hide_password=True))
+                return _sanitize_url_string(rendered) if "://" in rendered else rendered
             except Exception as exc:  # noqa: BLE001
                 logger.debug(
                     "Failed to sanitize database URL with SQLAlchemy (%s); falling back to manual masking.",
                     type(exc).__name__,
                 )
 
-        # Fallback: manually mask password if present
-        # Pattern: scheme://user:password@host/path
-        if "@" in url and "://" in url:
-            try:
-                scheme_part, rest = url.split("://", 1)
-                if "@" in rest:
-                    user_pass, host_part = rest.rsplit("@", 1)
-                    if ":" in user_pass:
-                        user, _ = user_pass.split(":", 1)
-                        return f"{scheme_part}://{user}:***@{host_part}"
-                    return f"{scheme_part}://{user_pass}@{host_part}"
-            except (ValueError, IndexError):
-                pass
+        # Fallback: manually mask userinfo passwords and sensitive query parameters
+        if "://" in url:
+            return _sanitize_url_string(url)
 
         # If no credentials detected, return as-is (safe for SQLite)
         return url
@@ -814,7 +818,7 @@ class Settings(BaseSettings):
         if redis_url and not v:
             field_display = field_name.upper() if field_name else "CELERY_URL"
             logger.info(
-                f"{field_display} not set. Defaulting to REDIS_URL: {redis_url}"
+                f"{field_display} not set. Defaulting to REDIS_URL: {cls._sanitize_url(redis_url)}"
             )
             return redis_url
 
@@ -967,6 +971,13 @@ class Settings(BaseSettings):
             warnings.append(
                 f"ACCESS_TOKEN_EXPIRE_MINUTES is {self.access_token_expire_minutes}. "
                 "Consider using a shorter expiration time (e.g., 15-30 minutes)."
+            )
+
+        if self.mobile_refresh_token_expire_days > 180:
+            warnings.append(
+                f"MOBILE_REFRESH_TOKEN_EXPIRE_DAYS is {self.mobile_refresh_token_expire_days}. "
+                "A stolen phone stays signed in that long unless you use "
+                "'Sign out all devices'. Consider 90 days or less."
             )
 
         if self.max_file_size_mb > 100:

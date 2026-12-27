@@ -12,10 +12,17 @@ from fastapi.responses import FileResponse
 from sqlmodel import Session, and_, col, or_, select
 
 from app.api.dependencies import get_current_user
+from app.core.access import all_memberships_shown
+from app.core.access.export import check_export_request
+from app.core.celery_app import (
+    BACKGROUND_WORKER_UNREACHABLE_DETAIL,
+    BROKER_UNAVAILABLE_ERRORS,
+    is_celery_broker_configured,
+)
 from app.core.config import settings
 from app.core.database import get_session
-from app.core.logging_config import log_error, log_user_action
-from app.models.enums import ExportType, JobStatus
+from app.core.logging_config import log_error, log_user_action, log_warning
+from app.models.enums import ExportFormat, ExportType, JobStatus
 from app.models.export_job import ExportJob
 from app.models.user import User
 from app.schemas.dto import (
@@ -63,6 +70,8 @@ def _job_status_response(job: ExportJob, request: Request) -> ExportJobStatusRes
         export_format=job.export_format.value,
         include_media=job.include_media,
         include_entryless=job.include_entryless,
+        start_date=job.start_date,
+        end_date=job.end_date,
         file_path=None,  # Don't expose internal path
         file_size=job.file_size,
         download_url=(
@@ -104,7 +113,7 @@ def _export_file_response(job: ExportJob, file_path: Path) -> FileResponse:
         202: {"description": "Export job created and queued"},
         400: {"description": "Invalid export request"},
         401: {"description": "Not authenticated"},
-        403: {"description": "Not authorized"},
+        403: {"description": "`export_not_allowed`: you can see a journal named but not export it"},
         501: {"description": "Not implemented"},
         500: {"description": "Internal server error"},
     }
@@ -143,6 +152,33 @@ async def create_export(
                 detail="journal_ids required for journal export"
             )
 
+    if (
+        export_request.export_format != ExportFormat.PDF
+        and (export_request.start_date is not None or export_request.end_date is not None)
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="start_date and end_date are only supported for PDF exports",
+        )
+
+    if (
+        export_request.start_date is not None
+        and export_request.end_date is not None
+        and export_request.start_date > export_request.end_date
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="start_date must be before or equal to end_date",
+        )
+
+    try:
+        journal_ids = [uuid.UUID(jid) for jid in export_request.journal_ids or []]
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid journal ID") from None
+    if export_type == ExportType.JOURNAL and journal_ids:
+        check_export_request(session, current_user.id, journal_ids)
+
+    job: Optional[ExportJob] = None
     try:
         export_service = ExportService(session)
 
@@ -150,19 +186,39 @@ async def create_export(
         job = export_service.create_export(
             user_id=current_user.id,
             export_type=export_type,
-            journal_ids=[uuid.UUID(jid) for jid in export_request.journal_ids] if export_request.journal_ids else None,
+            journal_ids=journal_ids or None,
             include_media=export_request.include_media,
             export_format=export_request.export_format,
             include_entryless=export_request.include_entryless,
+            start_date=export_request.start_date,
+            end_date=export_request.end_date,
         )
 
         # Queue Celery task
         if settings.environment == "test" or os.getenv("PYTEST_CURRENT_TEST"):
-            process_export_job(str(job.id))
-        elif settings.celery_broker_url:
-            process_export_job.delay(str(job.id))
+            with all_memberships_shown():
+                process_export_job(str(job.id))
+        elif is_celery_broker_configured():
+            try:
+                process_export_job.delay(str(job.id))
+            except BROKER_UNAVAILABLE_ERRORS as e:
+                try:
+                    session.delete(job)
+                    session.commit()
+                except Exception:
+                    session.rollback()
+                log_warning(
+                    f"Celery broker unavailable while queueing export job: {type(e).__name__}: {e}",
+                    user_email=current_user.email,
+                    context="export_job_dispatch",
+                )
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail=BACKGROUND_WORKER_UNREACHABLE_DETAIL,
+                ) from None
         else:
-            process_export_job(str(job.id))
+            with all_memberships_shown():
+                process_export_job(str(job.id))
 
         log_user_action(
             current_user.email,
@@ -173,9 +229,17 @@ async def create_export(
         # Return job status
         return _job_status_response(job, request)
 
+    except HTTPException:
+        raise
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
     except Exception as e:
+        if job is not None:
+            try:
+                session.delete(job)
+                session.commit()
+            except Exception:
+                session.rollback()
         log_error(e, request_id=None, user_email=current_user.email)
         raise HTTPException(
             status_code=500,
@@ -189,7 +253,6 @@ async def create_export(
     responses={
         200: {"description": "Export job status"},
         401: {"description": "Not authenticated"},
-        403: {"description": "Not authorized"},
         404: {"description": "Export job not found"},
         500: {"description": "Internal server error"},
     }
@@ -214,7 +277,7 @@ async def get_export_status(
 
         # Check authorization (user can only access their own jobs)
         if job.user_id != current_user.id:
-            raise HTTPException(status_code=403, detail="Not authorized to access this export job")
+            raise HTTPException(status_code=404, detail="Export job not found")
 
         return _job_status_response(job, request)
 
@@ -231,7 +294,6 @@ async def get_export_status(
     responses={
         200: {"description": "Export file", "content": {"application/zip": {}, "application/pdf": {}}},
         401: {"description": "Not authenticated"},
-        403: {"description": "Not authorized"},
         404: {"description": "Export job not found or file not ready"},
         500: {"description": "Internal server error"},
     }
@@ -256,7 +318,7 @@ async def download_export(
 
         # Check authorization
         if job.user_id != current_user.id:
-            raise HTTPException(status_code=403, detail="Not authorized to access this export")
+            raise HTTPException(status_code=404, detail="Export job not found")
 
         # Check job finished with a file
         if job.status not in _DOWNLOADABLE_STATUSES:
@@ -301,7 +363,6 @@ async def download_export(
     response_model=MediaSignedUrlResponse,
     responses={
         401: {"description": "Not authenticated"},
-        403: {"description": "Not authorized"},
         404: {"description": "Export job not found"},
     }
 )
@@ -309,6 +370,7 @@ async def sign_export_url(
     job_id: uuid.UUID,
     request: Request,
     current_user: Annotated[User, Depends(get_current_user)],
+    session: Annotated[Session, Depends(get_session)],
 ):
     """
     Generate a short-lived signed URL for export download.
@@ -316,6 +378,13 @@ async def sign_export_url(
     """
     from app.core.signing import generate_export_signature
     from app.core.time_utils import utc_now
+
+    # Someone else's job answers like a missing one
+    job = session.exec(
+        select(ExportJob).where(ExportJob.id == job_id, ExportJob.user_id == current_user.id)
+    ).first()
+    if job is None:
+        raise HTTPException(status_code=404, detail="Export job not found")
 
     # Expiration
     expires_at = int(utc_now().timestamp()) + settings.export_signed_url_expiration_seconds
@@ -379,12 +448,9 @@ async def download_export_signed(
     try:
         job = session.exec(select(ExportJob).where(ExportJob.id == job_id)).first()
 
-        if not job:
+        # Someone else's job answers like a missing one
+        if not job or job.user_id != uid:
             raise HTTPException(status_code=404, detail="Export job not found")
-
-        # Verify user matches signature
-        if job.user_id != uid:
-            raise HTTPException(status_code=403, detail="Not authorized for this export")
 
         if job.status not in _DOWNLOADABLE_STATUSES:
             raise HTTPException(
@@ -488,7 +554,6 @@ async def list_exports(
     responses={
         204: {"description": "Export job deleted"},
         401: {"description": "Not authenticated"},
-        403: {"description": "Not authorized"},
         404: {"description": "Export job not found"},
         409: {"description": "Cannot delete running job"},
         500: {"description": "Internal server error"},
@@ -513,7 +578,7 @@ async def delete_export_job(
 
         # Check authorization (user can only delete their own jobs)
         if job.user_id != current_user.id:
-            raise HTTPException(status_code=403, detail="Not authorized to delete this export job")
+            raise HTTPException(status_code=404, detail="Export job not found")
 
         if job.status == JobStatus.RUNNING:
             raise HTTPException(status_code=409, detail="Cannot delete running job")
@@ -566,7 +631,6 @@ async def delete_export_job(
     responses={
         200: {"description": "Cancellation requested; job is now cancelled"},
         401: {"description": "Not authenticated"},
-        403: {"description": "Not authorized"},
         404: {"description": "Export job not found"},
         409: {"description": "Job already finished"},
     },
@@ -583,8 +647,8 @@ async def cancel_export_job(
         raise HTTPException(status_code=404, detail="Export job not found")
     if job.user_id != current_user.id:
         raise HTTPException(
-            status_code=403,
-            detail="Not authorized to cancel this export job",
+            status_code=404,
+            detail="Export job not found",
         )
     if job.status in {
         JobStatus.COMPLETED,

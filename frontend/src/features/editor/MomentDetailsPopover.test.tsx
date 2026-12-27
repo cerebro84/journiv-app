@@ -17,7 +17,10 @@ import {
 vi.mock("../../api/client/api", () => ({
   api: {
     moods: vi.fn(),
+    activities: vi.fn(),
+    activityGroups: vi.fn(),
     people: vi.fn(),
+    userSettings: vi.fn(),
     searchTags: vi.fn(),
     searchLocation: vi.fn(),
     reverseGeocode: vi.fn(),
@@ -93,6 +96,8 @@ beforeEach(() => {
       updated_at: "",
     },
   ] as never);
+  vi.mocked(api.activities).mockResolvedValue([] as never);
+  vi.mocked(api.activityGroups).mockResolvedValue([] as never);
   vi.mocked(api.people).mockResolvedValue([
     {
       id: "person-1",
@@ -102,6 +107,12 @@ beforeEach(() => {
       user_id: "u1",
     },
   ] as never);
+  vi.mocked(api.userSettings).mockResolvedValue({
+    user_id: "u1",
+    temperature_unit: "celsius",
+    created_at: "",
+    updated_at: "",
+  } as never);
   vi.mocked(api.searchTags).mockResolvedValue([]);
   vi.mocked(api.reverseGeocode).mockResolvedValue({
     name: "Kyoto, Japan",
@@ -123,9 +134,76 @@ describe("formatWeatherSummary", () => {
       formatWeatherSummary({ condition: "Clear", temp_c: 13.6 } as WeatherData),
     ).toBe("Clear 14°C");
   });
+
+  it("renders condition and rounded Fahrenheit when requested", () => {
+    expect(
+      formatWeatherSummary(
+        { condition: "Clear", temp_c: 13.6, temp_f: 56.5 } as WeatherData,
+        "fahrenheit",
+      ),
+    ).toBe("Clear 57°F");
+  });
 });
 
 describe("MomentDetailsPanel", () => {
+  it("waits for activity groups before showing unlisted activities", async () => {
+    vi.mocked(api.activities).mockResolvedValue([
+      {
+        id: "activity-reading",
+        name: "Reading",
+        group_id: "group-writing",
+        position: 0,
+      },
+    ] as never);
+    let resolveGroups!: (
+      groups: { id: string; name: string; position: number }[],
+    ) => void;
+    vi.mocked(api.activityGroups).mockReturnValue(
+      new Promise<never[]>((resolve) => {
+        resolveGroups = (groups) => resolve(groups as never);
+      }) as never,
+    );
+
+    setup({ sections: ["activities"] });
+
+    expect(
+      await screen.findByRole("status", { name: "Loading activity groups" }),
+    ).toBeTruthy();
+    expect(screen.queryByText("Other activities")).toBeNull();
+
+    resolveGroups([{ id: "group-writing", name: "Writing", position: 0 }]);
+    expect(await screen.findByRole("group", { name: "Writing" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reading" })).toBeTruthy();
+  });
+
+  it("shows a retryable group error while keeping activity controls available", async () => {
+    vi.mocked(api.activities).mockResolvedValue([
+      {
+        id: "activity-reading",
+        name: "Reading",
+        group_id: "group-writing",
+        position: 0,
+      },
+    ] as never);
+    vi.mocked(api.activityGroups)
+      .mockRejectedValueOnce(new Error("private server details"))
+      .mockResolvedValue([
+        { id: "group-writing", name: "Writing", position: 0 },
+      ] as never);
+
+    setup({ sections: ["activities"] });
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Activity groups didn't load");
+    expect(screen.queryByText("private server details")).toBeNull();
+    expect(screen.getByRole("button", { name: "Reading" })).toBeTruthy();
+
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByRole("group", { name: "Writing" })).toBeTruthy();
+    expect(api.activityGroups).toHaveBeenCalledTimes(2);
+  });
+
   it("saves the primary mood through PUT /moments/{id}", async () => {
     const { onSaved } = setup();
     await userEvent.click(await screen.findByRole("button", { name: /Happy/ }));
@@ -348,6 +426,38 @@ describe("MomentDetailsPanel", () => {
       expect(api.updateMoment).toHaveBeenCalledWith(
         "moment-1",
         expect.objectContaining({ weather_summary: "Rain 18°C" }),
+      ),
+    );
+  });
+
+  it("fetches and displays weather in Fahrenheit when user prefers fahrenheit", async () => {
+    vi.mocked(api.userSettings).mockResolvedValue({
+      user_id: "u1",
+      temperature_unit: "fahrenheit",
+      created_at: "",
+      updated_at: "",
+    } as never);
+    vi.mocked(api.fetchWeather).mockResolvedValue({
+      provider: "openweather",
+      timestamp: "2026-08-26T10:00:00Z",
+      weather: { condition: "Rain", temp_c: 18.2, temp_f: 64.8 },
+    } as never);
+    setup({
+      moment: moment({
+        latitude: 35,
+        longitude: 135,
+        weather_summary: "Clear 14°C",
+        weather_json: { condition: "Clear", temp_c: 14, temp_f: 57.2 },
+      }),
+    });
+    expect(await screen.findByText("Clear 57°F")).toBeTruthy();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Fetch for this location" }),
+    );
+    await waitFor(() =>
+      expect(api.updateMoment).toHaveBeenCalledWith(
+        "moment-1",
+        expect.objectContaining({ weather_summary: "Rain 65°F" }),
       ),
     );
   });

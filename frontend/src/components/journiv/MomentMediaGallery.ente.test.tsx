@@ -97,9 +97,7 @@ function Harness({
   onOpenItem?: (id: string) => void;
 }) {
   const media = useMomentMedia(node.id, (node.media_count ?? 0) > 0);
-  return (
-    <MomentMediaGallery moment={node} media={media} onOpenItem={onOpenItem} />
-  );
+  return <MomentMediaGallery media={media} onOpenItem={onOpenItem} />;
 }
 
 function renderMedia(node: MomentResponse, onOpenItem?: (id: string) => void) {

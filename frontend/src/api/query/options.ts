@@ -16,6 +16,7 @@ import {
   type MediaFilters,
   type MomentFilters,
 } from "./keys";
+import { isUploadBusy } from "../../lib/uploadStatus";
 
 export const currentUserQuery = () =>
   queryOptions({
@@ -53,6 +54,58 @@ export const journalsQuery = () =>
     queryFn: () => api.journals(),
     staleTime: 60_000,
   });
+/** Invitations change when someone else acts, so they refetch on focus and
+ *  every few minutes; the shell badge reads the same query. */
+export const invitationsQuery = () =>
+  queryOptions({
+    queryKey: queryKeys.invitations,
+    queryFn: () => api.invitations(),
+    staleTime: 30_000,
+    refetchInterval: 300_000,
+    retry: retryTransient,
+  });
+export const journalMembersQuery = (journalId: string) =>
+  queryOptions({
+    queryKey: queryKeys.journalMembers(journalId),
+    queryFn: () => api.journalMembers(journalId),
+    staleTime: 15_000,
+    retry: retryTransient,
+  });
+export const journalActivityQuery = (journalId: string) =>
+  infiniteQueryOptions({
+    queryKey: queryKeys.journalActivity(journalId),
+    queryFn: ({ pageParam }) =>
+      api.journalActivity(journalId, pageParam || undefined),
+    initialPageParam: "",
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+    staleTime: 15_000,
+    retry: retryTransient,
+  });
+export const journalDeletionImpactQuery = (journalId: string) =>
+  queryOptions({
+    queryKey: queryKeys.journalDeletionImpact(journalId),
+    queryFn: () => api.journalDeletionImpact(journalId),
+    staleTime: 0,
+    retry: retryTransient,
+  });
+export const accountDeletionImpactQuery = () =>
+  queryOptions({
+    queryKey: queryKeys.accountDeletionImpact,
+    queryFn: () => api.accountDeletionImpact(),
+    staleTime: 0,
+    retry: retryTransient,
+  });
+/** Server search needs at least two characters; shorter terms are disabled. */
+export const peopleSearchQuery = (q: string) =>
+  queryOptions({
+    queryKey: queryKeys.peopleSearch(q.trim()),
+    queryFn: () => api.searchPeople(q.trim()),
+    enabled: q.trim().length >= 2,
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+    retry: retryTransient,
+  });
+
 export const moodsQuery = () =>
   queryOptions({
     queryKey: queryKeys.moods,
@@ -157,11 +210,36 @@ export const enteStatusQuery = () =>
  * picker in a session reuses pages rather than refetching; `gcTime` keeps the
  * loaded pages and scroll position across a close/reopen.
  */
-export const immichAssetsInfiniteQuery = (pageSize = 100) =>
-  infiniteQueryOptions({
-    queryKey: [...queryKeys.immichAssets, pageSize] as const,
+export type ImmichAssetDateRange = {
+  taken_after?: string;
+  taken_before?: string;
+};
+
+export const immichAssetsInfiniteQuery = (
+  pageSize = 100,
+  range?: ImmichAssetDateRange,
+) => {
+  const takenAfter = range?.taken_after;
+  const takenBefore = range?.taken_before;
+  const hasRange = Boolean(takenAfter || takenBefore);
+  return infiniteQueryOptions({
+    queryKey: hasRange
+      ? ([
+          ...queryKeys.immichAssets,
+          pageSize,
+          {
+            ...(takenAfter ? { taken_after: takenAfter } : {}),
+            ...(takenBefore ? { taken_before: takenBefore } : {}),
+          },
+        ] as const)
+      : ([...queryKeys.immichAssets, pageSize] as const),
     queryFn: ({ pageParam }) =>
-      api.immichAssets({ page: pageParam, limit: pageSize }),
+      api.immichAssets({
+        page: pageParam,
+        limit: pageSize,
+        ...(takenAfter ? { taken_after: takenAfter } : {}),
+        ...(takenBefore ? { taken_before: takenBefore } : {}),
+      }),
     initialPageParam: 1,
     getNextPageParam: (lastPage) =>
       lastPage.has_more ? lastPage.page + 1 : undefined,
@@ -169,6 +247,7 @@ export const immichAssetsInfiniteQuery = (pageSize = 100) =>
     gcTime: 30 * 60_000,
     retry: false,
   });
+};
 /**
  * The connected Immich instance's detected people, page by page, for the
  * Library → People import dialog. Keyed by the trimmed `search` term so typing
@@ -493,11 +572,7 @@ export const momentMediaQuery = (id: string) =>
     // reader that is already showing Processing frames live until every item
     // reaches a terminal state; otherwise its viewer collection stays stale.
     refetchInterval: (query) =>
-      query.state.data?.some(
-        (item) =>
-          item.upload_status === "pending" ||
-          item.upload_status === "processing",
-      )
+      query.state.data?.some((item) => isUploadBusy(item.upload_status))
         ? 1500
         : false,
     // Signed URLs expire. Keeping this short means an ordinary revisit

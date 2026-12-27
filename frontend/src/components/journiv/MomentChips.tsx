@@ -1,8 +1,10 @@
+import { useQuery } from "@tanstack/react-query";
 import { useLingui } from "@lingui/react/macro";
 import type {
   ActivityResponse,
   MomentResponse,
 } from "../../api/generated/types.gen";
+import { activityGroupsQuery } from "../../api/query/options";
 import { cx } from "../../lib/cx";
 import { ActivityChip, PersonChip, TagChip } from "./PersonChip";
 
@@ -33,6 +35,18 @@ export function MomentChips({
   scopeLinks?: boolean;
 }) {
   const { t } = useLingui();
+  const activityGroups = useQuery({
+    ...activityGroupsQuery(),
+    enabled: (moment?.mood_activity?.length ?? 0) > 0,
+  });
+  const groupPositions = new Map(
+    (activityGroups.data ?? [])
+      .toSorted(
+        (a, b) =>
+          (a.position ?? 0) - (b.position ?? 0) || a.name.localeCompare(b.name),
+      )
+      .map((group, position) => [group.id, position]),
+  );
   const people = moment?.people ?? [];
   const tags = moment?.tags ?? [];
   // `mood_activity` can hold more than one link per activity (a Daylio-import
@@ -45,7 +59,26 @@ export function MomentChips({
         .filter((activity): activity is ActivityResponse => Boolean(activity))
         .map((activity) => [activity.id, activity] as const),
     ).values(),
-  );
+  ).sort((a, b) => {
+    const aGroupPosition = a.group_id
+      ? (groupPositions.get(a.group_id) ?? groupPositions.size)
+      : groupPositions.size + 1;
+    const bGroupPosition = b.group_id
+      ? (groupPositions.get(b.group_id) ?? groupPositions.size)
+      : groupPositions.size + 1;
+    const group =
+      aGroupPosition - bGroupPosition ||
+      (a.group_id ?? "\uffff").localeCompare(b.group_id ?? "\uffff");
+    const position = (a.position ?? 0) - (b.position ?? 0);
+    return group || position || a.name.localeCompare(b.name);
+  });
+  // Another member's tags, people and activities are theirs: shown, but your
+  // Timeline can't filter by them.
+  const linked =
+    scopeLinks &&
+    ![...people, ...tags, ...(moment?.mood_activity ?? [])].some(
+      (item) => item.is_mine === false,
+    );
   if (!people.length && !activities.length && !tags.length) return null;
 
   return (
@@ -56,7 +89,7 @@ export function MomentChips({
             <PersonChip
               key={person.id}
               person={person}
-              to={scopeLinks ? { person: person.id } : undefined}
+              to={linked ? { person: person.id } : undefined}
             />
           ))}
         </section>
@@ -67,7 +100,7 @@ export function MomentChips({
             <ActivityChip
               key={activity.id}
               activity={activity}
-              to={scopeLinks ? { activity: activity.id } : undefined}
+              to={linked ? { activity: activity.id } : undefined}
             />
           ))}
         </section>
@@ -78,7 +111,7 @@ export function MomentChips({
             <TagChip
               key={tag.id}
               name={tag.name}
-              to={scopeLinks ? { tag: tag.id } : undefined}
+              to={linked ? { tag: tag.id } : undefined}
             />
           ))}
         </section>

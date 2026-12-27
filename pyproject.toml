@@ -1,6 +1,6 @@
 [project]
 name = "journiv"
-version = "0.1.0-beta.31"
+version = "0.1.0-beta.33"
 description = "Journiv - Private Journal"
 readme = "README.md"
 authors = [
@@ -40,10 +40,11 @@ dependencies = [
     "celery-redbeat==2.4.2",
     "email-validator==2.4.0",
     "python-dateutil==2.9.0.post0",
+    "tzdata==2026.6",
     "psutil==7.2.2",
     "typer==0.29.3",
-    "rich==14.3.1",
-    "gunicorn==23.0.0",
+    "rich==15.0.0",
+    "gunicorn==27.0.1",
     "ijson==3.6.0",
     "weasyprint==70.0",
     "jinja2==3.1.6",

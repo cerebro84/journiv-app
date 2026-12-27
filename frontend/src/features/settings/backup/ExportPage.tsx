@@ -7,6 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { api } from "../../../api/client/api";
+import { ApiError } from "../../../api/client/errors";
 import type {
   ExportFormat,
   ExportType,
@@ -29,11 +30,13 @@ import {
   FieldSet,
   FieldTitle,
 } from "../../../components/ui/field";
+import { Input } from "../../../components/ui/input";
 import { RadioGroup, RadioGroupItem } from "../../../components/ui/radio-group";
 import { Spinner } from "../../../components/ui/spinner";
 import { Switch } from "../../../components/ui/switch";
 import { formatBytes } from "../../../lib/formatBytes";
 import { groupJournals } from "../../../lib/journalOrder";
+import { canExportFrom } from "../../sharing/permissions";
 import { SettingsRow, SettingsSection } from "../SettingsSection";
 import { ExportDetailsDialog } from "./ExportDetailsDialog";
 import { exportDownloadLabel } from "./exportLabels";
@@ -48,6 +51,24 @@ function num(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** Structured API `detail` string for a refusal or unavailable worker, else `null`. */
+function exportErrorDetail(error: unknown): string | null {
+  if (
+    !(error instanceof ApiError) ||
+    (error.status !== 400 && error.status !== 503)
+  ) {
+    return null;
+  }
+  const body = error.body;
+  if (body && typeof body === "object" && "detail" in body) {
+    const detail = (body as { detail: unknown }).detail;
+    if (typeof detail === "string" && detail.trim()) {
+      return detail.trim();
+    }
+  }
+  return null;
+}
+
 export function ExportPage() {
   const { t } = useLingui();
   const queryClient = useQueryClient();
@@ -56,6 +77,8 @@ export function ExportPage() {
   const [journalIds, setJournalIds] = useState<Set<string>>(new Set());
   const [includeMedia, setIncludeMedia] = useState(true);
   const [includeEntryless, setIncludeEntryless] = useState(false);
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
   const [jobId, setJobId] = useState("");
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [confirmingCancel, setConfirmingCancel] = useState(false);
@@ -88,11 +111,23 @@ export function ExportPage() {
   const busy = inProgress || anotherRunning;
 
   const groups = useMemo(
-    () => groupJournals(journals.data ?? []),
+    () => groupJournals((journals.data ?? []).filter(canExportFrom)),
     [journals.data],
   );
 
-  const valid = scope === "full" || journalIds.size > 0;
+  // A chosen journal may since have become one you can only view, or left.
+  const chosenJournalIds = [...groups.active, ...groups.archived]
+    .map((journal) => journal.id)
+    .filter((id) => journalIds.has(id));
+
+  const offersDateRange = format === "pdf";
+  const invalidDateRange =
+    offersDateRange &&
+    Boolean(startDate) &&
+    Boolean(endDate) &&
+    startDate > endDate;
+  const valid =
+    (scope === "full" || chosenJournalIds.length > 0) && !invalidDateRange;
   // Moments without an entry belong to no journal, so a PDF export has
   // somewhere to put them only when the scope is everything.
   const offersEntryless = format === "pdf" && scope === "full";
@@ -103,10 +138,12 @@ export function ExportPage() {
         export_type: scope,
         export_format: format,
         include_media: includeMedia,
-        ...(scope === "journal" ? { journal_ids: [...journalIds] } : {}),
+        ...(scope === "journal" ? { journal_ids: chosenJournalIds } : {}),
         ...(offersEntryless && includeEntryless
           ? { include_entryless: true }
           : {}),
+        ...(offersDateRange && startDate ? { start_date: startDate } : {}),
+        ...(offersDateRange && endDate ? { end_date: endDate } : {}),
       }),
     onSuccess: async (job) => {
       setJobId(job.id);
@@ -328,6 +365,64 @@ export function ExportPage() {
           ) : null}
         </SettingsRow>
 
+        {offersDateRange ? (
+          <SettingsRow
+            label={t`Date range`}
+            description={t`Optional. Leave blank to export all dates. Both dates are included.`}
+          >
+            <div className="jv-backup-daterange">
+              <Field>
+                <FieldLabel htmlFor="export-start-date">
+                  <Trans>From</Trans>
+                </FieldLabel>
+                <Input
+                  id="export-start-date"
+                  type="date"
+                  value={startDate}
+                  max={endDate || undefined}
+                  aria-invalid={invalidDateRange || undefined}
+                  disabled={create.isPending || busy}
+                  onChange={(event) => setStartDate(event.target.value)}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="export-end-date">
+                  <Trans>To</Trans>
+                </FieldLabel>
+                <Input
+                  id="export-end-date"
+                  type="date"
+                  value={endDate}
+                  min={startDate || undefined}
+                  aria-invalid={invalidDateRange || undefined}
+                  disabled={create.isPending || busy}
+                  onChange={(event) => setEndDate(event.target.value)}
+                />
+              </Field>
+            </div>
+            {startDate || endDate ? (
+              <div className="jv-backup-daterange__actions">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={create.isPending || busy}
+                  onClick={() => {
+                    setStartDate("");
+                    setEndDate("");
+                  }}
+                >
+                  <Trans>Clear dates</Trans>
+                </Button>
+              </div>
+            ) : null}
+            {invalidDateRange ? (
+              <p className="jv-settings__alert" role="alert">
+                <Trans>Start date must be on or before the end date.</Trans>
+              </p>
+            ) : null}
+          </SettingsRow>
+        ) : null}
+
         <SettingsRow
           label={t`Include media`}
           htmlFor="export-media"
@@ -367,9 +462,11 @@ export function ExportPage() {
 
       {create.isError ? (
         <p className="jv-settings__alert" role="alert">
-          <Trans>
-            The export couldn’t be started. Use Create export to try again.
-          </Trans>
+          {exportErrorDetail(create.error) ?? (
+            <Trans>
+              The export couldn’t be started. Use Create export to try again.
+            </Trans>
+          )}
         </p>
       ) : null}
 

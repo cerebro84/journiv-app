@@ -23,6 +23,12 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session, selectinload
 from sqlmodel import col, select
 
+from app.core.access import moment_record_owned_by
+from app.core.access.export import (
+    ExportScope,
+    journals_in_all_data,
+    resolve_export_scope,
+)
 from app.core.config import settings
 from app.core.logging_config import log_info
 from app.core.time_utils import to_local, utc_now
@@ -31,7 +37,7 @@ from app.models.enums import ExportType
 from app.models.journal import Journal
 from app.models.moment import Moment, MomentMedia
 from app.models.mood import Mood
-from app.models.user import UserSettings
+from app.models.user import User, UserSettings
 from app.services.pdf_media import PDFMediaSources
 from app.services.pdf_service import (
     EntryPDFService,
@@ -92,8 +98,12 @@ class JournalPDFBuilder:
         journal_ids: Optional[List[str]] = None,
         include_media: bool = True,
         include_entryless: bool = False,
+        start_date: Optional[date] = None,
+        end_date: Optional[date] = None,
         max_entries_per_journal: Optional[int] = None,
     ):
+        if start_date is not None and end_date is not None and start_date > end_date:
+            raise ValueError("start_date must be before or equal to end_date")
         self.db = db
         self.user_id = user_id
         self.export_type = export_type
@@ -102,12 +112,16 @@ class JournalPDFBuilder:
         # Entry-less Moments belong to no journal, so only an everything-scope
         # export has somewhere to put them.
         self.include_entryless = include_entryless and export_type == ExportType.FULL
+        self.start_date = start_date
+        self.end_date = end_date
         self.max_entries = (
             max_entries_per_journal
             if max_entries_per_journal is not None
             else settings.pdf_export_max_entries_per_journal
         )
         self.pdf_service = PDFService()
+        self._scope: Optional[ExportScope] = None
+        self._author_names: Dict[UUID, str] = {}
         self._entry_pdf: Optional[EntryPDFService] = None
         # The media the PDF being rendered may load; one per PDF.
         self._media_sources = PDFMediaSources()
@@ -142,26 +156,63 @@ class JournalPDFBuilder:
 
     # -- planning ------------------------------------------------------------
 
+    @property
+    def scope(self) -> ExportScope:
+        """Who and what may be included, checked once per run."""
+        if self._scope is None:
+            self._scope = resolve_export_scope(
+                self.db,
+                self.user_id,
+                self.journal_ids if self.export_type == ExportType.JOURNAL else None,
+                # Unavailable journals have nothing to export (the request was
+                # checked when the job was created)
+                skipped=[],
+            )
+        return self._scope
+
     def _resolve_journals(self) -> List[Journal]:
-        query = select(Journal).where(col(Journal.user_id) == self.user_id)
-        if self.export_type == ExportType.JOURNAL and self.journal_ids:
-            query = query.where(col(Journal.id).in_(self.journal_ids))
+        if self.scope.all_data:
+            query = select(Journal).where(journals_in_all_data(self.user_id))
+        else:
+            query = select(Journal).where(col(Journal.id).in_(self.scope.journal_ids))
         query = query.order_by(col(Journal.title), col(Journal.id))
         return list(self.db.execute(query).scalars().all())
 
+    def _other_author_name(self, author_id: UUID) -> Optional[str]:
+        if author_id == self.user_id:
+            return None
+        if author_id not in self._author_names:
+            self._author_names[author_id] = (
+                self.db.execute(select(col(User.name)).where(col(User.id) == author_id)).scalar_one_or_none()
+                or "Former member"
+            )
+        return self._author_names[author_id]
+
+    def _date_range_filters(self) -> tuple[Any, ...]:
+        """Inclusive filters against each moment's user-local calendar date."""
+        clauses: List[Any] = []
+        if self.start_date is not None:
+            clauses.append(col(Moment.logged_date_tz) >= self.start_date)
+        if self.end_date is not None:
+            clauses.append(col(Moment.logged_date_tz) <= self.end_date)
+        return tuple(clauses)
+
     def _count_journal_entries(self, journal_id: UUID) -> int:
-        return int(
-            self.db.execute(
-                select(func.count(Entry.id)).where(col(Entry.journal_id) == journal_id)
-            ).scalar_one()
-            or 0
+        query = select(func.count(col(Entry.id))).where(
+            col(Entry.journal_id) == journal_id, self.scope.entries()
         )
+        date_filters = self._date_range_filters()
+        if date_filters:
+            query = query.join(Moment, col(Moment.id) == col(Entry.moment_id)).where(*date_filters)
+        return int(self.db.execute(query).scalar_one() or 0)
 
     def _entryless_filter(self):
-        """Moments of this user that no Entry hangs off."""
+        """Moments of this user that no Entry hangs off (quick logs are only
+        ever their author's)."""
         return (
-            col(Moment.user_id) == self.user_id,
+            moment_record_owned_by(self.user_id),
             ~select(Entry.id).where(col(Entry.moment_id) == col(Moment.id)).exists(),
+            *self._date_range_filters(),
         )
 
     def _count_entryless_moments(self) -> int:
@@ -210,6 +261,10 @@ class JournalPDFBuilder:
 
     def _nothing_to_export(self, over_cap: List[str]) -> PDFExportError:
         if not over_cap:
+            if self.start_date is not None or self.end_date is not None:
+                return PDFExportError(
+                    "There are no entries to export as PDF for the selected date range."
+                )
             return PDFExportError("There are no entries to export as PDF.")
         detail = "; ".join(message.removeprefix("Skipped ") for message in over_cap)
         return PDFExportError(
@@ -337,7 +392,7 @@ class JournalPDFBuilder:
                 title=document.title,
                 description=document.description,
                 entries=entries,
-                date_range=self._format_date_range(first_date, last_date),
+                date_range=self._cover_date_range(first_date, last_date),
                 exported_on=self.exported_on,
                 kind="entry" if document.journal_id else "moment",
                 base_url=EntryPDFService._get_base_url(),
@@ -371,7 +426,11 @@ class JournalPDFBuilder:
             query = (
                 select(Entry.id)
                 .join(Moment, col(Moment.id) == col(Entry.moment_id))
-                .where(col(Entry.journal_id) == document.journal_id)
+                .where(
+                    col(Entry.journal_id) == document.journal_id,
+                    self.scope.entries(),
+                    *self._date_range_filters(),
+                )
                 .order_by(col(Moment.logged_at_utc), col(Entry.id))
             )
         # One more than the limit is enough to know it was passed.
@@ -391,7 +450,12 @@ class JournalPDFBuilder:
             query = (
                 select(Entry, Moment)
                 .join(Moment, col(Moment.id) == col(Entry.moment_id))
-                .where(col(Entry.journal_id) == document.journal_id, col(Entry.id).in_(row_ids))
+                .where(
+                    col(Entry.journal_id) == document.journal_id,
+                    col(Entry.id).in_(row_ids),
+                    self.scope.entries(),
+                    *self._date_range_filters(),
+                )
                 .order_by(col(Moment.logged_at_utc), col(Entry.id))
                 .options(selectinload(Moment.tags))  # type: ignore[arg-type]
             )
@@ -465,12 +529,14 @@ class JournalPDFBuilder:
                 media_items=media_items,
                 user_id=self.user_id,
                 sources=self._media_sources,
+                author_id=moment.user_id,
             )
             thumbnail_resolver = self.entry_pdf._build_media_url_resolver(
                 media_items=media_items,
                 user_id=self.user_id,
                 variant="thumbnail",
                 sources=self._media_sources,
+                author_id=moment.user_id,
             )
             media_preview_resolver = thumbnail_resolver
             attachment_items = self.entry_pdf._collect_attachment_items(
@@ -493,6 +559,8 @@ class JournalPDFBuilder:
 
         return {
             "title": entry.title if entry else None,
+            # Another member's entry in a shared journal
+            "author": self._other_author_name(entry.user_id) if entry else None,
             "date": date_str,
             "location": location_str,
             "tags": tags_str,
@@ -504,6 +572,18 @@ class JournalPDFBuilder:
         }
 
     # -- output naming ---------------------------------------------------------
+
+    def _cover_date_range(self, first: Optional[date], last: Optional[date]) -> Optional[str]:
+        """Use the requested range with day precision when filtered, else the entries' month span."""
+        if self.start_date is not None and self.end_date is not None:
+            start = self.start_date.strftime("%B %d, %Y")
+            end = self.end_date.strftime("%B %d, %Y")
+            return start if start == end else f"{start} – {end}"
+        if self.start_date is not None:
+            return f"From {self.start_date.strftime('%B %d, %Y')}"
+        if self.end_date is not None:
+            return f"Through {self.end_date.strftime('%B %d, %Y')}"
+        return self._format_date_range(first, last)
 
     @staticmethod
     def _format_date_range(first: Optional[date], last: Optional[date]) -> Optional[str]:

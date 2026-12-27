@@ -35,6 +35,19 @@ class UserCreate(UserBase):
         return v.strip()
 
 
+def validate_new_password_strength(v: str) -> str:
+    """The rule for a password a user sets for themselves."""
+    if len(v) < 8:
+        raise ValueError('Password must be at least 8 characters long')
+
+    # Check for at least one letter and one number
+    has_letter = any(c.isalpha() for c in v)
+    has_digit = any(c.isdigit() for c in v)
+    if not (has_letter and has_digit):
+        raise ValueError('Password must contain at least one letter and one number')
+    return v
+
+
 class UserUpdate(BaseModel):
     """User update schema."""
     name: Optional[str] = None
@@ -46,15 +59,7 @@ class UserUpdate(BaseModel):
     def validate_new_password(cls, v, values):
         """Validate new password strength and requirements."""
         if v is not None:
-            # Validate password strength
-            if len(v) < 8:
-                raise ValueError('Password must be at least 8 characters long')
-
-            # Check for at least one letter and one number
-            has_letter = any(c.isalpha() for c in v)
-            has_digit = any(c.isdigit() for c in v)
-            if not (has_letter and has_digit):
-                raise ValueError('Password must contain at least one letter and one number')
+            validate_new_password_strength(v)
 
             # Check current_password is also provided
             if values.get('current_password') is None:
@@ -85,6 +90,7 @@ class UserSettingsBase(BaseModel):
     writing_goal_daily: Optional[int] = None
     start_of_week_day: int = Field(0, ge=0, le=6)  # 0=Monday ... 6=Sunday
     time_format: str = "system"
+    temperature_unit: str = "celsius"
     theme: str = "light"
 
 
@@ -102,6 +108,7 @@ class UserSettingsUpdate(BaseModel):
     writing_goal_daily: Optional[int] = None
     start_of_week_day: Optional[int] = Field(None, ge=0, le=6)
     time_format: Optional[str] = None
+    temperature_unit: Optional[str] = None
     theme: Optional[str] = None
 
     @validator('time_zone')
@@ -125,6 +132,12 @@ class UserSettingsUpdate(BaseModel):
     def validate_time_format(cls, v):
         if v is not None and v not in {'system', 'twelve_hour', 'twenty_four_hour'}:
             raise ValueError('time_format must be system, twelve_hour, or twenty_four_hour')
+        return v
+
+    @validator('temperature_unit')
+    def validate_temperature_unit(cls, v):
+        if v is not None and v not in {'celsius', 'fahrenheit'}:
+            raise ValueError('temperature_unit must be celsius or fahrenheit')
         return v
 
 

@@ -12,11 +12,13 @@ import {
   Images,
   NotebookPen,
   Pencil,
+  Star,
   Trash2,
   TriangleAlert,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api/client/api";
+import type { MomentMediaResponse } from "../../api/generated/types.gen";
 import { queryKeys } from "../../api/query/keys";
 import { entryQuery, momentQuery, promptQuery } from "../../api/query/options";
 import { useBootMode } from "../../app/offline/offlineMode";
@@ -24,6 +26,7 @@ import {
   AppAdaptiveMenu,
   type AppMenuAction,
 } from "../../components/journiv/AppAdaptiveMenu";
+import { deleteMomentMedia } from "../../components/journiv/deleteMomentMedia";
 import { EntryHeader } from "../../components/journiv/EntryHeader";
 import { JournalBadge } from "../../components/journiv/JournalBadge";
 import { MomentChips } from "../../components/journiv/MomentChips";
@@ -33,6 +36,7 @@ import {
   momentMediaToViewerItems,
 } from "../../components/journiv/media/MediaViewer";
 import { shouldClearMediaParam } from "../../components/journiv/media/mediaViewerNav";
+import { formatClock } from "../../components/journiv/media/waveformPeaks";
 import { PageBar } from "../../components/journiv/PageBar";
 import { StatusView } from "../../components/journiv/StatusView";
 import { useMomentMedia } from "../../components/journiv/useMomentMedia";
@@ -42,19 +46,46 @@ import { Skeleton } from "../../components/ui/skeleton";
 import { toast } from "../../components/ui/toast";
 import { mediaPath } from "../../lib/mediaUrl";
 import { momentKind, momentKindLabel, momentTitle } from "../../lib/moment";
+import { isUploadBusy } from "../../lib/uploadStatus";
 import { useJournalLookup } from "../../lib/useJournalLookup";
 import { EMPTY_DELTA } from "../editor/deltaProfile";
 import { planReaderContent, QuillReader } from "../editor/QuillReader";
 import { useAnchorPruning } from "../editor/useAnchorPruning";
 import { PromptBanner } from "../prompts/PromptBanner";
 import { scopeSearchFrom } from "../timeline/momentScope";
+import { Byline } from "../sharing/Byline";
+import {
+  AuthorPhotosNotice,
+  useAuthorPhotos,
+} from "../sharing/useAuthorPhotos";
+import { isSharedJournal, journalPermissions } from "../sharing/permissions";
+import { DeleteAudioDialog } from "./DeleteAudioDialog";
 import { DeleteEntryDialog } from "./DeleteEntryDialog";
+import { DeleteVideoDialog } from "./DeleteVideoDialog";
 import "./reader.css";
 
 // One stable id so the pending toast can be resolved (closed) on settle rather
 // than lingering next to the outcome.
 const PDF_TOAST_ID = "reader-entry-pdf";
 
+type DeletableMediaKind = "audio" | "video";
+
+/**
+ * One Moment, read-only (docs/features/reader.md).
+ *
+ * It resolves the Moment, its Entry, its prompt attribution and its media as
+ * four independent queries, so supplementary context can fail without taking
+ * the Moment down with it. The media query is shared: the prose resolves its
+ * inline embeds from it, and the gallery renders whatever is left over.
+ *
+ * The PageBar carries Edit (or Write) and one `Moment actions` menu. That menu
+ * is not entry-scoped — it also deletes audio clips and videos, so it appears
+ * on a Moment with no writing at all.
+ *
+ * The full-screen viewer's open item lives in the URL as `?media=<id>`, so it
+ * survives a reload and is linkable; this component owns the history rules
+ * around it.
+ */
 export function ReaderPage() {
   const { t } = useLingui();
   const { momentId, journalId } = useParams({ strict: false }) as {
@@ -79,7 +110,15 @@ export function ReaderPage() {
   const queryClient = useQueryClient();
   const [deleteOpen, setDeleteOpen] = useState(false);
   const offline = useBootMode() === "offline-restricted";
+  const [deleteMediaOpen, setDeleteMediaOpen] = useState(false);
+  // Kept after close so the dialog keeps its title while it animates out.
+  const [mediaToDelete, setMediaToDelete] = useState<{
+    id: string;
+    kind: DeletableMediaKind;
+    title: string;
+  }>({ id: "", kind: "audio", title: "" });
   const isPdfRetryInFlight = useRef(false);
+  const isFavoriteRetryInFlight = useRef(false);
   // Carry the list-pane mode back so Back returns to the calendar or grid the
   // reader was opened from, not the plain list.
   const listSearch = {
@@ -102,6 +141,11 @@ export function ReaderPage() {
   // One media query for the whole reader: the prose resolves inline embeds from
   // it, and the gallery renders whatever is left over.
   const media = useMomentMedia(momentId, (moment.data?.media_count ?? 0) > 0);
+  const authorPhotos = useAuthorPhotos(
+    momentId,
+    moment.data?.can_edit === false,
+    media,
+  );
   // Housekeeping for device-local dictation anchors whose media is gone — the
   // reader is where a writer lands after a save that dropped a recording.
   useAnchorPruning({
@@ -147,10 +191,12 @@ export function ReaderPage() {
   // Reader detail routes reuse this component when their path parameters
   // change. A history entry pushed for one Moment must never affect a
   // deep-linked viewer for the next Moment (or for the same Moment in a
-  // different journal). Search-only updates deliberately keep this ref.
+  // different journal), and a media confirmation opened for one Moment must
+  // never submit against the next. Search-only updates deliberately keep both.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the route params intentionally trigger this reset without being read in its body.
   useEffect(() => {
     viewerPushed.current = false;
+    setDeleteMediaOpen(false);
   }, [momentId, journalId]);
 
   const setMediaParam = useCallback(
@@ -271,6 +317,66 @@ export function ReaderPage() {
       if (!momentSurvived) goBack();
     },
   });
+  // Deleting one attachment never prunes its Moment, so the reader stays where
+  // it is and simply loses the item.
+  const removeMedia = useMutation({
+    mutationFn: (mediaId: string) =>
+      deleteMomentMedia(queryClient, momentId, mediaId),
+    onSuccess: () => setDeleteMediaOpen(false),
+  });
+  const toggleFavorite = useMutation({
+    mutationFn: ({
+      entryId,
+      isFavorite: nextFavorite,
+    }: {
+      entryId: string;
+      isFavorite: boolean;
+    }) => api.setEntryFavorite(entryId, nextFavorite),
+    onSuccess: async (updatedEntry) => {
+      await queryClient.cancelQueries({
+        queryKey: queryKeys.entry(updatedEntry.id),
+      });
+      queryClient.setQueryData(queryKeys.entry(updatedEntry.id), updatedEntry);
+      queryClient.setQueryData(queryKeys.moment(momentId), (current) => {
+        if (!current || typeof current !== "object" || !("entry" in current)) {
+          return current;
+        }
+        const momentData = current as typeof moment.data;
+        if (!momentData?.entry || momentData.entry.id !== updatedEntry.id) {
+          return current;
+        }
+        return {
+          ...momentData,
+          entry: {
+            ...momentData.entry,
+            is_favorite: updatedEntry.is_favorite,
+          },
+        };
+      });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.allMoments });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.moment(momentId),
+      });
+    },
+    onSettled: () => {
+      isFavoriteRetryInFlight.current = false;
+    },
+    onError: (_error, variables) => {
+      toast.add({
+        type: "error",
+        priority: "high",
+        description: t`Couldn’t update favorite status. Try again.`,
+        actionProps: {
+          children: t`Retry`,
+          onClick: () => {
+            if (isFavoriteRetryInFlight.current) return;
+            isFavoriteRetryInFlight.current = true;
+            toggleFavorite.mutate(variables);
+          },
+        },
+      });
+    },
+  });
   const download = useMutation({
     mutationFn: async (entryId: string) => {
       const { blob, filename } = await api.downloadEntryPdf(entryId);
@@ -346,11 +452,23 @@ export function ReaderPage() {
 
   const data = moment.data;
   const entryId = data.entry?.id;
+  const isFavorite =
+    entry.data?.is_favorite ?? data.entry?.is_favorite ?? false;
   const kind = momentKind(data);
   const title = momentTitle(data);
   const journal = journals.get(data.entry?.journal_id ?? journalId);
   const hasWriting = Boolean(data.entry);
   const content = entry.data?.content_delta ?? EMPTY_DELTA;
+  // Shared journals: viewers read only; others edit and delete what the
+  // server allows (sharing plan §5.11, item 5). Every flag defaults to "yes",
+  // which is what a server without sharing means.
+  const perms = journalPermissions(journal);
+  const momentEditable = data.can_edit ?? true;
+  // Until the entry has loaded: a viewer can't change even their own.
+  const mayWrite = momentEditable && perms.can_create_entry;
+  const canEdit = hasWriting ? (entry.data?.can_edit ?? mayWrite) : mayWrite;
+  const canDeleteEntry = entry.data?.can_delete ?? mayWrite;
+  const shared = isSharedJournal(journal);
   const entryActions: AppMenuAction[] = entryId
     ? [
         {
@@ -361,28 +479,138 @@ export function ReaderPage() {
           disabled: download.isPending,
           onSelect: () => download.mutate(entryId),
         },
-        {
-          kind: "command",
-          id: "delete-entry",
-          label: offline
-            ? t`Delete entry (needs a connection)`
-            : t`Delete entry…`,
-          icon: Trash2,
-          destructive: true,
-          separatorBefore: true,
-          disabled: offline,
-          onSelect: () => {
-            if (offline) return;
-            remove.reset();
-            setDeleteOpen(true);
-          },
-        },
+        ...(canDeleteEntry
+          ? ([
+              {
+                kind: "command",
+                id: "delete-entry",
+                label: offline
+                  ? t`Delete entry (needs a connection)`
+                  : t`Delete entry…`,
+                icon: Trash2,
+                destructive: true,
+                separatorBefore: true,
+                disabled: offline,
+                onSelect: () => {
+                  if (offline) return;
+                  remove.reset();
+                  setDeleteOpen(true);
+                },
+              },
+            ] satisfies AppMenuAction[])
+          : []),
       ]
     : [];
   // Media shown inside the prose must not be repeated in the gallery.
-  const inlinePaths = hasWriting
-    ? planReaderContent(content).inlinePaths
-    : undefined;
+  const readerContent = hasWriting ? planReaderContent(content) : null;
+  const inlinePaths = readerContent?.inlinePaths;
+  // A clip the prose embeds belongs to the document, and the delete endpoint
+  // does not read the Delta — deleting one from here would leave a broken
+  // embed. Knowing which they are needs the entry in hand and readable: a
+  // pending entry has reported nothing yet, and an unreadable one falls back
+  // to plain text without saying what it embeds.
+  const inlineMediaKnown =
+    !hasWriting || (entry.isSuccess && readerContent?.renderable === true);
+  const galleryMediaOf = (kind: DeletableMediaKind) => {
+    if (!inlineMediaKnown) return [];
+    return (media.items ?? []).filter(
+      (item) =>
+        item.media_type === kind &&
+        !inlinePaths?.has(mediaPath(item.signed_url ?? "")),
+    );
+  };
+  // An item is numbered by its row among the gallery rows of its kind, so a
+  // recording still processing above it counts even though it is not on offer.
+  const deleteActions = (
+    kind: DeletableMediaKind,
+    items: MomentMediaResponse[],
+    precedingActions: number,
+    wording: (
+      n: number | null,
+      detail: string | null,
+    ) => { label: string; dialogTitle: string },
+  ): AppMenuAction[] => {
+    // Only the author adds or removes a moment's media.
+    if (!momentEditable) return [];
+    const firstReadyRow = items.findIndex(
+      (item) => !isUploadBusy(item.upload_status),
+    );
+    return items.flatMap((item, row) => {
+      if (isUploadBusy(item.upload_status)) return [];
+      let n: number | null = null;
+      let detail: string | null = null;
+      if (items.length > 1) {
+        n = row + 1;
+        detail = item.alt_text?.trim() || null;
+        if (!detail && item.duration) detail = formatClock(item.duration);
+      }
+      const { label, dialogTitle } = wording(n, detail);
+      return [
+        {
+          kind: "command",
+          id: `delete-${kind}-${item.id}`,
+          label,
+          icon: Trash2,
+          destructive: true,
+          separatorBefore: row === firstReadyRow && precedingActions > 0,
+          disabled: offline,
+          onSelect: () => {
+            if (offline) return;
+            removeMedia.reset();
+            setMediaToDelete({ id: item.id, kind, title: dialogTitle });
+            setDeleteMediaOpen(true);
+          },
+        },
+      ];
+    });
+  };
+  const audioActions = deleteActions(
+    "audio",
+    galleryMediaOf("audio"),
+    entryActions.length,
+    (n, detail) => {
+      if (n === null) {
+        return {
+          label: t`Delete audio clip…`,
+          dialogTitle: t`Delete this audio clip?`,
+        };
+      }
+      if (detail) {
+        return {
+          label: t`Delete audio clip ${n} (${detail})…`,
+          dialogTitle: t`Delete audio clip ${n} (${detail})?`,
+        };
+      }
+      return {
+        label: t`Delete audio clip ${n}…`,
+        dialogTitle: t`Delete audio clip ${n}?`,
+      };
+    },
+  );
+  const videoActions = deleteActions(
+    "video",
+    galleryMediaOf("video"),
+    entryActions.length + audioActions.length,
+    (n, detail) => {
+      if (n === null) {
+        return {
+          label: t`Delete video…`,
+          dialogTitle: t`Delete this video?`,
+        };
+      }
+      if (detail) {
+        return {
+          label: t`Delete video ${n} (${detail})…`,
+          dialogTitle: t`Delete video ${n} (${detail})?`,
+        };
+      }
+      return {
+        label: t`Delete video ${n}…`,
+        dialogTitle: t`Delete video ${n}?`,
+      };
+    },
+  );
+  const momentActions = [...entryActions, ...audioActions, ...videoActions];
 
   return (
     <article className="jv-reader">
@@ -395,26 +623,51 @@ export function ReaderPage() {
         title={<JournalBadge journal={journal} />}
         actions={
           <>
-            <Button
-              variant={hasWriting ? "secondary" : "default"}
-              onClick={edit}
-            >
-              {hasWriting ? (
-                <>
-                  <Pencil aria-hidden="true" size={15} />
-                  <Trans>Edit</Trans>
-                </>
-              ) : (
-                <>
-                  <NotebookPen aria-hidden="true" size={15} />
-                  <Trans>Write</Trans>
-                </>
-              )}
-            </Button>
-            {entryId && (
+            {entryId && momentEditable && (
+              <IconButton
+                label={
+                  offline
+                    ? t`Favorites need a connection`
+                    : isFavorite
+                      ? t`Remove from favorites`
+                      : t`Add to favorites`
+                }
+                aria-pressed={isFavorite}
+                disabled={offline || toggleFavorite.isPending}
+                onClick={() => {
+                  if (offline) return;
+                  toggleFavorite.mutate({ entryId, isFavorite: !isFavorite });
+                }}
+              >
+                <Star
+                  aria-hidden="true"
+                  size={16}
+                  fill={isFavorite ? "currentColor" : "none"}
+                />
+              </IconButton>
+            )}
+            {canEdit && (
+              <Button
+                variant={hasWriting ? "secondary" : "default"}
+                onClick={edit}
+              >
+                {hasWriting ? (
+                  <>
+                    <Pencil aria-hidden="true" size={15} />
+                    <Trans>Edit</Trans>
+                  </>
+                ) : (
+                  <>
+                    <NotebookPen aria-hidden="true" size={15} />
+                    <Trans>Write</Trans>
+                  </>
+                )}
+              </Button>
+            )}
+            {momentActions.length > 0 && (
               <AppAdaptiveMenu
-                label={t`Entry actions`}
-                actions={entryActions}
+                label={t`Moment actions`}
+                actions={momentActions}
               />
             )}
           </>
@@ -432,6 +685,23 @@ export function ReaderPage() {
         />
       )}
 
+      <DeleteAudioDialog
+        open={deleteMediaOpen && mediaToDelete.kind === "audio"}
+        title={mediaToDelete.title}
+        onOpenChange={setDeleteMediaOpen}
+        deleting={removeMedia.isPending}
+        failed={removeMedia.isError}
+        onConfirm={() => removeMedia.mutate(mediaToDelete.id)}
+      />
+      <DeleteVideoDialog
+        open={deleteMediaOpen && mediaToDelete.kind === "video"}
+        title={mediaToDelete.title}
+        onOpenChange={setDeleteMediaOpen}
+        deleting={removeMedia.isPending}
+        failed={removeMedia.isError}
+        onConfirm={() => removeMedia.mutate(mediaToDelete.id)}
+      />
+
       <div className="jv-reader__scroll">
         <div className="jv-reader__column">
           <EntryHeader
@@ -443,12 +713,21 @@ export function ReaderPage() {
             title={
               title ? <h1 className="jv-entry-title">{title}</h1> : undefined
             }
+            byline={
+              shared ? (
+                <Byline
+                  author={entry.data?.author ?? data.author}
+                  lastEditedBy={entry.data?.last_edited_by}
+                />
+              ) : undefined
+            }
           />
 
           {prompt.data && <PromptBanner text={prompt.data.text} readOnly />}
 
+          {authorPhotos.missing && <AuthorPhotosNotice author={data.author} />}
+
           <MomentMediaGallery
-            moment={data}
             media={media}
             excludePaths={inlinePaths}
             onOpenItem={openViewer}
@@ -475,7 +754,10 @@ export function ReaderPage() {
               plainText={entry.data?.content_plain_text}
               // Inline sources are signed URLs inside the document, so a stale
               // signature is recovered by refetching the entry.
-              onMediaError={() => void entry.refetch()}
+              onMediaError={(src) => {
+                void entry.refetch();
+                void authorPhotos.check(src);
+              }}
               onImageActivate={openInlineImage}
             />
           )}
@@ -503,11 +785,15 @@ export function ReaderPage() {
                       ? t`This moment has photos but no writing`
                       : t`Nothing written yet`
                 }
-                description={t`Add an entry whenever you are ready.`}
+                description={
+                  canEdit ? t`Add an entry whenever you are ready.` : undefined
+                }
                 action={
-                  <Button variant="default" onClick={edit}>
-                    <Trans>Write about this moment</Trans>
-                  </Button>
+                  canEdit ? (
+                    <Button variant="default" onClick={edit}>
+                      <Trans>Write about this moment</Trans>
+                    </Button>
+                  ) : undefined
                 }
               />
             </div>

@@ -293,6 +293,16 @@ the same draft, placeholder, cancellation, processing-poll, and durable-media
 rules as device upload. The asset endpoint is paged, newest-first, and has no
 server filtering; do not invent one in the client.
 
+Uploaded image files may offer `DateTimeOriginal` and GPS suggestions. The
+browser reads EXIF from the original file locally; it does not send EXIF as a
+separate upload. The first available capture date and first GPS-bearing image in
+selection order are offered separately. Accepting a suggestion is explicit and
+never silently replaces existing Moment metadata. A per-device switch is under
+Settings → Appearance → Personalize. When the photo's UTC offset matches the
+browser's time zone at capture, the suggestion uses that named zone. Otherwise
+it keeps the photo's fixed offset (for example, `+02:00`), which is shown on the
+date suggestion and stored with the entry. Immich media is outside this feature.
+
 ## Voice notes
 
 The Voice note control (a microphone toggle at the end of the Insert group, after
@@ -454,9 +464,17 @@ entry whose only media is inline photos keeps no tray, as before.
 `delete_orphaned_media_for_delta` (old sources minus new) never sees it. Deleting
 prose must never delete a recording; removal is an explicit action. An audio
 attachment still in the tray has a confirmed "Delete voice note" action. It
-deletes the server media directly, then refreshes the Moment and media list;
-an audio item already placed inline is removed through the existing prose-save
-orphan path so the document cannot retain a broken embed.
+deletes the server media through `deleteMomentMedia`, shared with the reader.
+Both surfaces treat a 404 as done. Both wait for the Moment and its media list
+to refetch before the confirmation closes, so the tile is gone when the dialog
+goes. Moment lists, Calendar and the media library refresh in the background.
+The tray loads nothing for a Moment whose `media_count` is zero. An audio item
+already placed inline is removed through the existing prose-save orphan path so
+the document cannot retain a broken embed. The reader offers the
+same deletion from its PageBar menu, under the same rule
+([reader.md](reader.md), "Audio clips and videos"), so a writer does not have
+to open the editor to be rid of a recording. The reader deletes an attached
+video the same way; the tray offers no delete for one.
 
 **Server processing.** libmagic reports `video/webm` / `video/mp4` for an
 audio-only container, so the worker decides audio-vs-video from the streams
@@ -533,8 +551,14 @@ retired.
 ## Conflicts, errors, and metadata
 
 For existing Entries, send expected_updated_at. A 409 leaves writing intact and
-offers Save anyway without that version. There is no merge or diff because the
-backend has no history. Do not send the version for a draft Entry this session
+offers Copy my text, Open saved version, Save as new entry (someone else's
+entry becomes a new one of yours, without their media) and Save anyway, which overwrites. For your own entry that request
+leaves out `expected_updated_at`; for someone else's it sends the 409's
+`current_updated_at`. The message names `last_edited_by` when the server sends
+it. It scrolls into view after every refused save, since it sits
+below the prose. There is no merge or diff because the backend has no history. Editing
+someone else's entry saves only its title and text; see
+[sharing.md](sharing.md). Do not send the version for a draft Entry this session
 created. A draft reopened from [Drafts](drafts.md) does send it, because another
 device may have changed or published it.
 

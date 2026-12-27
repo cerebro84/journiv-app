@@ -100,6 +100,10 @@ const DraftsPage = lazyRouteComponent(
   () => import("../../features/drafts/DraftsPage"),
   "DraftsPage",
 );
+const FavoritesPage = lazyRouteComponent(
+  () => import("../../features/favorites/FavoritesPage"),
+  "FavoritesPage",
+);
 
 function NothingSelected() {
   const { t } = useLingui();
@@ -247,7 +251,13 @@ const readerSearch = (
  */
 const editorSearch = (
   search: Record<string, unknown>,
-): { q: string; draft?: string; prompt?: string; fromDrafts?: true } => ({
+): {
+  q: string;
+  date?: string;
+  draft?: string;
+  prompt?: string;
+  fromDrafts?: true;
+} => ({
   ...timelineSearch(search),
   draft:
     typeof search.draft === "string" && UUID.test(search.draft)
@@ -537,6 +547,25 @@ const draftsRoute = createRoute({
   validateSearch: timelineSearch,
   component: DraftsRoute,
 });
+/** Favorites uses the same wide one-component workspace as Drafts; clicking a
+ *  row opens the entry in the ordinary reader. */
+function FavoritesRoute() {
+  const { t } = useLingui();
+  return (
+    <Suspense
+      fallback={<WorkspacePaneFallback label={t`Loading Favorites…`} />}
+    >
+      <FavoritesPage />
+    </Suspense>
+  );
+}
+FavoritesRoute.preload = FavoritesPage.preload;
+const favoritesRoute = createRoute({
+  getParentRoute: () => protectedRoute,
+  path: "/favorites",
+  validateSearch: timelineSearch,
+  component: FavoritesRoute,
+});
 /** Insights is a wide analysis workspace like Library, but read-only: one
  *  component, no detail pane, no `Workspace`. `tab` selects the Overview / Mood /
  *  Journals panel; `period` is the shared "Trend period" for the range-based
@@ -811,6 +840,7 @@ const routeTree = rootRoute.addChildren([
     insightsRoute,
     atlasRoute,
     atlasPlaceRoute,
+    favoritesRoute,
     draftsRoute,
     settingsPeopleRoute,
     settingsMoodsRoute,

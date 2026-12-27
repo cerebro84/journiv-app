@@ -26,7 +26,14 @@ from starlette.background import BackgroundTask
 
 from app.api.dependencies import get_current_user, get_current_user_detached
 from app.core import database as database_module
-from app.core.celery_app import celery_app
+from app.core.access.client_features import count_memberships_for_this_request
+from app.core.celery_app import (
+    BACKGROUND_WORKER_NOT_CONFIGURED_DETAIL,
+    BACKGROUND_WORKER_UNREACHABLE_DETAIL,
+    BROKER_UNAVAILABLE_ERRORS,
+    celery_app,
+    is_celery_broker_configured,
+)
 from app.core.config import settings
 from app.core.exceptions import (
     FileTooLargeError,
@@ -65,7 +72,7 @@ from app.services.media_service import (
     ImmichIntegrationInactiveError,
     ImmichIntegrationNotConnectedError,
 )
-from app.services.moment_lookup import MomentNotFoundError
+from app.services.moment_lookup import MomentNotFoundError, get_editable_moment
 
 
 async def _close_httpx_stream(response: httpx.Response) -> None:
@@ -76,6 +83,17 @@ file_logger = logging.getLogger(LogCategory.FILE_UPLOADS.value)
 error_logger = logging.getLogger(LogCategory.ERRORS.value)
 
 router = APIRouter(prefix="/media", tags=["media"])
+
+
+def _author_integration_unavailable() -> HTTPException:
+    """Another member's Immich photo, and their Immich isn't connected."""
+    return HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail={
+            "code": "author_integration_unavailable",
+            "message": "This photo is stored in its author's Immich, which isn't connected",
+        },
+    )
 
 
 def _get_media_service():
@@ -99,6 +117,8 @@ def _handle_batch_sign_errors(batch_response: MediaBatchSignResponse) -> None:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=error.error
             )
+        elif error_msg == "author_integration_unavailable":
+            raise _author_integration_unavailable()
         elif "not active" in error_msg or "integration" in error_msg:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -230,22 +250,31 @@ async def upload_media(
         full_file_path = result["full_file_path"]
 
         if media_record and full_file_path:
-            try:
-                celery_app.send_task(
-                    "app.tasks.media.process_media_upload",
-                    args=[str(media_record.id), full_file_path, str(current_user.id)]
-                )
-            except Exception as e:
-                error_logger.error(
-                    "Failed to queue media processing task - media will remain in PENDING state",
+            if not is_celery_broker_configured():
+                file_logger.warning(
+                    "Skipping background media processing: Celery broker is not configured",
                     extra={
                         "user_id": str(current_user.id),
                         "media_id": str(media_record.id),
-                        "error": str(e),
-                        "error_type": type(e).__name__
                     },
-                    exc_info=True
                 )
+            else:
+                try:
+                    celery_app.send_task(
+                        "app.tasks.media.process_media_upload",
+                        args=[str(media_record.id), full_file_path, str(current_user.id)]
+                    )
+                except Exception as e:
+                    error_logger.error(
+                        "Failed to queue media processing task - media will remain in PENDING state",
+                        extra={
+                            "user_id": str(current_user.id),
+                            "media_id": str(media_record.id),
+                            "error": str(e),
+                            "error_type": type(e).__name__
+                        },
+                        exc_info=True
+                    )
 
         response = MomentMediaResponse.model_validate(media_record)
         return attach_signed_urls_with_original_fallback(
@@ -452,6 +481,8 @@ async def get_media_signed(
         settings.secret_key,
     ):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid signature")
+    # The signature grants access; media elements can't send X-Journiv-Features
+    count_memberships_for_this_request()
 
     media_service = _get_media_service()
     try:
@@ -476,6 +507,8 @@ async def get_media_signed(
                     status_code=status.HTTP_404_NOT_FOUND,
                     detail="Ente media is served via the Ente integration proxy",
                 )
+            # Immich media is fetched with its author's integration
+            author_id = media_service.media_author_id(session, media)
 
             # For internal media, fetch file info while we have the session
             if has_local_file or external_provider != "immich":
@@ -499,7 +532,7 @@ async def get_media_signed(
                 # fetch_proxy_asset manages its own DB session for credential lookup
                 # Session is closed before streaming begins
                 response = await fetch_proxy_asset(
-                    user_id=uid,
+                    user_id=author_id,
                     provider=IntegrationProvider.IMMICH,
                     asset_id=external_asset_id,
                     variant="original",
@@ -508,6 +541,8 @@ async def get_media_signed(
             except ImmichAssetNotFoundError:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Media not found") from None
             except ValueError as e:
+                if author_id != uid:
+                    raise _author_integration_unavailable() from None
                 raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from None
             except Exception as e:
                 error_logger.exception(f"Proxy original failed: {e}")
@@ -517,11 +552,13 @@ async def get_media_signed(
                 if response.status_code in (401, 403):
                     from app.integrations.router import _update_integration_error_state
 
-                    log_warning(f"Invalid Immich token for user {uid}")
+                    log_warning(f"Invalid Immich token for user {author_id}")
                     await _update_integration_error_state(
-                        uid, IntegrationProvider.IMMICH, "Authentication failed"
+                        author_id, IntegrationProvider.IMMICH, "Authentication failed"
                     )
                 await _close_httpx_stream(response)
+                if response.status_code in (401, 403) and author_id != uid:
+                    raise _author_integration_unavailable()
                 # Map proxied status codes
                 if response.status_code == 404:
                      raise HTTPException(status_code=404, detail="Media not found")
@@ -638,6 +675,8 @@ async def get_media_thumbnail_signed(
         settings.secret_key,
     ):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid signature")
+    # The signature grants access; media elements can't send X-Journiv-Features
+    count_memberships_for_this_request()
 
     media_service = _get_media_service()
     try:
@@ -652,6 +691,7 @@ async def get_media_thumbnail_signed(
             external_provider = media.external_provider
             external_asset_id = media.external_asset_id
             has_local_thumbnail = bool(media.thumbnail_path)
+            author_id = media_service.media_author_id(session, media)
 
             # For internal media, fetch thumbnail path while we have the session
             if has_local_thumbnail or external_provider != "immich":
@@ -669,11 +709,16 @@ async def get_media_thumbnail_signed(
                 # fetch_proxy_asset manages its own DB session for credential lookup
                 # Session is closed before streaming begins
                 response = await fetch_proxy_asset(
-                    user_id=uid,
+                    user_id=author_id,
                     provider=IntegrationProvider.IMMICH,
                     asset_id=external_asset_id,
                     variant="thumbnail",
                 )
+            except ValueError:
+                if author_id != uid:
+                    raise _author_integration_unavailable() from None
+                error_logger.exception("Proxy thumbnail failed")
+                raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to fetch thumbnail") from None
             except Exception as e:
                  error_logger.exception(f"Proxy thumbnail failed: {e}")
                  raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to fetch thumbnail") from e
@@ -682,11 +727,13 @@ async def get_media_thumbnail_signed(
                 if response.status_code in (401, 403):
                     from app.integrations.router import _update_integration_error_state
 
-                    log_warning(f"Invalid Immich token for user {uid}")
+                    log_warning(f"Invalid Immich token for user {author_id}")
                     await _update_integration_error_state(
-                        uid, IntegrationProvider.IMMICH, "Authentication failed"
+                        author_id, IntegrationProvider.IMMICH, "Authentication failed"
                     )
                 await _close_httpx_stream(response)
+                if response.status_code in (401, 403) and author_id != uid:
+                    raise _author_integration_unavailable()
                 # If 404/401, we might want to try refreshing or just fail
                 raise HTTPException(status_code=response.status_code, detail="Thumbnail not found in provider")
 
@@ -884,6 +931,16 @@ async def import_from_immich_async(
     from app.models.integration import ImportMode
     from app.services.import_job_service import ImportJobService
 
+    if not is_celery_broker_configured():
+        file_logger.warning(
+            "Immich import rejected: Celery broker is not configured",
+            extra={"user_id": str(current_user.id), "moment_id": str(request.moment_id)},
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=BACKGROUND_WORKER_NOT_CONFIGURED_DETAIL,
+        )
+
     try:
         # 1. Verify Immich integration exists and is active
         media_service = _get_media_service()
@@ -892,16 +949,15 @@ async def import_from_immich_async(
         )
 
         # 2. Verify moment exists
-        from app.models.moment import Moment
+        from app.services.moment_lookup import MomentNotFoundError, get_editable_moment
 
-        moment = session.exec(
-            select(Moment).where(Moment.id == request.moment_id, Moment.user_id == current_user.id)
-        ).first()
-        if not moment:
+        try:
+            get_editable_moment(session, current_user.id, request.moment_id)
+        except MomentNotFoundError:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Moment not found"
-            )
+            ) from None
 
         # 3. Create job and process asynchronously via Celery
         import_service = ImportJobService(session)
@@ -978,6 +1034,22 @@ async def import_from_immich_async(
                     f"Starting Immich import job (link-only): {len(request.asset_ids)} assets",
                     extra={"user_id": str(current_user.id), "asset_count": len(request.asset_ids)}
                 )
+            except BROKER_UNAVAILABLE_ERRORS as e:
+                file_logger.warning(
+                    "Celery broker unavailable while dispatching Immich link-only import job",
+                    extra={"user_id": str(current_user.id), "job_id": str(job.id), "error": str(e)},
+                )
+                try:
+                    job.mark_failed(BACKGROUND_WORKER_UNREACHABLE_DETAIL)
+                    session.add(job)
+                    session.commit()
+                except Exception:
+                    session.rollback()
+                    file_logger.error("Failed to update job status after dispatch failure", extra={"job_id": str(job.id)})
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail=BACKGROUND_WORKER_UNREACHABLE_DETAIL,
+                ) from None
             except Exception as e:
                 file_logger.error(
                     "Failed to dispatch Immich link-only import job",
@@ -1004,6 +1076,26 @@ async def import_from_immich_async(
                     f"Starting Immich import job (copy mode): {len(request.asset_ids)} assets",
                     extra={"user_id": str(current_user.id), "asset_count": len(request.asset_ids)}
                 )
+            except BROKER_UNAVAILABLE_ERRORS as e:
+                file_logger.warning(
+                    "Celery broker unavailable while dispatching Immich copy import job",
+                    extra={"user_id": str(current_user.id), "job_id": str(job.id), "error": str(e)},
+                )
+                job.mark_failed(BACKGROUND_WORKER_UNREACHABLE_DETAIL)
+                session.add(job)
+                try:
+                    session.commit()
+                except Exception:
+                    session.rollback()
+                    file_logger.error(
+                        "Failed to update job status after dispatch failure",
+                        extra={"user_id": str(current_user.id), "job_id": str(job.id)},
+                        exc_info=True
+                    )
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail=BACKGROUND_WORKER_UNREACHABLE_DETAIL,
+                ) from None
             except Exception as e:
                 file_logger.error(
                     "Failed to dispatch Immich copy import job",
@@ -1122,7 +1214,8 @@ async def repair_immich_thumbnails(
     """
     Repair missing thumbnails for Immich media.
     """
-    from app.models.moment import Moment, MomentMedia
+    from app.core.access import media_authored_by
+    from app.models.moment import MomentMedia
 
     try:
         # Verify Immich integration exists and is active
@@ -1132,8 +1225,7 @@ async def repair_immich_thumbnails(
         # Find MomentMedia records that need thumbnail repair
         media_to_repair = session.exec(
             select(MomentMedia)
-            .join(Moment, col(Moment.id) == col(MomentMedia.moment_id))
-            .where(col(Moment.user_id) == current_user.id)
+            .where(media_authored_by(current_user.id))
             .where(MomentMedia.external_provider == "immich")
             .where(col(MomentMedia.external_asset_id).is_not(None))
             .where(
@@ -1150,11 +1242,30 @@ async def repair_immich_thumbnails(
             }
 
         # Schedule background task using Celery to ensure fresh DB session
+        if not is_celery_broker_configured():
+            file_logger.warning(
+                "Immich thumbnail repair rejected: Celery broker is not configured",
+                extra={"user_id": str(current_user.id)},
+            )
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=BACKGROUND_WORKER_NOT_CONFIGURED_DETAIL,
+            )
+
         try:
             celery_app.send_task(
                 "app.tasks.immich.repair_thumbnails",
                 args=[str(current_user.id), [str(m.external_asset_id) for m in media_to_repair if m.external_asset_id]]
             )
+        except BROKER_UNAVAILABLE_ERRORS as e:
+            file_logger.warning(
+                "Celery broker unavailable while dispatching Immich thumbnail repair job",
+                extra={"user_id": str(current_user.id), "error": str(e)},
+            )
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=BACKGROUND_WORKER_UNREACHABLE_DETAIL,
+            ) from None
         except Exception as e:
             file_logger.error(
                 "Failed to dispatch Immich thumbnail repair job",
@@ -1279,7 +1390,7 @@ async def attach_ente(
     """
     from app.models.enums import UploadStatus
     from app.models.integration import Integration, IntegrationProvider
-    from app.models.moment import Moment, MomentMedia
+    from app.models.moment import MomentMedia
 
     # 1. Ente must be usable from this instance, by either custody mode:
     #    - share-link mode (phase 1): an active server-side connection row
@@ -1303,16 +1414,13 @@ async def attach_ente(
             detail="Ente is not configured on this server (ENTE_BASE_URL is not set) and no Ente connection exists",
         )
 
-    # 2. The moment must belong to this user.
-    moment = session.exec(
-        select(Moment).where(
-            Moment.id == request.moment_id, Moment.user_id == current_user.id
-        )
-    ).first()
-    if not moment:
+    # 2. The moment must be the caller's and theirs to edit (access layer).
+    try:
+        get_editable_moment(session, current_user.id, request.moment_id)
+    except MomentNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Moment not found"
-        )
+        ) from None
 
     # 3. One reference row per asset. upload_status=COMPLETED: an external
     # link needs no processing, and the CheckConstraint only requires

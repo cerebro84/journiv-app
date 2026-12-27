@@ -5,6 +5,7 @@ import { type CSSProperties, useEffect, useId, useState } from "react";
 import { Button } from "../../../components/ui/button";
 import { Input } from "../../../components/ui/input";
 import { NativeSelect } from "../../../components/ui/native-select";
+import { Switch } from "../../../components/ui/switch";
 import { Textarea } from "../../../components/ui/textarea";
 import {
   ToggleGroup,
@@ -18,11 +19,21 @@ import {
 import { exportThemeCss } from "../../theme/exportThemeCss";
 import { FONT_OPTIONS } from "../../theme/fonts";
 import { parseThemeCss, ThemeParseError } from "../../theme/parseThemeCss";
-import type { BundledFont } from "../../theme/types";
+import type { BundledFont, TitleSize } from "../../theme/types";
 import { usePersonalization } from "../../theme/usePersonalization";
+import {
+  photoExifSuggestionsEnabled,
+  setPhotoExifSuggestionsEnabled,
+} from "../../../lib/photoExifPreference";
 import { SettingsRow, SettingsSection } from "../SettingsSection";
 
 const SIZE_STEPS = [0.92, 0.96, 1, 1.08, 1.18];
+
+const TITLE_SIZE_OPTIONS: { value: TitleSize; label: MessageDescriptor }[] = [
+  { value: "compact", label: msg`Compact` },
+  { value: "default", label: msg`Default` },
+  { value: "large", label: msg`Large` },
+];
 
 type ImportNote = { notes: MessageDescriptor[] };
 
@@ -54,12 +65,18 @@ export function PersonalizeSection() {
     null,
   );
 
+  const [exifSuggestions, setExifSuggestions] = useState(
+    photoExifSuggestionsEnabled,
+  );
+  const [exifSettingsError, setExifSettingsError] = useState(false);
+
   useEffect(() => {
     setAccentText(p.theme.light.brand ?? "");
     setAccentError(null);
   }, [p.theme.light.brand]);
 
   const currentScale = p.theme.editorFontScale ?? 1;
+  const currentTitleSize = p.theme.titleSize ?? "default";
 
   const applyImport = () => {
     setImportError(null);
@@ -172,6 +189,32 @@ export function PersonalizeSection() {
       </SettingsRow>
 
       <SettingsRow
+        label={t`Suggest photo date and location`}
+        htmlFor="photo-exif-suggestions"
+        description={t`Read photo metadata in your browser while writing. It is not uploaded separately, and nothing changes until you accept a suggestion.`}
+        inline
+      >
+        <Switch
+          id="photo-exif-suggestions"
+          checked={exifSuggestions}
+          onCheckedChange={(checked) => {
+            const enabled = checked === true;
+            try {
+              setPhotoExifSuggestionsEnabled(enabled);
+              setExifSuggestions(enabled);
+              setExifSettingsError(false);
+            } catch {
+              setExifSettingsError(true);
+            }
+          }}
+        />
+        {exifSettingsError && (
+          <p className="jv-settings__alert" role="alert">
+            <Trans>This preference couldn’t be saved in this browser.</Trans>
+          </p>
+        )}
+      </SettingsRow>
+      <SettingsRow
         label={t`Text size`}
         description={t`Reader and editor prose only.`}
       >
@@ -190,6 +233,28 @@ export function PersonalizeSection() {
           {SIZE_STEPS.map((scale) => (
             <ToggleGroupItem key={scale} value={String(scale)}>
               {Math.round(scale * 100)}%
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </SettingsRow>
+
+      <SettingsRow
+        label={t`Title size`}
+        description={t`Entry title in the reader and editor.`}
+      >
+        <ToggleGroup
+          spacing={0}
+          variant="outline"
+          size="sm"
+          aria-label={t`Title size`}
+          value={[currentTitleSize]}
+          onValueChange={([next]) => {
+            if (next) p.setTitleSize(next as TitleSize);
+          }}
+        >
+          {TITLE_SIZE_OPTIONS.map((option) => (
+            <ToggleGroupItem key={option.value} value={option.value}>
+              {t(option.label)}
             </ToggleGroupItem>
           ))}
         </ToggleGroup>

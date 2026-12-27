@@ -59,7 +59,9 @@ confirmation.
 - Profile uses current-user and user-settings queries for display name and
   timezone; email and avatar remain read-only until API support exists.
 - Security is capability-aware: local accounts can change password, OIDC users
-  see provider guidance. Every account type can permanently delete itself via
+  see provider guidance. A password change uses `POST /auth/change-password`:
+  it signs out every other device and adopts the new access token and refresh
+  cookie it returns, so this browser stays signed in. Every account type can permanently delete itself via
   `DELETE /users/me`; deletion requires the exact typed `DELETE` confirmation,
   clears the local session only after a success response, then returns to login.
   An uncertain request stays open with an honest retry/sign-in message because
@@ -92,7 +94,9 @@ confirmation.
   and shown on the finished job's details overlay. A PDF export makes one PDF
   per journal: a single journal downloads as a bare `.pdf`, several as a `.zip`
   (the download action says which, from the job's `result_data.pdf_count`). It
-  adds one option, "Include Moments without an entry" (`include_entryless`, off
+  supports an optional inclusive calendar date range (`start_date` / `end_date`,
+  compared against each Moment's local `logged_date_tz` and printed on the cover
+  page when set) and adds "Include Moments without an entry" (`include_entryless`, off
   by default), offered only under the Everything scope because such Moments
   belong to no journal and become a separate "Moments without an entry" PDF. A
   journal over the server's entry limit (`PDF_EXPORT_MAX_ENTRIES_PER_JOURNAL`)
@@ -119,6 +123,10 @@ confirmation.
   refreshed when the run stops. The header pill reads Disabled, Syncing,
   Attention needed, Not yet synced, Synced with warnings (last run `partial`)
   or Synced. Rebuild vault is confirmed with its cost but is not destructive.
+- Appearance → Personalize includes a per-device preference for suggesting
+  photo dates and GPS from uploaded image files. Parsing stays in the browser,
+  and extracted values are only saved when the writer accepts an editor
+  suggestion.
 - Support reads available public version/config/license information. Administration
   owns version checking and Plus license registration: it shows cached update
   state, controls automatic checks, permits a rate-limit-aware manual check,

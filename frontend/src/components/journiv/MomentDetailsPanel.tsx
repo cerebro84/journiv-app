@@ -9,20 +9,27 @@ import type {
   LocationResult,
   MomentMoodActivityInput,
   MomentResponse,
-  WeatherData,
 } from "../../api/generated/types.gen";
 import { queryKeys } from "../../api/query/keys";
 import {
   activitiesQuery,
+  activityGroupsQuery,
   moodsQuery,
   peopleQuery,
   tagSearchQuery,
+  userSettingsQuery,
 } from "../../api/query/options";
 import {
   coordinateLabel,
   geolocationErrorMessage,
   getCurrentPosition,
 } from "../../lib/geolocation";
+import {
+  formatMomentWeather,
+  formatWeatherSummary,
+  normalizeTemperatureUnit,
+  type TemperatureUnit,
+} from "../../lib/weather";
 import { Button } from "../ui/button";
 import { IconButton } from "../ui/icon-button";
 import { Input } from "../ui/input";
@@ -104,10 +111,7 @@ export type MomentDetailsPanelProps = {
   hasImmichMedia?: boolean;
 };
 
-/** Free-text weather summary, matching the seed-data shape ("Clear 14°C"). */
-export function formatWeatherSummary(weather: WeatherData): string {
-  return `${weather.condition} ${Math.round(weather.temp_c)}°C`;
-}
+export { formatWeatherSummary };
 
 /** The `location_json` the backend stores — documented keys only, no coords derived. */
 function locationJson(result: LocationResult): Record<string, unknown> {
@@ -135,6 +139,7 @@ async function fetchAndStoreWeather(
   coords: { latitude: number; longitude: number },
   loggedAtUtc: string,
   loggedTimezone: string,
+  temperatureUnit: TemperatureUnit,
 ): Promise<{ disabledMessage?: string; weatherError?: string }> {
   const response = await api.fetchWeather({
     latitude: coords.latitude,
@@ -143,7 +148,7 @@ async function fetchAndStoreWeather(
     entry_timezone: loggedTimezone,
   });
   if (!("weather" in response)) return { disabledMessage: response.message };
-  const summary = formatWeatherSummary(response.weather);
+  const summary = formatWeatherSummary(response.weather, temperatureUnit);
   await runWithMoment((id) =>
     api.updateMoment(id, {
       weather_summary: summary,
@@ -370,6 +375,7 @@ function ActivitiesSection({ moment, disabled, runWithMoment }: SectionProps) {
   const [filter, setFilter] = useState("");
   const queryClient = useQueryClient();
   const activities = useQuery(activitiesQuery());
+  const activityGroups = useQuery(activityGroupsQuery());
 
   // `mood_activity` is a full-replace set that can also hold Daylio-import
   // mood pairings this UI never creates; toggling one activity must leave
@@ -458,11 +464,39 @@ function ActivitiesSection({ moment, disabled, runWithMoment }: SectionProps) {
   };
 
   const term = filter.trim().toLowerCase();
-  const shown = term
-    ? (activities.data ?? []).filter((activity) =>
-        activity.name.toLowerCase().includes(term),
-      )
-    : (activities.data ?? []);
+  const matches = (activity: ActivityResponse) =>
+    !term || activity.name.toLowerCase().includes(term);
+  const available = activities.data ?? [];
+  const groupedActivities = (activityGroups.data ?? []).map((group) => ({
+    id: group.id,
+    name: group.name,
+    activities: available
+      .filter((activity) => activity.group_id === group.id && matches(activity))
+      .sort(compareActivityPosition),
+  }));
+  const knownGroupIds = new Set(groupedActivities.map((group) => group.id));
+  const unlistedActivities = available
+    .filter(
+      (activity) =>
+        activity.group_id &&
+        !knownGroupIds.has(activity.group_id) &&
+        matches(activity),
+    )
+    .sort(
+      (a, b) =>
+        (a.group_id ?? "").localeCompare(b.group_id ?? "") ||
+        compareActivityPosition(a, b),
+    );
+  const ungroupedActivities = available
+    .filter((activity) => !activity.group_id && matches(activity))
+    .sort(compareActivityPosition);
+  const shownCount =
+    groupedActivities.reduce(
+      (count, group) => count + group.activities.length,
+      0,
+    ) +
+    unlistedActivities.length +
+    ungroupedActivities.length;
 
   return (
     <section className="jv-details__section">
@@ -503,25 +537,84 @@ function ActivitiesSection({ moment, disabled, runWithMoment }: SectionProps) {
               onChange={(event) => setFilter(event.target.value)}
             />
           )}
-          <div className="jv-details__options">
-            {shown.map((activity: ActivityResponse) => (
-              <button
-                key={activity.id}
-                type="button"
-                className="jv-details__option"
-                aria-pressed={selected.has(activity.id)}
-                disabled={busy}
-                onClick={() => toggle(activity.id, !selected.has(activity.id))}
-              >
-                <EntityGlyph
-                  icon={activity.icon}
-                  color={activity.color}
-                  size={12}
-                />
-                {activity.name}
-              </button>
-            ))}
-            {shown.length === 0 && (
+          <div className="jv-details__options jv-details__options--activities">
+            {groupedActivities.map(
+              (group) =>
+                group.activities.length > 0 && (
+                  <fieldset
+                    className="jv-details__activity-group"
+                    key={group.id}
+                  >
+                    <legend className="jv-caption">{group.name}</legend>
+                    {group.activities.map((activity) => (
+                      <ActivityOption
+                        key={activity.id}
+                        activity={activity}
+                        selected={selected.has(activity.id)}
+                        disabled={busy}
+                        onToggle={toggle}
+                      />
+                    ))}
+                  </fieldset>
+                ),
+            )}
+            {activityGroups.isPending && !activities.isLoading && (
+              <div role="status" aria-label={t`Loading activity groups`}>
+                <Skeleton height="1.75rem" />
+              </div>
+            )}
+            {activityGroups.isError && (
+              <StatusView
+                role="alert"
+                tone="danger"
+                title={t`Activity groups didn't load`}
+                action={
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => activityGroups.refetch()}
+                  >
+                    <Trans>Try again</Trans>
+                  </Button>
+                }
+              />
+            )}
+            {unlistedActivities.length > 0 &&
+              (activityGroups.data !== undefined || activityGroups.isError) && (
+                <fieldset className="jv-details__activity-group">
+                  <legend className="jv-caption">
+                    {activityGroups.isError
+                      ? t`Grouped activities`
+                      : t`Other activities`}
+                  </legend>
+                  {unlistedActivities.map((activity) => (
+                    <ActivityOption
+                      key={activity.id}
+                      activity={activity}
+                      selected={selected.has(activity.id)}
+                      disabled={busy}
+                      onToggle={toggle}
+                    />
+                  ))}
+                </fieldset>
+              )}
+            {ungroupedActivities.length > 0 && (
+              <fieldset className="jv-details__activity-group">
+                <legend className="jv-caption">
+                  <Trans>Without a group</Trans>
+                </legend>
+                {ungroupedActivities.map((activity) => (
+                  <ActivityOption
+                    key={activity.id}
+                    activity={activity}
+                    selected={selected.has(activity.id)}
+                    disabled={busy}
+                    onToggle={toggle}
+                  />
+                ))}
+              </fieldset>
+            )}
+            {shownCount === 0 && (
               <p className="jv-caption">
                 <Trans>No activities matched “{filter.trim()}”.</Trans>
               </p>
@@ -535,6 +628,35 @@ function ActivitiesSection({ moment, disabled, runWithMoment }: SectionProps) {
         </p>
       )}
     </section>
+  );
+}
+
+function compareActivityPosition(a: ActivityResponse, b: ActivityResponse) {
+  return (a.position ?? 0) - (b.position ?? 0) || a.name.localeCompare(b.name);
+}
+
+function ActivityOption({
+  activity,
+  selected,
+  disabled,
+  onToggle,
+}: {
+  activity: ActivityResponse;
+  selected: boolean;
+  disabled: boolean;
+  onToggle: (id: string, checked: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="jv-details__option"
+      aria-pressed={selected}
+      disabled={disabled}
+      onClick={() => onToggle(activity.id, !selected)}
+    >
+      <EntityGlyph icon={activity.icon} color={activity.color} size={12} />
+      {activity.name}
+    </button>
   );
 }
 
@@ -556,6 +678,10 @@ function LocationSection({
   runWithMoment,
 }: SectionProps & { loggedAtUtc: string; loggedTimezone: string }) {
   const { t } = useLingui();
+  const settings = useQuery(userSettingsQuery());
+  const temperatureUnit = normalizeTemperatureUnit(
+    settings.data?.temperature_unit,
+  );
   const [query, setQuery] = useState("");
   const search = useMutation({
     mutationFn: (value: string) => api.searchLocation(value),
@@ -607,6 +733,7 @@ function LocationSection({
           place,
           loggedAtUtc,
           loggedTimezone,
+          temperatureUnit,
         );
       } catch {
         // The location write already succeeded. Keep that mutation successful
@@ -748,6 +875,10 @@ function WeatherSection({
   runWithMoment,
 }: SectionProps & { loggedAtUtc: string; loggedTimezone: string }) {
   const { t } = useLingui();
+  const settings = useQuery(userSettingsQuery());
+  const temperatureUnit = normalizeTemperatureUnit(
+    settings.data?.temperature_unit,
+  );
   const [manual, setManual] = useState("");
   const [disabledMessage, setDisabledMessage] = useState<string | null>(null);
   const hasCoords =
@@ -765,6 +896,7 @@ function WeatherSection({
         },
         loggedAtUtc,
         loggedTimezone,
+        temperatureUnit,
       );
       if (off) setDisabledMessage(off);
     },
@@ -772,12 +904,15 @@ function WeatherSection({
   const saveManual = useMutation({
     mutationFn: (value: string) =>
       runWithMoment((id) =>
-        api.updateMoment(id, { weather_summary: value || null }),
+        api.updateMoment(id, {
+          weather_summary: value || null,
+          weather_json: null,
+        }),
       ),
     onSuccess: () => setManual(""),
   });
 
-  const current = moment?.weather_summary?.trim() || null;
+  const current = moment ? formatMomentWeather(moment, temperatureUnit) : null;
   const busy = disabled || fetchWeather.isPending || saveManual.isPending;
   const fetchError = sectionError(
     fetchWeather.isError,
@@ -833,7 +968,11 @@ function WeatherSection({
       >
         <Input
           aria-label={t`Weather summary`}
-          placeholder={t`Or type it, e.g. Clear 14°C`}
+          placeholder={
+            temperatureUnit === "fahrenheit"
+              ? t`Or type it, e.g. Clear 57°F`
+              : t`Or type it, e.g. Clear 14°C`
+          }
           value={manual}
           disabled={busy}
           onChange={(event) => setManual(event.target.value)}
