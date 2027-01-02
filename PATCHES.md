@@ -3,9 +3,11 @@
 This is a **personal fork** of [`journiv/journiv-app`](https://github.com/journiv/journiv-app).
 It is not a community fork and does not accept contributions.
 
-Upstream's last commit is `c5ea6b1` (2026-09-27, `v0.1.0-beta.26`); a number of
-PRs and issues sit unanswered. This file records what we carry, so the delta is
-legible instead of being buried in branches.
+Upstream's last tagged release is `v0.1.0-beta.33` (`624b0c9`, 2026-12-23);
+`main` carries 19 untagged mobile-app commits after it (2026-12-24 →
+2027-01-01, see the seam map below). A number of PRs and issues sit
+unanswered. This file records what we carry, so the delta is legible instead
+of being buried in branches.
 
 ## Base
 
@@ -88,6 +90,101 @@ green because it regenerates from the committed spec, not from a pull.
 Note the `libsodium-wrappers-sumo` 0.7.15 pin is wrapper-only (0.7.16's
 ESM entry was broken); `libsodium-sumo` itself floats within `^0.7.15`
 (currently 0.7.16) exactly as in the tested baseline.
+
+## Seam map — fork hunks in upstream files (beta.33 base)
+
+At base `624b0c9` the delta is 44 fork-only files — upstream has no such
+files, so they never conflict — plus **50 upstream files carrying fork
+hunks**, the only real conflict surface: 17 backend, 26 frontend, 6 backend
+test files, 1 entrypoint. The untagged upstream mobile wave (19 commits,
+2026-12-24 → 2027-01-01) touched **zero** backend files and no
+`openapi.json`, so backend conflict cost this round would have been nil; the
+pain concentrates in the frontend provider seams. This is the per-file
+checklist for the next rebase: what each hunk does, and what a resolution
+must preserve. Re-verify the counts after every sync. `git rerere` +
+`rerere.autoUpdate` are enabled (2027-01-02); keeping hunks
+one-seam-per-commit lets learned resolutions replay.
+
+### Mechanical — resolve by regeneration, never hand-merge (9 files)
+
+| file | fork content | resolution |
+|---|---|---|
+| `frontend/openapi/openapi.json` | ente paths/schemas merged into the spec | the merge recipe above, then `npm run api:generate` |
+| `frontend/src/api/generated/*` (3 files) | regenerated client | regenerate from the merged spec |
+| `frontend/package.json` + `package-lock.json` | `bs58`; `libsodium-wrappers-sumo` pinned `0.7.15` | keep the pin (0.7.16's ESM entry is broken); take upstream's other dep changes; rebuild the lock |
+| `frontend/src/locales/{de,en,pseudo}.po` | Ente message ids | `npm run i18n:extract`; German pass for new ids if it matters |
+
+### Semi-mechanical — generated surface plus hand-written wrappers (2 files)
+
+| file | fork content | a resolution must preserve |
+|---|---|---|
+| `frontend/src/api/client/api.ts` | regenerated client **plus** four hand-written `api`-object wrappers (`enteStatus`, `connectEnte`, `disconnectEnte`, `attachEnte`) | regenerate from the merged spec, then re-add the wrappers — the underlying generated functions come back on their own, the `api` object methods do not |
+| `frontend/src/api/query/options.ts` | `enteStatusQuery` | `retry: false`; shares the `integrationStatus("ente")` query key |
+
+### Backend — 17 files (upstream-stable as of the mobile wave)
+
+| file | hunk | a resolution must preserve |
+|---|---|---|
+| `app/core/config.py` | `ente_base_url` setting | the field name is wired to env + instance config |
+| `app/models/integration.py` | `ENTE = "ente"` in `IntegrationProvider` | column is `String(50)` — no migration |
+| `app/schemas/entry.py` | `MediaOrigin.source` Literal gains `"ente"` | fork-only value; upstream cannot collide |
+| `app/schemas/instance.py` | `InstanceConfigResponse.ente_base_url` | — |
+| `app/schemas/media.py` | `EnteAttach*`, `EnteMediaRef*`/List appended after `ImmichImportRequest` | no key material in any field (custody boundary) |
+| `app/schemas/media_library.py` | `MediaLibraryItem.origin: Optional[MediaOrigin]` | the frontend dispatches every ente tile on it |
+| `app/api/v1/endpoints/instance_config.py` | expose `ente_base_url` | — |
+| `app/api/v1/endpoints/media.py` | (a) ente 404 in `get_media_signed`; (b) `POST /attach-ente` appended at end of file | (a) stays **before** the Immich per-author lookup; (b) gate = active row **or** `ENTE_BASE_URL`, `get_editable_moment` check, `external_metadata=None`, `upload_status=COMPLETED` |
+| `app/core/media_signing.py` | ente branch in `attach_signed_urls`; fallback guard in `attach_signed_urls_with_original_fallback` | ente rows never get signed URLs; early return before the `file_path` branch |
+| `app/core/ssrf_guard.py` | `x-auth-access-token`, `x-auth-token` join `_CROSS_HOST_STRIPPED_HEADERS` | both headers — the album token *and* the account bearer must not follow a redirect off-museum |
+| `app/integrations/router.py` | `from app.integrations import ente` import; ~558-line append-only block after `proxy_original` (proxy + account/login/logout routes, museum-dead-token logic) | the import is the `NameError` fix — never drop it; the block is append-only, so on conflict re-append |
+| `app/integrations/service.py` | `PROVIDER_REGISTRY` entry; default base url; ente credential branch in `connect_integration`; `fetch_ente_diff`/`fetch_ente_file` appended | `api_key` is never valid for ente; the `#key`-fragment rejection itself lives in fork-only `ente.py` (`extract_album_token`) — `service.py` only calls it |
+| `app/services/pdf_media.py` | marker SVG + `ENTE_MARKER_URL`; `_markers` registry + `add_ente_marker()`; resolver branch | the `_files`/`_immich_assets` sets stay intact |
+| `app/services/pdf_service.py` | ente check → `sources.add_ente_marker()` | visible marker, not silent omission (addendum 2026-12-20) |
+| `app/services/markdown_vault/builder.py` | `is_ente_media` filter + marker `TrailingMediaEntry` + warning | same |
+| `app/services/markdown_vault/media.py` | `is_ente_media()` helper | — |
+| `app/services/media_service.py` | `origin=signed.origin` passthrough in the library listing | — |
+
+### Frontend provider seams — the hand-woven pain (15 files)
+
+| file | hunk | a resolution must preserve |
+|---|---|---|
+| `features/editor/EntryEditorPage.tsx` | 6 hunks: imports; availability gate (status query + live browser account); picker-open dispatch; `attachFromEnte`; `ente` prop into the Immich picker | availability = server row **or** (instance-configured **and** live browser account); attach errors via `mapEnteAttachError` |
+| `components/journiv/MomentMediaGallery.tsx` | 5 hunks: `origin` dispatch in `MediaItem` → `EnteMediaItem` (+183, incl. the self-contained overlay viewer), in `TrayTile` → `EnteTrayTile` (+61) | dispatch keyed on `item.origin?.source === "ente"` — a fork-only field upstream cannot refactor away; locked tile, never broken-image |
+| `features/media/MediaPane.tsx` | 4 hunks: imports; `origin` dispatch in `MediaTile` **before** the audio branch; `EnteTileContent` (+50) appended | same dispatch key; the grid must not read an ente row as a broken signed URL |
+| `editor/immich/ImmichPickerDialog.tsx` | `ente?: { onPick }` prop; `"ente"` tab; `useEnteAssetSource`; `confirmEnte` | every tab switch clears `selectedIds` (beta.33 date-filter interplay) |
+| `integrations/providers.ts` | `IntegrationProviderId` gains `"ente"`; catalogue entry | this **is** upstream's provider registry — the best seam in the set |
+| `integrations/IntegrationsPage.tsx` | detail swap: immich / ente (`EnteConnectForm`, `EnteAccountForm` — fork-only files) / catalogue fallback | unknown providers still redirect to the catalogue |
+| `integrations/IntegrationsCatalogue.tsx` | per-provider `configuredFor`/`statusFor`; `signedIn` passthrough | account sign-in is browser-side only — the catalogue must not report "Not connected" |
+| `integrations/IntegrationStatusPill.tsx` | `signedIn` prop | — |
+| `settings/SettingsModal.tsx` | detail title from `INTEGRATION_PROVIDERS` via `useParams` | `matchRoute` carries no params at runtime — keep `useParams` |
+| `app/router/index.tsx` | provider sub-route validation accepts `"ente"` | unknown providers still redirect |
+| `features/media/assetGrid.css` | picker album-row + sort-select classes | — |
+| `EntryEditorPage.immich.test.tsx` | api-mock gains `enteStatus` | wiring — stays (the editor now calls it) |
+| `integrations/IntegrationsPage.test.tsx` | api-mock keys + `enteDisconnected` fixture + 25 s timeout | wiring — stays |
+| `editor/immich/ImmichPickerDialog.test.tsx` | +100 lines: ente-tab behaviour | move candidate — render the same component from a fork-only test file |
+| `features/media/MediaPane.test.tsx` | +23 lines: ente tile behaviour | move candidate |
+
+### Backend tests — 6 files
+
+| file | hunk | note |
+|---|---|---|
+| `tests/unit/core/access/access_content_routes.py` | 1 line: `attach-ente` → `moment:author` in `CONTENT_ROUTES` | **stays** — the classification must live in upstream's table or `test_access_guards.py` fails (gate trap) |
+| `tests/unit/core/test_media_signing.py`; `tests/unit/services/{test_markdown_vault_builder,test_markdown_vault_media,test_pdf_media,test_pdf_service_media_resolution}.py` | fork assertions appended (+~190 lines in all) | move candidates: same fixtures, fork-only files (e.g. `tests/unit/fork/`), zero future conflict |
+
+### Entrypoint
+
+| file | hunk | note |
+|---|---|---|
+| `scripts/docker-entrypoint.sh` | worker guard (#694) + beat guard; custom `celery` commands run via `"$PYTHON" -m celery` | verify in the built image, not a PATH stub (AGENTS.md trap) |
+
+### Re-seam target for the beta.34 sync
+
+Do it on re-apply day, when the files are open anyway: introduce a fork-owned
+registry (`src/fork/mediaProviders.ts` — availability, picker tab, tile
+renderer behind one interface) and reduce the editor/gallery/pane hunks to
+one-line dispatch lookups; move behaviour tests to fork-only files. Upstream's
+own precedents for the shape: `providers.ts` (the registry they document) and
+the new `src/platform/` capability layer. Target: host files carrying fork
+hunks 50 → ~35, the residue mostly mechanical.
 
 ## Rules
 
